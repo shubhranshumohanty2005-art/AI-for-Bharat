@@ -697,7 +697,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (effectiveRole !== "user") return false;
     const isGoogle =
       profile.authProvider === "google" ||
-      Boolean(profile.providers?.includes("google.com"));
+      (Array.isArray(profile.providers) &&
+        profile.providers.some((providerId) => providerId === "google.com"));
     if (!isGoogle) return false;
     return !profile.mobile || !profile.userCategory;
   }, [user, role, profile]);

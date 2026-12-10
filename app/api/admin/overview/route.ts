@@ -64,7 +64,10 @@ export async function GET(req: Request) {
         status: u.status ?? "ACTIVE",
         authProvider:
           u.authProvider ??
-          (u.providers?.includes("google.com") ? "google" : "password"),
+          (Array.isArray(u.providers) &&
+          u.providers.some((providerId) => providerId === "google.com")
+            ? "google"
+            : "password"),
         providers: u.providers ?? [],
       })),
       officers: officerStats,
@@ -98,7 +101,10 @@ export async function PATCH(req: Request) {
         status: updated.status ?? "ACTIVE",
         authProvider:
           updated.authProvider ??
-          (updated.providers?.includes("google.com") ? "google" : "password"),
+          (Array.isArray(updated.providers) &&
+          updated.providers.some((providerId) => providerId === "google.com")
+            ? "google"
+            : "password"),
         providers: updated.providers ?? [],
       },
     });
