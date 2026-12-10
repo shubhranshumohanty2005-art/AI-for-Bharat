@@ -25,7 +25,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self' data:",
-      "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://api.groq.com https://integrate.api.nvidia.com",
+      "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080 http://localhost:9099 http://localhost:8080 https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api.groq.com https://integrate.api.nvidia.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",

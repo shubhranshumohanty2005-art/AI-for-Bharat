@@ -1,0 +1,419 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("firebase-admin/app", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminAppMock();
+});
+
+vi.mock("firebase-admin/auth", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminAuthMock();
+});
+
+vi.mock("firebase-admin/firestore", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminFirestoreMock();
+});
+
+import {
+  AppError,
+  assertCaseOwnership,
+  authenticateRequest,
+  requireAuth,
+} from "@/lib/auth/session";
+import {
+  appendAuditEvent,
+  consumeRateLimitBucket,
+  ensureUser,
+  getCaseWithDetails,
+  getIdempotencyRecord,
+  getUserById,
+  listCasesForUser,
+  queryAuditEventsFromStore,
+  saveIdempotencyRecord,
+} from "@/lib/db/store";
+import { POST as postConsent } from "@/app/api/consent/route";
+import { POST as postConsentWithdraw } from "@/app/api/consent/withdraw/route";
+import { POST as postProfileBuild } from "@/app/api/profile/build/route";
+import { POST as postReferrals } from "@/app/api/referrals/route";
+import { POST as postOfficerDecision } from "@/app/api/officer/decision/route";
+import {
+  createTestIdToken,
+  getSeededBearerToken,
+  resetTestStore,
+  setupFirebaseTestEnv,
+} from "./helpers/firebaseTestMock";
+
+function reqWithHeaders(
+  url: string,
+  headersObj: Record<string, string>,
+  body?: unknown
+): Request {
+  const headers = new Headers(headersObj);
+  if (body !== undefined) {
+    headers.set("content-type", "application/json");
+  }
+  return new Request(url, {
+    method: body !== undefined ? "POST" : "GET",
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+}
+
+describe("Firebase Auth Middleware & Custom Claims", () => {
+  const origEnv = { ...process.env };
+
+  beforeEach(async () => {
+    setupFirebaseTestEnv();
+    await resetTestStore();
+  });
+
+  afterEach(() => {
+    process.env = { ...origEnv };
+  });
+
+  it("rejects missing, malformed, and legacy demo auth headers with 401", async () => {
+    await expect(
+      authenticateRequest(reqWithHeaders("http://localhost/api/cases", {}))
+    ).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED" });
+
+    await expect(
+      authenticateRequest(
+        reqWithHeaders("http://localhost/api/cases", {
+          authorization: "Basic dXNlcjpwYXNz",
+        })
+      )
+    ).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED" });
+
+    await expect(
+      authenticateRequest(
+        reqWithHeaders("http://localhost/api/cases", {
+          authorization: "Bearer   ",
+        })
+      )
+    ).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED" });
+
+    await expect(
+      authenticateRequest(
+        reqWithHeaders("http://localhost/api/cases", {
+          "x-demo-user": "user-demo-1",
+          "x-demo-role": "user",
+        })
+      )
+    ).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED" });
+
+    await expect(
+      authenticateRequest(
+        reqWithHeaders("http://localhost/api/cases", {
+          cookie: "creditsetu_demo_session=%7B%22userId%22%3A%22user-demo-1%22%7D",
+        })
+      )
+    ).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED" });
+  });
+
+  it("rejects expired or invalid Firebase ID tokens with 401 errors.invalid_token", async () => {
+    const expired = createTestIdToken("user-demo-1", "user", {
+      errorCode: "auth/id-token-expired",
+    });
+    await expect(
+      authenticateRequest(
+        reqWithHeaders("http://localhost/api/cases", {
+          authorization: `Bearer ${expired}`,
+        })
+      )
+    ).rejects.toMatchObject({
+      status: 401,
+      code: "UNAUTHORIZED",
+      messageKey: "errors.invalid_token",
+    });
+
+    const malformed = createTestIdToken("unknown", "user", {
+      errorCode: "auth/argument-error",
+    });
+    await expect(
+      authenticateRequest(
+        reqWithHeaders("http://localhost/api/cases", {
+          authorization: `Bearer ${malformed}`,
+        })
+      )
+    ).rejects.toMatchObject({
+      status: 401,
+      code: "UNAUTHORIZED",
+      messageKey: "errors.invalid_token",
+    });
+  });
+
+  it("verifies Firebase ID token claims, defaults missing role claim to user, and ensures user doc", async () => {
+    const newUid = "firebase-new-borrower-uid";
+    const noClaimToken = createTestIdToken(newUid, undefined, {
+      email: "new.borrower@example.com",
+      includeRoleClaim: false,
+    });
+
+    const session = await authenticateRequest(
+      reqWithHeaders("http://localhost/api/cases", {
+        authorization: `Bearer ${noClaimToken}`,
+      })
+    );
+    expect(session.userId).toBe(newUid);
+    expect(session.role).toBe("user");
+    expect(session.authMode).toBe("firebase");
+    expect(session.maskedRef).toBeTruthy();
+
+    const persisted = await getUserById(newUid);
+    expect(persisted).not.toBeNull();
+    expect(persisted?.role).toBe("user");
+
+    const officerToken = getSeededBearerToken("officer-demo-1");
+    const officerSession = await requireAuth(
+      reqWithHeaders("http://localhost/api/officer/queue", {
+        authorization: `Bearer ${officerToken}`,
+      }),
+      ["officer", "admin"]
+    );
+    expect(officerSession.role).toBe("officer");
+    expect(officerSession.authMode).toBe("firebase");
+  });
+
+  it("enforces role claims (403 FORBIDDEN) and IDOR ownership guards", async () => {
+    const userToken = getSeededBearerToken("user-demo-1");
+    const officerToken = getSeededBearerToken("officer-demo-1");
+    const adminToken = getSeededBearerToken("admin-demo-1");
+
+    await expect(
+      requireAuth(
+        reqWithHeaders("http://localhost/api/officer/queue", {
+          authorization: `Bearer ${userToken}`,
+        }),
+        ["officer", "admin"]
+      )
+    ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+
+    await expect(
+      requireAuth(
+        reqWithHeaders("http://localhost/api/admin/audit", {
+          authorization: `Bearer ${officerToken}`,
+        }),
+        ["admin"]
+      )
+    ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+
+    const userSession = await authenticateRequest(
+      reqWithHeaders("http://localhost/api/cases", {
+        authorization: `Bearer ${userToken}`,
+      })
+    );
+    expect(() => assertCaseOwnership(userSession, "user-demo-1")).not.toThrow();
+    expect(() => assertCaseOwnership(userSession, "user-demo-2")).toThrow(AppError);
+
+    try {
+      assertCaseOwnership(userSession, "user-demo-2");
+    } catch (err) {
+      expect(err).toBeInstanceOf(AppError);
+      expect((err as AppError).status).toBe(403);
+      expect((err as AppError).messageKey).toBe("errors.idor_forbidden");
+    }
+
+    const adminSession = await authenticateRequest(
+      reqWithHeaders("http://localhost/api/admin/audit", {
+        authorization: `Bearer ${adminToken}`,
+      })
+    );
+    expect(() => assertCaseOwnership(adminSession, "user-demo-2")).not.toThrow();
+  });
+});
+
+describe("Firestore Repository & Transactional Operations", () => {
+  const origEnv = { ...process.env };
+
+  beforeEach(async () => {
+    setupFirebaseTestEnv();
+    process.env.RATE_LIMIT_PER_MIN = "60";
+    await resetTestStore();
+  });
+
+  afterEach(() => {
+    process.env = { ...origEnv };
+  });
+
+  it("ensureUser creates and returns user idempotently", async () => {
+    const created = await ensureUser({
+      id: "uid-repo-test-1",
+      role: "user",
+      maskedRef: "usr_***t1",
+      preferredLang: "or",
+      personaRef: "gig-rider",
+    });
+    expect(created.id).toBe("uid-repo-test-1");
+    expect(created.preferredLang).toBe("or");
+
+    const second = await ensureUser({
+      id: "uid-repo-test-1",
+      role: "admin",
+      maskedRef: "usr_***t1",
+      preferredLang: "en",
+      personaRef: null,
+    });
+    // Existing user is returned without escalating role
+    expect(second.role).toBe("user");
+  });
+
+  it("runs consent -> profile -> referral -> consent withdrawal transaction atomically", async () => {
+    const user1Token = getSeededBearerToken("user-demo-1");
+    const user2Token = getSeededBearerToken("user-demo-2");
+    const officerToken = getSeededBearerToken("officer-demo-1");
+
+    // Create consent & case
+    const cRes = await postConsent(
+      reqWithHeaders(
+        "http://localhost/api/consent",
+        { authorization: `Bearer ${user1Token}` },
+        {
+          scopes: ["upi_summary", "ledger"],
+          purpose: "Firestore transaction integrity test",
+          lang: "hi",
+          personaRef: "veg-vendor",
+        }
+      )
+    );
+    expect(cRes.status).toBe(201);
+    const { consent, caseId } = (await cRes.json()) as {
+      consent: { id: string; status: string };
+      caseId: string;
+    };
+
+    // Build profile & submit referral
+    const pRes = await postProfileBuild(
+      reqWithHeaders(
+        "http://localhost/api/profile/build",
+        { authorization: `Bearer ${user1Token}` },
+        { caseId, consentId: consent.id, personaRef: "veg-vendor" }
+      )
+    );
+    expect(pRes.status).toBe(200);
+
+    const rRes = await postReferrals(
+      reqWithHeaders(
+        "http://localhost/api/referrals",
+        { authorization: `Bearer ${user1Token}` },
+        { caseId, lenderRef: "GRAMIN-MFI-01" }
+      )
+    );
+    expect(rRes.status).toBe(201);
+
+    const userCases = await listCasesForUser("user-demo-1");
+    expect(userCases.some((c) => c.id === caseId)).toBe(true);
+
+    // Cross-user consent withdrawal is blocked (403)
+    const forbiddenWithdraw = await postConsentWithdraw(
+      reqWithHeaders(
+        "http://localhost/api/consent/withdraw",
+        { authorization: `Bearer ${user2Token}` },
+        { consentId: consent.id, caseId }
+      )
+    );
+    expect(forbiddenWithdraw.status).toBe(403);
+
+    // Owner withdrawal deletes profiles, closes case & referral, writes audit log
+    const wRes = await postConsentWithdraw(
+      reqWithHeaders(
+        "http://localhost/api/consent/withdraw",
+        { authorization: `Bearer ${user1Token}` },
+        { consentId: consent.id, caseId, reason: "Testing atomic cascade" }
+      )
+    );
+    expect(wRes.status).toBe(200);
+    const wJson = (await wRes.json()) as {
+      withdrawn: boolean;
+      closedCaseIds: string[];
+      deletedProfilesCount: number;
+    };
+    expect(wJson.withdrawn).toBe(true);
+    expect(wJson.deletedProfilesCount).toBe(1);
+    expect(wJson.closedCaseIds).toContain(caseId);
+
+    const details = await getCaseWithDetails(caseId);
+    expect(details?.summary.status).toBe("WITHDRAWN");
+    expect(details?.summary.profile).toBeNull();
+    expect(details?.consent?.status).toBe("WITHDRAWN");
+
+    // Officer cannot decide on withdrawn case
+    const offRes = await postOfficerDecision(
+      reqWithHeaders(
+        "http://localhost/api/officer/decision",
+        { authorization: `Bearer ${officerToken}` },
+        {
+          caseId,
+          decision: "APPROVED",
+          reason: "Should fail because borrower withdrew consent",
+        }
+      )
+    );
+    expect(offRes.status).toBe(409);
+
+    const auditQuery = await queryAuditEventsFromStore({
+      caseId,
+      action: "CONSENT_WITHDRAWN",
+      page: 1,
+      limit: 25,
+    });
+    expect(auditQuery.events).toHaveLength(1);
+  });
+
+  it("persists idempotency records, rate-limit buckets, and append-only audit logs", async () => {
+    const key = "user-demo-1:POST:/api/consent:test-idem-key-001";
+    expect(await getIdempotencyRecord(key)).toBeNull();
+
+    await saveIdempotencyRecord({
+      key,
+      route: "POST:/api/consent",
+      responseHash: "hash-abc",
+      statusCode: 201,
+      responseBody: { caseId: "case-123", synthetic: true },
+    });
+
+    const replayed = await getIdempotencyRecord(key);
+    expect(replayed).not.toBeNull();
+    expect(replayed?.statusCode).toBe(201);
+    expect(replayed?.responseBody.caseId).toBe("case-123");
+
+    const bucket = "user:rate-limit-test-user";
+    const r1 = await consumeRateLimitBucket(bucket, 2);
+    const r2 = await consumeRateLimitBucket(bucket, 2);
+    const r3 = await consumeRateLimitBucket(bucket, 2);
+    expect(r1.allowed).toBe(true);
+    expect(r2.allowed).toBe(true);
+    expect(r3.allowed).toBe(false);
+    expect(r3.retryAfterSec).toBeGreaterThanOrEqual(1);
+
+    const ev = await appendAuditEvent({
+      actorType: "system",
+      actorRef: "sys_***01",
+      role: "admin",
+      action: "CONSENT_GIVEN",
+      caseId: null,
+      modelTier: "none",
+      confidence: null,
+      outputSummary: "Repository smoke audit event",
+      metadata: { source: "auth-and-store.test.ts" },
+    });
+    expect(ev.id).toBeTruthy();
+
+    const queried = await queryAuditEventsFromStore({
+      action: "CONSENT_GIVEN",
+      page: 1,
+      limit: 25,
+    });
+    expect(queried.events.some((item) => item.id === ev.id)).toBe(true);
+  });
+});

@@ -2,16 +2,45 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("firebase-admin/app", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminAppMock();
+});
+
+vi.mock("firebase-admin/auth", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminAuthMock();
+});
+
+vi.mock("firebase-admin/firestore", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminFirestoreMock();
+});
+
 import nextConfig from "@/next.config";
 import { resetAiRouterStateForTests } from "@/lib/ai/router";
 import { ReasonCode } from "@/lib/contracts";
-import { resetMemoryStore } from "@/lib/db/store";
 import {
   clearQueue,
   enqueue,
   flush,
   listQueue,
 } from "@/lib/offline/queue";
+import {
+  getSeededBearerToken,
+  resetTestStore,
+  setupFirebaseTestEnv,
+} from "./helpers/firebaseTestMock";
 
 import { GET as getHealth } from "@/app/api/health/route";
 import { POST as postConsent } from "@/app/api/consent/route";
@@ -33,15 +62,17 @@ function makeReq(
   options: {
     method?: string;
     user?: string;
-    role?: string;
+    token?: string;
     ip?: string;
     idempotencyKey?: string;
     body?: unknown;
   } = {}
 ): Request {
   const headers = new Headers();
-  if (options.user) headers.set("x-demo-user", options.user);
-  if (options.role) headers.set("x-demo-role", options.role);
+  const bearer = options.token ?? (options.user ? getSeededBearerToken(options.user) : undefined);
+  if (bearer) {
+    headers.set("authorization", `Bearer ${bearer}`);
+  }
   if (options.ip) headers.set("x-forwarded-for", options.ip);
   if (options.idempotencyKey) {
     headers.set("idempotency-key", options.idempotencyKey);
@@ -86,16 +117,15 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
   const origFetch = globalThis.fetch;
 
   beforeEach(async () => {
-    delete process.env.DATABASE_URL;
+    setupFirebaseTestEnv();
     delete process.env.GROQ_API_KEY;
     delete process.env.NVIDIA_API_KEY;
     delete process.env.SIMULATE_GROQ_FAIL;
     delete process.env.SIMULATE_NVIDIA_FAIL;
-    process.env.DEMO_MODE = "true";
     process.env.RATE_LIMIT_PER_MIN = "60";
     process.env.AI_CONFIDENCE_THRESHOLD = "0.70";
     process.env.AI_DAILY_CALL_CAP = "2000";
-    resetMemoryStore();
+    await resetTestStore();
     resetAiRouterStateForTests();
     await clearQueue();
   });
@@ -106,7 +136,6 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
   });
 
   it("F1 & F2 & F7: Groq -> NVIDIA -> Template circuit breaker, JSON repair, and daily AI cap audit", async () => {
-    // Seed a case + profile first
     const cRes = await postConsent(
       makeReq("http://localhost/api/consent", {
         user: "user-demo-1",
@@ -129,7 +158,6 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
       })
     );
 
-    // F7: Invalid JSON from Groq repaired on retry prompt
     process.env.GROQ_API_KEY = "test-groq-key";
     process.env.NVIDIA_API_KEY = "test-nvidia-key";
     let callNum = 0;
@@ -156,7 +184,6 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     expect(repairBody.explanation.tier).toBe("groq");
     expect(callNum).toBe(2);
 
-    // F1: Query param ?simulate=groq_fail falls back to NVIDIA
     globalThis.fetch = vi.fn(async () =>
       new Response(
         JSON.stringify({
@@ -178,7 +205,6 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     };
     expect(nvidiaBody.explanation.tier).toBe("nvidia");
 
-    // Circuit breaker opens after 3 real Groq failures and /api/health reports open
     resetAiRouterStateForTests();
     globalThis.fetch = vi.fn(async (input) => {
       const url = String(input);
@@ -212,20 +238,17 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     expect(healthBody.ai.providers.groq.state).toBe("open");
     expect(healthBody.ai.circuitState).toBe("open");
 
-    // F2: both_fail -> template & Daily AI cap -> DAILY_AI_CAP_REACHED audit
     process.env.AI_DAILY_CALL_CAP = "1";
     resetAiRouterStateForTests();
     globalThis.fetch = vi.fn(async () =>
       new Response("timeout", { status: 503 })
     ) as typeof fetch;
-    // Consume the 1 allowed call
     await postExplain(
       makeReq("http://localhost/api/explain", {
         user: "user-demo-1",
         body: { caseId, lang: "en" },
       })
     );
-    // Next call hits daily cap
     const capRes = await postExplain(
       makeReq("http://localhost/api/explain", {
         user: "user-demo-1",
@@ -310,12 +333,10 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     const body = (await res.json()) as {
       explanation: { explanation: string; tier: string };
     };
-    // Unsafe claim was blocked and fell back to safe template
     expect(body.explanation.explanation.toLowerCase()).not.toContain(
       "guaranteed loan approval"
     );
     expect(body.explanation.tier).toBe("template");
-    // Prompt sent to LLM never contained raw phone or unwrapped injection
     expect(capturedUserPrompt).not.toContain("9876543210");
     expect(capturedUserPrompt).toContain("<user_data>");
 
@@ -382,7 +403,6 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     expect(eBody.escalated).toBe(true);
     expect(eBody.caseStatus).toBe("NEEDS_OFFICER");
 
-    // F6 STT fallback
     const sttRes = await postTranscribe(
       makeReq("http://localhost/api/transcribe", {
         user: "user-demo-3",
@@ -400,7 +420,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     expect(sttBody.text).toBe("ମୋତେ ଋଣ ଦରକାର");
   });
 
-  it("F3 & F9 & F10: Offline queue sync/dedupe, idempotent replay, consent/session expiry, and mid-journey withdrawal", async () => {
+  it("F3 & F9 & F10: Offline queue sync/dedupe, idempotent replay, session expiry, and mid-journey withdrawal", async () => {
     const cRes = await postConsent(
       makeReq("http://localhost/api/consent", {
         user: "user-demo-1",
@@ -423,18 +443,18 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
       })
     );
 
-    // Offline queue dedupe + flush into real /api/referrals handler
+    const bearer = getSeededBearerToken("user-demo-1");
     const m1 = await enqueue(
       "/api/referrals",
       "POST",
       { caseId, lenderRef: "SBI Micro-Enterprise Mudra Cell" },
-      { "x-demo-user": "user-demo-1", "x-demo-role": "user" }
+      { Authorization: `Bearer ${bearer}` }
     );
     const m2 = await enqueue(
       "/api/referrals",
       "POST",
       { caseId, lenderRef: "SBI Micro-Enterprise Mudra Cell" },
-      { "x-demo-user": "user-demo-1", "x-demo-role": "user" }
+      { Authorization: `Bearer ${bearer}` }
     );
     expect(m1.idempotencyKey).toBe(m2.idempotencyKey);
     expect(await listQueue()).toHaveLength(1);
@@ -448,10 +468,10 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     expect(flushed.sent).toBe(1);
     expect(flushed.failed).toBe(0);
 
-    // F9: Re-sending identical Idempotency-Key replays without duplicating
     const replayRes = await postReferrals(
       makeReq("http://localhost/api/referrals", {
         user: "user-demo-1",
+        token: bearer,
         idempotencyKey: m1.idempotencyKey,
         body: { caseId, lenderRef: "SBI Micro-Enterprise Mudra Cell" },
       })
@@ -459,14 +479,12 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     expect(replayRes.status).toBe(201);
     expect(replayRes.headers.get("x-idempotent-replay")).toBe("true");
 
-    // F10: Session expiry / unauthenticated request rejected with 401
     const unauthRes = await getCaseById(
       makeReq(`http://localhost/api/cases/${caseId}`),
       { params: Promise.resolve({ id: caseId }) }
     );
     expect(unauthRes.status).toBe(401);
 
-    // Mid-journey withdrawal cascades cleanly
     const wRes = await postConsentWithdraw(
       makeReq("http://localhost/api/consent/withdraw", {
         user: "user-demo-1",
@@ -523,7 +541,6 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
   });
 
   it("Security checks: no leaked secrets, RBAC/IDOR blocks, rate limit 429, and security headers", async () => {
-    // 1. RBAC & IDOR
     expect(
       (
         await getOfficerQueue(
@@ -549,7 +566,6 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
       ).status
     ).toBe(403);
 
-    // 2. Rate limiting -> 429 RATE_LIMITED
     process.env.RATE_LIMIT_PER_MIN = "2";
     const ip = "10.99.0.1";
     await getOfficerQueue(
@@ -575,7 +591,6 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
       "RATE_LIMITED"
     );
 
-    // 3. Security headers in next.config.ts
     expect(nextConfig.poweredByHeader).toBe(false);
     const headerRules = await nextConfig.headers?.();
     const headers = headerRules?.[0]?.headers ?? [];
@@ -586,11 +601,13 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
       "strict-origin-when-cross-origin"
     );
     expect(headerMap.get("Strict-Transport-Security")).toContain("max-age=");
-    expect(headerMap.get("Content-Security-Policy")).toContain(
-      "frame-ancestors 'none'"
-    );
+    const csp = headerMap.get("Content-Security-Policy") ?? "";
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("http://127.0.0.1:9099");
+    expect(csp).toContain("http://127.0.0.1:8080");
+    expect(csp).toContain("https://identitytoolkit.googleapis.com");
+    expect(csp).toContain("https://firestore.googleapis.com");
 
-    // 4. Secret scan across source directories
     const secretPatterns = [
       /gsk_[A-Za-z0-9]{20,}/,
       /nvapi-[A-Za-z0-9_-]{20,}/,

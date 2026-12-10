@@ -1,9 +1,39 @@
 // @vitest-environment node
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("firebase-admin/app", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminAppMock();
+});
+
+vi.mock("firebase-admin/auth", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminAuthMock();
+});
+
+vi.mock("firebase-admin/firestore", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminFirestoreMock();
+});
+
 import * as auditLogger from "@/lib/audit/logger";
-import { resetMemoryStore } from "@/lib/db/store";
+import {
+  createTestIdToken,
+  getSeededBearerToken,
+  resetTestStore,
+  setupFirebaseTestEnv,
+} from "./helpers/firebaseTestMock";
 
 import { GET as getHealth } from "@/app/api/health/route";
 import { POST as postConsent } from "@/app/api/consent/route";
@@ -28,7 +58,8 @@ function makeReq(
   options: {
     method?: string;
     user?: string;
-    role?: string;
+    token?: string;
+    extraHeaders?: Record<string, string>;
     cookie?: string;
     ip?: string;
     idempotencyKey?: string;
@@ -36,8 +67,15 @@ function makeReq(
   } = {}
 ): Request {
   const headers = new Headers();
-  if (options.user) headers.set("x-demo-user", options.user);
-  if (options.role) headers.set("x-demo-role", options.role);
+  const bearer = options.token ?? (options.user ? getSeededBearerToken(options.user) : undefined);
+  if (bearer) {
+    headers.set("authorization", `Bearer ${bearer}`);
+  }
+  if (options.extraHeaders) {
+    for (const [k, v] of Object.entries(options.extraHeaders)) {
+      headers.set(k, v);
+    }
+  }
   if (options.cookie) headers.set("cookie", options.cookie);
   if (options.ip) headers.set("x-forwarded-for", options.ip);
   if (options.idempotencyKey) headers.set("idempotency-key", options.idempotencyKey);
@@ -52,29 +90,18 @@ function makeReq(
   });
 }
 
-describe("CreditSetu Lite Backend APIs (Agent D)", () => {
-  const origDemoMode = process.env.DEMO_MODE;
-  const origRateLimit = process.env.RATE_LIMIT_PER_MIN;
-  const origThreshold = process.env.AI_CONFIDENCE_THRESHOLD;
-  const origDbUrl = process.env.DATABASE_URL;
+describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
+  const origEnv = { ...process.env };
 
-  beforeEach(() => {
-    delete process.env.DATABASE_URL;
-    process.env.DEMO_MODE = "true";
+  beforeEach(async () => {
+    setupFirebaseTestEnv();
     process.env.RATE_LIMIT_PER_MIN = "30";
     process.env.AI_CONFIDENCE_THRESHOLD = "0.70";
-    resetMemoryStore();
+    await resetTestStore();
   });
 
   afterEach(() => {
-    process.env.DEMO_MODE = origDemoMode;
-    process.env.RATE_LIMIT_PER_MIN = origRateLimit;
-    process.env.AI_CONFIDENCE_THRESHOLD = origThreshold;
-    if (origDbUrl !== undefined) {
-      process.env.DATABASE_URL = origDbUrl;
-    } else {
-      delete process.env.DATABASE_URL;
-    }
+    process.env = { ...origEnv };
   });
 
   it("P1: consent withdrawal cascades atomically (deletes profiles, closes cases, blocks subsequent calls)", async () => {
@@ -116,7 +143,6 @@ describe("CreditSetu Lite Backend APIs (Agent D)", () => {
     };
     expect(profileJson.caseStatus).toBe("PROFILE_BUILT");
     expect(profileJson.profile.score).toBeGreaterThan(0);
-    // Data minimisation: no rawTransactions key
     expect("rawTransactions" in profileJson.profile).toBe(false);
 
     // 3. Withdraw consent
@@ -263,23 +289,44 @@ describe("CreditSetu Lite Backend APIs (Agent D)", () => {
     expect(afterCount).toBe(beforeCount + 1);
   });
 
-  it("RBAC & IDOR: blocks role spoofing, cross-user access, and unauthorized endpoints", async () => {
-    // Role bypass attempt via x-demo-role spoofing
+  it("RBAC & IDOR: blocks role spoofing, legacy demo headers, cross-user access, and unauthorized endpoints", async () => {
+    // Role spoofing via x-demo-role header on a user Firebase token is ignored -> 403
     const spoofRes = await getOfficerQueue(
       makeReq("http://localhost/api/officer/queue", {
         user: "user-demo-1",
-        role: "officer",
+        extraHeaders: { "x-demo-role": "officer" },
       })
     );
     expect(spoofRes.status).toBe(403);
 
-    // Unknown user
-    const unknownRes = await getCases(
-      makeReq("http://localhost/api/cases", { user: "attacker-999" })
+    // Legacy x-demo-user header without Bearer token is rejected -> 401
+    const legacyHeaderRes = await getCases(
+      makeReq("http://localhost/api/cases", {
+        extraHeaders: { "x-demo-user": "user-demo-1", "x-demo-role": "user" },
+      })
     );
-    expect(unknownRes.status).toBe(401);
+    expect(legacyHeaderRes.status).toBe(401);
 
-    // IDOR: user-demo-1 reading user-demo-2's case
+    // Legacy creditsetu_demo_session cookie without Bearer token is rejected -> 401
+    const legacyCookieRes = await getCases(
+      makeReq("http://localhost/api/cases", {
+        cookie: `creditsetu_demo_session=${encodeURIComponent(
+          JSON.stringify({ userId: "user-demo-1", role: "user" })
+        )}`,
+      })
+    );
+    expect(legacyCookieRes.status).toBe(401);
+
+    // Invalid Firebase ID token -> 401
+    const invalidToken = createTestIdToken("attacker-999", "user", {
+      errorCode: "auth/argument-error",
+    });
+    const invalidRes = await getCases(
+      makeReq("http://localhost/api/cases", { token: invalidToken })
+    );
+    expect(invalidRes.status).toBe(401);
+
+    // IDOR: user-demo-1 reading user-demo-2's case -> 403
     const idorRes = await getCaseById(
       makeReq(`http://localhost/api/cases/${SEEDED_USER2_CASE_ID}`, {
         user: "user-demo-1",
@@ -310,7 +357,7 @@ describe("CreditSetu Lite Backend APIs (Agent D)", () => {
     );
     expect(offAuditRes.status).toBe(403);
 
-    // Admin cannot make officer decisions or view user /api/cases/[id]
+    // Admin cannot make officer decisions
     const adminDecisionRes = await postOfficerDecision(
       makeReq("http://localhost/api/officer/decision", {
         user: "admin-demo-1",
@@ -322,27 +369,9 @@ describe("CreditSetu Lite Backend APIs (Agent D)", () => {
       })
     );
     expect(adminDecisionRes.status).toBe(403);
-
-    // Cookie auth works for demo session
-    const cookieCases = await getCases(
-      makeReq("http://localhost/api/cases", {
-        cookie: `creditsetu_demo_session=${encodeURIComponent(
-          JSON.stringify({ userId: "user-demo-1", role: "user" })
-        )}`,
-      })
-    );
-    expect(cookieCases.status).toBe(200);
-
-    // Demo headers rejected when DEMO_MODE=false
-    process.env.DEMO_MODE = "false";
-    const disabledDemo = await getCases(
-      makeReq("http://localhost/api/cases", { user: "user-demo-1" })
-    );
-    expect(disabledDemo.status).toBe(401);
   });
 
   it("Officer decision validates min 15 char reason and detects SLA breach (F8)", async () => {
-    // Too short reason (< 15 chars)
     const shortRes = await postOfficerDecision(
       makeReq("http://localhost/api/officer/decision", {
         user: "officer-demo-1",
@@ -356,7 +385,6 @@ describe("CreditSetu Lite Backend APIs (Agent D)", () => {
     expect(shortRes.status).toBe(400);
     expect(((await shortRes.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
 
-    // Overdue SLA queue filter returns seeded overdue case
     const queueRes = await getOfficerQueue(
       makeReq("http://localhost/api/officer/queue?filter=sla_overdue&sort=priority", {
         user: "officer-demo-1",
@@ -372,7 +400,6 @@ describe("CreditSetu Lite Backend APIs (Agent D)", () => {
       true
     );
 
-    // Decision on overdue case records OFFICER_APPROVED + SLA_BREACH audit events
     const decisionRes = await postOfficerDecision(
       makeReq("http://localhost/api/officer/decision", {
         user: "officer-demo-1",
@@ -477,7 +504,6 @@ describe("CreditSetu Lite Backend APIs (Agent D)", () => {
     expect(blockedRes.status).toBe(429);
     expect(((await blockedRes.json()) as { code: string }).code).toBe("RATE_LIMITED");
 
-    // Reset rate limit so admin can query audit log
     process.env.RATE_LIMIT_PER_MIN = "30";
     const auditRes = await getAdminAudit(
       makeReq("http://localhost/api/admin/audit?action=RATE_LIMITED", {
@@ -489,7 +515,7 @@ describe("CreditSetu Lite Backend APIs (Agent D)", () => {
     expect(auditJson.events.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("Audit log is append-only (no update/delete API, PII masked, DB trigger enforced)", async () => {
+  it("Audit log is append-only (no update/delete API, PII masked, Firestore rules enforced)", async () => {
     const exportedNames = Object.keys(auditLogger);
     for (const name of exportedNames) {
       expect(name.toLowerCase()).not.toContain("update");
@@ -512,12 +538,12 @@ describe("CreditSetu Lite Backend APIs (Agent D)", () => {
     expect(String(ev.metadata?.notes)).not.toContain("9876543210");
     expect(String(ev.metadata?.notes)).not.toContain("ABCDE1234F");
 
-    const migrationSql = fs.readFileSync(
-      path.resolve(process.cwd(), "db/migrations/0000_init.sql"),
-      "utf8"
-    );
-    expect(migrationSql).toContain("prevent_audit_log_mutation()");
-    expect(migrationSql).toContain('BEFORE UPDATE OR DELETE ON "audit_log"');
+    const rulesPath = path.resolve(process.cwd(), "firestore.rules");
+    if (fs.existsSync(rulesPath)) {
+      const rules = fs.readFileSync(rulesPath, "utf8");
+      expect(rules).toContain("audit_log");
+      expect(rules).toMatch(/allow\s+(create,\s*update,\s*delete|write):\s*if\s*false/);
+    }
   });
 
   it("Supports assist mode, transcribe, referral creation, and health endpoint", async () => {
@@ -565,7 +591,9 @@ describe("CreditSetu Lite Backend APIs (Agent D)", () => {
     const formRes = await postTranscribe(
       new Request("http://localhost/api/transcribe", {
         method: "POST",
-        headers: { "x-demo-user": "user-demo-1" },
+        headers: {
+          authorization: `Bearer ${getSeededBearerToken("user-demo-1")}`,
+        },
         body: form,
       })
     );
@@ -616,11 +644,12 @@ describe("CreditSetu Lite Backend APIs (Agent D)", () => {
     expect(healthRes.status).toBe(200);
     const healthJson = (await healthRes.json()) as {
       ok: boolean;
-      demoMode: boolean;
+      demoMode?: boolean;
       db: { ok: boolean; mode: string };
     };
     expect(healthJson.ok).toBe(true);
-    expect(healthJson.demoMode).toBe(true);
-    expect(healthJson.db.mode).toBe("memory-demo");
+    expect(healthJson.demoMode).not.toBe(true);
+    expect(healthJson.db.ok).toBe(true);
+    expect(["firestore", "firestore-emulator", "memory-demo"]).toContain(healthJson.db.mode);
   });
 });

@@ -1,4 +1,30 @@
-import { describe, expect, it, beforeEach } from "vitest";
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("firebase-admin/app", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminAppMock();
+});
+
+vi.mock("firebase-admin/auth", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminAuthMock();
+});
+
+vi.mock("firebase-admin/firestore", async (importOriginal) => {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    return importOriginal();
+  }
+  const mod = await import("./helpers/firebaseTestMock");
+  return mod.createFirebaseAdminFirestoreMock();
+});
+
 import type { AuditEvent, CaseSummary } from "@/lib/contracts";
 import {
   calculateSlaStatus,
@@ -12,12 +38,45 @@ import {
   validateDecisionReason,
 } from "@/app/officer/_lib/utils";
 import {
-  applyMockOfficerDecision,
-  getMockAuditEvents,
-  getMockCaseDetail,
-  getMockQueue,
-  resetMockFallbackStore,
-} from "@/app/officer/_lib/mockFallback";
+  getSeededBearerToken,
+  resetTestStore,
+  setupFirebaseTestEnv,
+} from "./helpers/firebaseTestMock";
+import { POST as postConsent } from "@/app/api/consent/route";
+import { POST as postConsentWithdraw } from "@/app/api/consent/withdraw/route";
+import { GET as getOfficerQueue } from "@/app/api/officer/queue/route";
+import { POST as postOfficerDecision } from "@/app/api/officer/decision/route";
+import { GET as getAdminAudit } from "@/app/api/admin/audit/route";
+
+const SEEDED_PENDING_CASE_ID = "33333333-3333-4333-8333-333333333302";
+
+function makeAuthReq(
+  url: string,
+  options: {
+    method?: string;
+    user?: string;
+    extraHeaders?: Record<string, string>;
+    body?: unknown;
+  } = {}
+): Request {
+  const headers = new Headers();
+  if (options.user) {
+    headers.set("authorization", `Bearer ${getSeededBearerToken(options.user)}`);
+  }
+  if (options.extraHeaders) {
+    for (const [k, v] of Object.entries(options.extraHeaders)) {
+      headers.set(k, v);
+    }
+  }
+  if (options.body !== undefined) {
+    headers.set("content-type", "application/json");
+  }
+  return new Request(url, {
+    method: options.method ?? (options.body !== undefined ? "POST" : "GET"),
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+}
 
 function makeCase(overrides: Partial<CaseSummary>): CaseSummary {
   const baseTime = Date.parse("2026-12-10T10:00:00.000Z");
@@ -285,50 +344,139 @@ describe("CSV escaping & PII masking helpers", () => {
   });
 });
 
-describe("Local mock fallback store behavior", () => {
-  beforeEach(() => {
-    resetMockFallbackStore();
+describe("Officer & Admin Firebase-protected API behavior", () => {
+  const origEnv = { ...process.env };
+
+  beforeEach(async () => {
+    setupFirebaseTestEnv();
+    process.env.RATE_LIMIT_PER_MIN = "60";
+    await resetTestStore();
   });
 
-  it("blocks officer decision when consent is WITHDRAWN", () => {
-    const withdrawnDetail = getMockCaseDetail("case-106-withdrawn");
-    expect(withdrawnDetail?.consent?.status).toBe("WITHDRAWN");
+  afterEach(() => {
+    process.env = { ...origEnv };
+  });
 
-    expect(() =>
-      applyMockOfficerDecision({
-        caseId: "case-106-withdrawn",
-        decision: "APPROVED",
-        reason: "Attempting approval after withdrawal should fail.",
-        officerRef: "OFF-1042",
+  it("blocks x-demo-user / unauthenticated access and enforces officer/admin roles", async () => {
+    const legacyQueue = await getOfficerQueue(
+      makeAuthReq("http://localhost/api/officer/queue", {
+        extraHeaders: { "x-demo-user": "officer-demo-1", "x-demo-role": "officer" },
       })
-    ).toThrow("CONSENT_WITHDRAWN");
+    );
+    expect(legacyQueue.status).toBe(401);
+
+    const borrowerQueue = await getOfficerQueue(
+      makeAuthReq("http://localhost/api/officer/queue", { user: "user-demo-1" })
+    );
+    expect(borrowerQueue.status).toBe(403);
+
+    const officerAudit = await getAdminAudit(
+      makeAuthReq("http://localhost/api/admin/audit", { user: "officer-demo-1" })
+    );
+    expect(officerAudit.status).toBe(403);
   });
 
-  it("updates case status and appends audit event on valid decision", () => {
-    const queueBefore = getMockQueue("pending", "priority");
-    expect(queueBefore.cases.some((c) => c.id === "case-102-insufficient")).toBe(
-      true
+  it("blocks officer decision when consent is WITHDRAWN", async () => {
+    const cRes = await postConsent(
+      makeAuthReq("http://localhost/api/consent", {
+        user: "user-demo-1",
+        body: {
+          scopes: ["upi_summary"],
+          purpose: "Officer consent guard check",
+          lang: "en",
+          personaRef: "veg-vendor",
+        },
+      })
+    );
+    const { consent, caseId } = (await cRes.json()) as {
+      consent: { id: string };
+      caseId: string;
+    };
+
+    await postConsentWithdraw(
+      makeAuthReq("http://localhost/api/consent/withdraw", {
+        user: "user-demo-1",
+        body: { consentId: consent.id, caseId },
+      })
     );
 
-    const result = applyMockOfficerDecision({
-      caseId: "case-102-insufficient",
-      decision: "INFO_REQUESTED",
-      reason: "Requested 1 additional month of UPI settlement statements.",
-      officerRef: "OFF-1042",
-    });
-
-    expect(result.status).toBe("INFO_REQUESTED");
-    const updated = getMockCaseDetail("case-102-insufficient");
-    expect(updated?.case.status).toBe("INFO_REQUESTED");
-    expect(updated?.auditEvents[0]?.action).toBe("OFFICER_INFO_REQUESTED");
+    const decisionRes = await postOfficerDecision(
+      makeAuthReq("http://localhost/api/officer/decision", {
+        user: "officer-demo-1",
+        body: {
+          caseId,
+          decision: "APPROVED",
+          reason: "Attempting approval after withdrawal should fail.",
+        },
+      })
+    );
+    expect(decisionRes.status).toBe(409);
+    expect(((await decisionRes.json()) as { code: string }).code).toBe("CONSENT_WITHDRAWN");
   });
 
-  it("paginates audit events at 25 per page", () => {
-    const page1 = getMockAuditEvents({ page: 1, limit: 25 });
-    const page2 = getMockAuditEvents({ page: 2, limit: 25 });
+  it("updates case status and appends audit event on valid decision", async () => {
+    const queueBeforeRes = await getOfficerQueue(
+      makeAuthReq("http://localhost/api/officer/queue?filter=pending&sort=priority", {
+        user: "officer-demo-1",
+      })
+    );
+    expect(queueBeforeRes.status).toBe(200);
+    const queueBefore = (await queueBeforeRes.json()) as {
+      cases: Array<{ id: string }>;
+    };
+    expect(queueBefore.cases.some((c) => c.id === SEEDED_PENDING_CASE_ID)).toBe(true);
 
-    expect(page1.events).toHaveLength(25);
-    expect(page1.total).toBeGreaterThan(25);
-    expect(page2.events.length).toBe(page1.total - 25);
+    const decRes = await postOfficerDecision(
+      makeAuthReq("http://localhost/api/officer/decision", {
+        user: "officer-demo-1",
+        body: {
+          caseId: SEEDED_PENDING_CASE_ID,
+          decision: "INFO_REQUESTED",
+          reason: "Requested 1 additional month of UPI settlement statements.",
+        },
+      })
+    );
+    expect(decRes.status).toBe(200);
+    const decJson = (await decRes.json()) as { status: string };
+    expect(decJson.status).toBe("INFO_REQUESTED");
+
+    const auditRes = await getAdminAudit(
+      makeAuthReq(
+        `http://localhost/api/admin/audit?caseId=${SEEDED_PENDING_CASE_ID}&action=OFFICER_INFO_REQUESTED`,
+        { user: "admin-demo-1" }
+      )
+    );
+    expect(auditRes.status).toBe(200);
+    const auditJson = (await auditRes.json()) as { events: Array<{ action: string }> };
+    expect(auditJson.events[0]?.action).toBe("OFFICER_INFO_REQUESTED");
+  });
+
+  it("paginates audit events cleanly via /api/admin/audit", async () => {
+    const page1Res = await getAdminAudit(
+      makeAuthReq("http://localhost/api/admin/audit?page=1&limit=5", {
+        user: "admin-demo-1",
+      })
+    );
+    expect(page1Res.status).toBe(200);
+    const page1 = (await page1Res.json()) as {
+      events: AuditEvent[];
+      total: number;
+      page: number;
+      limit: number;
+    };
+    expect(page1.events).toHaveLength(5);
+    expect(page1.total).toBeGreaterThan(5);
+
+    const page2Res = await getAdminAudit(
+      makeAuthReq("http://localhost/api/admin/audit?page=2&limit=5", {
+        user: "admin-demo-1",
+      })
+    );
+    const page2 = (await page2Res.json()) as {
+      events: AuditEvent[];
+      total: number;
+    };
+    expect(page2.events.length).toBeGreaterThan(0);
+    expect(page2.events[0]?.id).not.toBe(page1.events[0]?.id);
   });
 });

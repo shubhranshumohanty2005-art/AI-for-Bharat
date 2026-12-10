@@ -4,6 +4,13 @@ out/
 .env
 .env.local
 .env*.local
+!.env.example
+*service-account*.json
+*firebase-adminsdk*.json
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
 playwright-report/
 test-results/
 coverage/
