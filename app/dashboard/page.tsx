@@ -1,19 +1,22 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowRight,
   BarChart3,
   CheckCircle2,
   ClipboardList,
   FileCheck2,
+  Loader2,
+  RefreshCw,
   ShieldAlert,
   Sparkles,
   TrendingUp,
   UserCheck,
 } from "lucide-react";
-import { getUserAuthHeaders } from "@/lib/api/userClient";
+import { getCurrentIdToken } from "@/lib/firebase/client";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { getBandLabel, getStatusLabel } from "@/lib/i18n/ui";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
@@ -34,28 +37,56 @@ interface PersonaStatsPayload {
 }
 
 export default function DashboardOverviewPage() {
-  const { lang, session, activeConsent, activeCase, profile } = useBorrower();
+  const { lang, session, activeConsent, activeCase, profile, casesLoading } = useBorrower();
   const copy = getRedesignCopy(lang);
   const ov = copy.dashboard.overview;
 
   const [stats, setStats] = useState<PersonaStatsPayload | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<MonthlyStatRow | null>(null);
   const [selectedChartTitle, setSelectedChartTitle] = useState<string>("");
 
-  useEffect(() => {
+  const loadStats = useCallback(async () => {
     if (!session) return;
-    fetch(`/api/persona-stats?ref=${encodeURIComponent(session.personaRef)}`, {
-      headers: getUserAuthHeaders(session.userId),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: PersonaStatsPayload | null) => {
-        if (data?.monthlySeries) {
-          setStats(data);
-          setSelectedMonth(data.monthlySeries[data.monthlySeries.length - 1] ?? null);
+    setStatsLoading(true);
+    setStatsError(null);
+    try {
+      const token = await getCurrentIdToken();
+      const headers: Record<string, string> = token
+        ? { Authorization: `Bearer ${token}` }
+        : {};
+      const r = await fetch(
+        `/api/persona-stats?ref=${encodeURIComponent(session.personaRef)}`,
+        {
+          headers,
+          cache: "no-store",
         }
-      })
-      .catch(() => null);
+      );
+      if (!r.ok) {
+        throw new Error(`HTTP ${r.status}`);
+      }
+      const data = (await r.json()) as PersonaStatsPayload | null;
+      if (data?.monthlySeries) {
+        setStats(data);
+        setSelectedMonth(data.monthlySeries[data.monthlySeries.length - 1] ?? null);
+      } else {
+        setStats(null);
+      }
+    } catch (err) {
+      setStatsError(
+        err instanceof Error ? err.message : "Failed to load cash-flow trends."
+      );
+    } finally {
+      setStatsLoading(false);
+    }
   }, [session]);
+
+  useEffect(() => {
+    if (session) {
+      void loadStats();
+    }
+  }, [session, loadStats]);
 
   const creditProfileLabel = profile?.bureauScenario
     ? profile.bureauScenario.replace("_", " ")
@@ -84,6 +115,16 @@ export default function DashboardOverviewPage() {
 
   return (
     <div className="space-y-6">
+      {casesLoading && (
+        <div
+          aria-busy="true"
+          className="flex items-center gap-2 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-xs font-bold text-brand-blue"
+        >
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>Syncing your latest cases and cash-flow profile...</span>
+        </div>
+      )}
+
       {/* 4 Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm">
@@ -130,6 +171,33 @@ export default function DashboardOverviewPage() {
       </div>
 
       {/* Interactive Charts (4 Persona Cash-Flow Visualizations) */}
+      {statsLoading && !stats && (
+        <div aria-busy="true" className="h-64 animate-pulse rounded-card border border-brand-blue/15 bg-brand-surface p-6" />
+      )}
+      {!statsLoading && statsError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger bg-status-danger-bg px-5 py-4 text-sm font-bold text-status-danger"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Unable to load cash-flow trends ({statsError}).</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadStats()}
+            className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-white px-3 py-1.5 text-xs font-extrabold text-status-danger hover:bg-red-50"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      )}
+      {!statsLoading && !statsError && !stats && (
+        <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 text-center text-sm text-brand-ink-muted">
+          No cash-flow trend data available yet for this persona.
+        </div>
+      )}
       {stats && (
         <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">

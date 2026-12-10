@@ -17,29 +17,110 @@ import type {
   Explanation,
   Lang,
   SchemeMatch,
+  SimulateFailureMode,
   SyncStatus,
 } from "@/lib/contracts";
 import {
-  clearBorrowerSession,
-  loadBorrowerSession,
-  saveBorrowerSession,
-  type BorrowerProfileSession,
+  categoryToPersonaRef,
+  loadSavedLang,
+  savePreferredLang,
+  type BorrowerCategory,
 } from "@/lib/api/borrowerSession";
 import {
-  getUserAuthHeaders,
+  getAuthHeaders,
   loadAssistedSession,
   realUserClient,
   saveAssistedSession,
-  setActiveDemoUserId,
   UserApiError,
   type AssistedSessionState,
 } from "@/lib/api/userClient";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { useSyncStatus } from "@/lib/offline/useSyncStatus";
 import { t } from "@/lib/i18n";
 
+export interface BorrowerSessionView {
+  userId: string;
+  fullName: string;
+  mobile: string;
+  preferredLang: Lang;
+  userCategory: BorrowerCategory;
+  personaRef: string;
+  authMode: "firebase";
+  simulateMode: SimulateFailureMode;
+  speechRate: 0.8 | 1.0 | 1.2;
+  notificationsEnabled: boolean;
+  highContrastText: boolean;
+  loggedInAt: string;
+}
+
+interface BorrowerLocalPrefs {
+  fullName?: string;
+  preferredLang?: Lang;
+  personaRef?: string;
+  userCategory?: BorrowerCategory;
+  simulateMode: SimulateFailureMode;
+  speechRate: 0.8 | 1.0 | 1.2;
+  notificationsEnabled: boolean;
+  highContrastText: boolean;
+}
+
+const DEFAULT_LOCAL_PREFS: BorrowerLocalPrefs = {
+  simulateMode: "none",
+  speechRate: 1.0,
+  notificationsEnabled: true,
+  highContrastText: false,
+};
+
+function prefsStorageKey(userId: string): string {
+  return `creditsetu_borrower_ui_prefs_v1_${userId}`;
+}
+
+function loadLocalPrefs(userId: string): BorrowerLocalPrefs {
+  if (typeof window === "undefined") return DEFAULT_LOCAL_PREFS;
+  try {
+    const raw = window.localStorage.getItem(prefsStorageKey(userId));
+    if (!raw) return DEFAULT_LOCAL_PREFS;
+    const parsed = JSON.parse(raw) as Partial<BorrowerLocalPrefs>;
+    return {
+      ...DEFAULT_LOCAL_PREFS,
+      ...parsed,
+    };
+  } catch {
+    return DEFAULT_LOCAL_PREFS;
+  }
+}
+
+function saveLocalPrefs(userId: string, prefs: BorrowerLocalPrefs): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(prefsStorageKey(userId), JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function normalizeCategory(raw: string | null | undefined): BorrowerCategory {
+  switch (raw) {
+    case "farmer":
+    case "student":
+    case "vendor":
+    case "gig_worker":
+    case "shg_member":
+    case "other":
+      return raw;
+    default:
+      return "gig_worker";
+  }
+}
+
+function normalizeLang(raw: string | null | undefined): Lang | undefined {
+  if (raw === "en" || raw === "hi" || raw === "or") return raw;
+  return undefined;
+}
+
 export interface BorrowerContextValue {
   ready: boolean;
-  session: BorrowerProfileSession | null;
+  session: BorrowerSessionView | null;
   lang: Lang;
   setLang: (lang: Lang) => void;
   assistedSession: AssistedSessionState | null;
@@ -55,8 +136,11 @@ export interface BorrowerContextValue {
   toggleOfflineSimulation: () => void;
   retrySync: () => Promise<void>;
   busy: boolean;
+  casesLoading: boolean;
+  casesError: string | null;
   error: string | null;
   clearError: () => void;
+  clearCasesError: () => void;
   notifications: Array<{ id: string; text: string; time: string }>;
   grantConsent: (scopes: ConsentScope[], query?: string) => Promise<Consent | null>;
   withdrawActiveConsent: () => Promise<void>;
@@ -68,21 +152,29 @@ export interface BorrowerContextValue {
   updateSessionSettings: (
     patch: Partial<
       Pick<
-        BorrowerProfileSession,
-        "fullName" | "personaRef" | "userCategory" | "simulateMode" | "speechRate" | "notificationsEnabled" | "highContrastText"
+        BorrowerSessionView,
+        | "fullName"
+        | "preferredLang"
+        | "personaRef"
+        | "userCategory"
+        | "simulateMode"
+        | "speechRate"
+        | "notificationsEnabled"
+        | "highContrastText"
       >
     >
   ) => void;
   refreshCases: () => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const BorrowerContext = createContext<BorrowerContextValue | null>(null);
 
 export function BorrowerProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const auth = useAuth();
   const [ready, setReady] = useState(false);
-  const [session, setSession] = useState<BorrowerProfileSession | null>(null);
+  const [localPrefs, setLocalPrefs] = useState<BorrowerLocalPrefs>(DEFAULT_LOCAL_PREFS);
   const [assistedSession, setAssistedSession] =
     useState<AssistedSessionState | null>(null);
   const [cases, setCases] = useState<CaseSummary[]>([]);
@@ -98,9 +190,48 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
     lenderRef: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [casesLoading, setCasesLoading] = useState(false);
+  const [casesError, setCasesError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const sync = useSyncStatus();
+
+  const session: BorrowerSessionView | null = useMemo(() => {
+    if (!auth.user) return null;
+    const category = normalizeCategory(
+      localPrefs.userCategory ?? auth.profile?.userCategory
+    );
+    const preferredLang =
+      localPrefs.preferredLang ??
+      normalizeLang(auth.profile?.preferredLang) ??
+      loadSavedLang();
+    const personaRef =
+      localPrefs.personaRef ??
+      auth.profile?.personaRef ??
+      categoryToPersonaRef(category);
+    const fullName =
+      localPrefs.fullName ??
+      auth.profile?.fullName ??
+      auth.user.displayName ??
+      auth.user.email?.split("@")[0] ??
+      "Borrower";
+
+    return {
+      userId: auth.user.uid,
+      fullName,
+      mobile: auth.profile?.mobile ?? "",
+      preferredLang,
+      userCategory: category,
+      personaRef,
+      authMode: "firebase",
+      simulateMode: localPrefs.simulateMode,
+      speechRate: localPrefs.speechRate,
+      notificationsEnabled: localPrefs.notificationsEnabled,
+      highContrastText: localPrefs.highContrastText,
+      loggedInAt: auth.profile?.updatedAt ?? new Date().toISOString(),
+    };
+  }, [auth.profile, auth.user, localPrefs]);
+
   const lang: Lang = session?.preferredLang ?? "en";
 
   useEffect(() => {
@@ -111,8 +242,9 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const hydrateFromCases = useCallback(async (userId: string) => {
-    setActiveDemoUserId(userId);
+  const hydrateFromCases = useCallback(async () => {
+    setCasesLoading(true);
+    setCasesError(null);
     try {
       const list = await realUserClient.listCases();
       setCases(list);
@@ -122,8 +254,16 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
         setProfile(latest.profile ?? null);
         setExplanation(latest.explanation ?? null);
         setSchemes(latest.schemes ?? []);
-        if (latest.consentId) {
-          const detail = await realUserClient.getCase?.(latest.id);
+        if (latest.id && realUserClient.getCase) {
+          const detail = await realUserClient.getCase(latest.id);
+          if (detail?.case) {
+            setActiveCase({
+              ...detail.case,
+              schemes: detail.case.schemes ?? latest.schemes ?? [],
+            });
+            setProfile(detail.case.profile ?? latest.profile ?? null);
+            setExplanation(detail.case.explanation ?? latest.explanation ?? null);
+          }
           if (detail?.consent) {
             setActiveConsent(
               detail.consent.status === "ACTIVE" ? detail.consent : null
@@ -132,37 +272,109 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
               const filtered = prev.filter((c) => c.id !== detail.consent?.id);
               return [detail.consent!, ...filtered];
             });
+          } else if (!latest.consentId) {
+            setActiveConsent(null);
           }
         }
+      } else {
+        setActiveConsent(null);
+        setProfile(null);
+        setExplanation(null);
+        setSchemes([]);
       }
-    } catch {
-      // Keep current state if offline
+    } catch (err) {
+      if (typeof navigator === "undefined" || navigator.onLine) {
+        const msg =
+          err instanceof UserApiError
+            ? t(lang, err.messageKey)
+            : err instanceof Error
+              ? err.message
+              : t(lang, "errors.generic");
+        setCasesError(msg);
+      }
+    } finally {
+      setCasesLoading(false);
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
-    const saved = loadBorrowerSession();
-    if (!saved) {
+    if (auth.loading) {
+      setReady(false);
+      return;
+    }
+
+    if (!auth.user) {
+      setCases([]);
+      setActiveCase(null);
+      setActiveConsent(null);
+      setProfile(null);
+      setExplanation(null);
+      setSchemes([]);
       setReady(true);
       router.replace("/login");
       return;
     }
-    setSession(saved);
-    setAssistedSession(loadAssistedSession());
-    void hydrateFromCases(saved.userId).finally(() => setReady(true));
-  }, [hydrateFromCases, router]);
 
-  const setLang = useCallback((nextLang: Lang) => {
-    setSession((prev) => {
-      if (!prev) return prev;
-      return saveBorrowerSession({ ...prev, preferredLang: nextLang });
-    });
-  }, []);
+    const prefs = loadLocalPrefs(auth.user.uid);
+    setLocalPrefs(prefs);
+    setAssistedSession(loadAssistedSession());
+    void hydrateFromCases().finally(() => setReady(true));
+  }, [auth.loading, auth.user, hydrateFromCases, router]);
+
+  const syncProfileToServer = useCallback(
+    async (patch: {
+      fullName?: string;
+      preferredLang?: Lang;
+      personaRef?: string;
+      userCategory?: BorrowerCategory;
+    }) => {
+      try {
+        const headers = await getAuthHeaders();
+        if (!headers.Authorization) return;
+        const res = await fetch("/api/auth/profile", {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            ...headers,
+          },
+          body: JSON.stringify(patch),
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+      } catch (err) {
+        if (typeof navigator === "undefined" || navigator.onLine) {
+          setError(
+            err instanceof Error
+              ? `Could not sync profile settings (${err.message}).`
+              : t(lang, "errors.generic")
+          );
+        }
+      }
+    },
+    [lang]
+  );
+
+  const setLang = useCallback(
+    (nextLang: Lang) => {
+      if (!auth.user) return;
+      const uid = auth.user.uid;
+      savePreferredLang(nextLang);
+      setLocalPrefs((prev) => {
+        const next: BorrowerLocalPrefs = { ...prev, preferredLang: nextLang };
+        saveLocalPrefs(uid, next);
+        return next;
+      });
+      void syncProfileToServer({ preferredLang: nextLang });
+    },
+    [auth.user, syncProfileToServer]
+  );
 
   const refreshCases = useCallback(async () => {
-    if (!session) return;
-    await hydrateFromCases(session.userId);
-  }, [hydrateFromCases, session]);
+    if (!auth.user) return;
+    await hydrateFromCases();
+  }, [auth.user, hydrateFromCases]);
 
   const grantConsent = useCallback(
     async (
@@ -182,8 +394,11 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
           userQuery: query,
         });
         setActiveConsent(res.consent);
-        setConsentHistory((prev) => [res.consent, ...prev.filter((c) => c.id !== res.consent.id)]);
-        await hydrateFromCases(session.userId);
+        setConsentHistory((prev) => [
+          res.consent,
+          ...prev.filter((c) => c.id !== res.consent.id),
+        ]);
+        await hydrateFromCases();
         return res.consent;
       } catch (err) {
         const msg =
@@ -221,7 +436,7 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
       setProfile(null);
       setExplanation(null);
       setSchemes([]);
-      await hydrateFromCases(session.userId);
+      await hydrateFromCases();
     } catch (err) {
       setError(
         err instanceof UserApiError
@@ -259,7 +474,7 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
         setExplanation(result.explanation);
         setSchemes(result.schemes);
         setActiveCase(result.caseSummary);
-        await hydrateFromCases(session.userId);
+        await hydrateFromCases();
       } catch (err) {
         setError(
           err instanceof UserApiError
@@ -296,7 +511,7 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
         setExplanation(result.explanation);
         setSchemes(result.schemes);
         setActiveCase(result.caseSummary);
-        await hydrateFromCases(session.userId);
+        await hydrateFromCases();
         return result.explanation;
       } catch (err) {
         setError(
@@ -321,7 +536,7 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
           "/api/referrals",
           "POST",
           { caseId: activeCase.id, lenderRef },
-          getUserAuthHeaders(session.userId),
+          await getAuthHeaders(),
           { autoFlush: false }
         );
         return true;
@@ -334,7 +549,7 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
           lenderRef,
         });
         setActiveCase(res.caseSummary);
-        await hydrateFromCases(session.userId);
+        await hydrateFromCases();
         return true;
       } catch (err) {
         if (err instanceof UserApiError && err.status >= 400 && err.status < 500) {
@@ -346,7 +561,7 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
           "/api/referrals",
           "POST",
           { caseId: activeCase.id, lenderRef },
-          getUserAuthHeaders(session.userId),
+          await getAuthHeaders(),
           { autoFlush: false }
         );
         return true;
@@ -362,7 +577,7 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
     const res = await sync.retry();
     if ((res.sent > 0 || pendingReferral) && session) {
       setPendingReferral(null);
-      await hydrateFromCases(session.userId);
+      await hydrateFromCases();
     }
   }, [hydrateFromCases, pendingReferral, session, sync]);
 
@@ -409,8 +624,9 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
     (
       patch: Partial<
         Pick<
-          BorrowerProfileSession,
+          BorrowerSessionView,
           | "fullName"
+          | "preferredLang"
           | "personaRef"
           | "userCategory"
           | "simulateMode"
@@ -420,24 +636,52 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
         >
       >
     ) => {
-      setSession((prev) => {
-        if (!prev) return prev;
-        const next = saveBorrowerSession({ ...prev, ...patch });
-        if (patch.personaRef && patch.personaRef !== prev.personaRef) {
-          void hydrateFromCases(next.userId);
-        }
+      if (!auth.user) return;
+      const uid = auth.user.uid;
+      const prevPersonaRef = session?.personaRef;
+      if (patch.preferredLang) {
+        savePreferredLang(patch.preferredLang);
+      }
+
+      setLocalPrefs((prev) => {
+        const next: BorrowerLocalPrefs = { ...prev, ...patch };
+        saveLocalPrefs(uid, next);
         return next;
       });
+
+      const serverPatch: {
+        fullName?: string;
+        preferredLang?: Lang;
+        personaRef?: string;
+        userCategory?: BorrowerCategory;
+      } = {};
+      if (patch.fullName !== undefined) serverPatch.fullName = patch.fullName;
+      if (patch.preferredLang !== undefined) serverPatch.preferredLang = patch.preferredLang;
+      if (patch.personaRef !== undefined) serverPatch.personaRef = patch.personaRef;
+      if (patch.userCategory !== undefined) serverPatch.userCategory = patch.userCategory;
+
+      if (Object.keys(serverPatch).length > 0) {
+        void syncProfileToServer(serverPatch);
+      }
+      if (patch.personaRef && patch.personaRef !== prevPersonaRef) {
+        void hydrateFromCases();
+      }
     },
-    [hydrateFromCases]
+    [auth.user, hydrateFromCases, session?.personaRef, syncProfileToServer]
   );
 
-  const logout = useCallback(() => {
-    clearBorrowerSession();
+  const logout = useCallback(async () => {
     saveAssistedSession(null);
-    setSession(null);
+    setAssistedSession(null);
+    setCases([]);
+    setActiveCase(null);
+    setActiveConsent(null);
+    setProfile(null);
+    setExplanation(null);
+    setSchemes([]);
+    await auth.signOut();
     router.push("/login");
-  }, [router]);
+  }, [auth, router]);
 
   const effectiveSyncStatus: SyncStatus = offlineSimulated
     ? "saved-offline"
@@ -482,8 +726,11 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
     toggleOfflineSimulation,
     retrySync,
     busy,
+    casesLoading,
+    casesError,
     error,
     clearError: () => setError(null),
+    clearCasesError: () => setCasesError(null),
     notifications,
     grantConsent,
     withdrawActiveConsent,

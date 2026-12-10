@@ -13,17 +13,15 @@ import type {
   SyncStatus,
 } from "@/lib/contracts";
 import {
-  getActiveDemoUserId,
-  getUserAuthHeaders,
+  getAuthHeaders,
   loadAssistedSession,
-  mapPersonaToDemoUserId,
   realUserClient,
   saveAssistedSession,
-  setActiveDemoUserId,
   UserApiError,
   type AssistedSessionState,
   type UserJourneyApi,
 } from "@/lib/api/userClient";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { getStatusLabel, t } from "@/lib/i18n/ui";
 import { useSyncStatus } from "@/lib/offline/useSyncStatus";
 import { AppShell } from "@/components/user/AppShell";
@@ -57,11 +55,13 @@ export function UserJourneyApp({
   api = realUserClient,
   initialLang = "en",
 }: UserJourneyAppProps) {
+  const auth = useAuth();
   const [lang, setLang] = useState<Lang>(initialLang);
   const [view, setView] = useState<JourneyView>("welcome");
   const [selectedPersonaId, setSelectedPersonaId] = useState("veg-vendor");
   const [simulateMode, setSimulateMode] = useState<SimulateFailureMode>("none");
   const [userId, setUserId] = useState<string | null>(null);
+  const effectiveUserId = userId ?? auth.user?.uid ?? null;
   const [assistedSession, setAssistedSession] =
     useState<AssistedSessionState | null>(null);
 
@@ -85,6 +85,14 @@ export function UserJourneyApp({
   useEffect(() => {
     setAssistedSession(loadAssistedSession());
   }, []);
+
+  useEffect(() => {
+    if (auth.user?.uid) {
+      setUserId(auth.user.uid);
+    } else if (!auth.loading) {
+      setUserId(null);
+    }
+  }, [auth.loading, auth.user?.uid]);
 
   const refreshCaseAfterSync = useCallback(async () => {
     if (!caseSummary) return;
@@ -121,8 +129,6 @@ export function UserJourneyApp({
   const handleStartAssisted = async (session: AssistedSessionState) => {
     setAssistedSession(session);
     saveAssistedSession(session);
-    const activeUser = userId ?? getActiveDemoUserId();
-    setActiveDemoUserId(activeUser);
 
     if (offlineSimulated || !sync.online) {
       await sync.enqueue(
@@ -134,7 +140,7 @@ export function UserJourneyApp({
           userConsentConfirmed: true,
           lang,
         },
-        getUserAuthHeaders(activeUser),
+        await getAuthHeaders(),
         { autoFlush: false }
       );
       return;
@@ -174,18 +180,19 @@ export function UserJourneyApp({
 
   const handleAuthenticate = (nextUserId: string) => {
     setUserId(nextUserId);
-    setActiveDemoUserId(nextUserId);
   };
 
   const handleConsentSubmit = async (scopes: ConsentScope[]) => {
     setErrorMessage(null);
+    if (!effectiveUserId) {
+      setErrorMessage(t(lang, "errors.unauthorized"));
+      setView("welcome");
+      return;
+    }
     setIsProcessing(true);
     try {
-      const effectiveUser =
-        userId ?? mapPersonaToDemoUserId(selectedPersonaId);
-      setActiveDemoUserId(effectiveUser);
       const res = await api.createConsent({
-        userId: effectiveUser,
+        userId: effectiveUserId,
         personaRef: selectedPersonaId,
         scopes,
         lang,
@@ -273,7 +280,7 @@ export function UserJourneyApp({
           "/api/referrals",
           "POST",
           { caseId: caseSummary.id, lenderRef },
-          getUserAuthHeaders(caseSummary.userId),
+          await getAuthHeaders(),
           { autoFlush: false }
         );
         return;
@@ -298,7 +305,7 @@ export function UserJourneyApp({
           "/api/referrals",
           "POST",
           { caseId: caseSummary.id, lenderRef },
-          getUserAuthHeaders(caseSummary.userId)
+          await getAuthHeaders()
         );
       } finally {
         setIsProcessing(false);
@@ -343,7 +350,7 @@ export function UserJourneyApp({
   };
 
   const handleStartFresh = () => {
-    setUserId(null);
+    setUserId(auth.user?.uid ?? null);
     setConsent(null);
     setCaseId(null);
     setCaseStatus("SUBMITTED");
@@ -394,7 +401,7 @@ export function UserJourneyApp({
           onSelectPersona={setSelectedPersonaId}
           simulateMode={simulateMode}
           onSimulateModeChange={setSimulateMode}
-          authenticatedUserId={userId}
+          authenticatedUserId={effectiveUserId}
           onAuthenticate={handleAuthenticate}
           assistedSession={assistedSession}
           onStartAssisted={handleStartAssisted}

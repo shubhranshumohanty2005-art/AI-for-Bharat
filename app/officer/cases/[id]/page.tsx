@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -12,6 +12,8 @@ import {
   Cpu,
   FileCheck2,
   HelpCircle,
+  Loader2,
+  LogOut,
   MessageSquareWarning,
   ShieldAlert,
   XCircle,
@@ -22,18 +24,13 @@ import type {
   ConnectorResult,
   Consent,
 } from "@/lib/contracts";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   fetchCaseDetail,
   OfficerApiError,
   submitOfficerDecision,
 } from "../../_lib/api";
-import {
-  clearOfficerSession,
-  DEMO_OFFICER_SESSION,
-  loadOfficerSession,
-  saveOfficerSession,
-  type OfficerSession,
-} from "../../_lib/auth";
+import type { OfficerSession } from "../../_lib/auth";
 import {
   DEFAULT_CONFIDENCE_THRESHOLD,
   ensureMaskedRef,
@@ -92,15 +89,28 @@ const DECISION_META: Record<
 export default function OfficerCaseDetailPage() {
   const params = useParams<{ id: string }>();
   const caseId = decodeURIComponent(params?.id ?? "");
+  const auth = useAuth();
+  const effectiveRole = auth.role ?? auth.profile?.role ?? null;
 
-  const [session, setSession] = useState<OfficerSession | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const session: OfficerSession | null = useMemo(() => {
+    if (!auth.user || (effectiveRole !== "officer" && effectiveRole !== "admin")) {
+      return null;
+    }
+    return {
+      userId: auth.user.uid,
+      maskedRef:
+        auth.profile?.maskedRef ??
+        ensureMaskedRef(auth.user.uid, effectiveRole === "admin" ? "ADM" : "OFF"),
+      email: auth.user.email ?? auth.profile?.email ?? "",
+      role: effectiveRole,
+      authMode: "firebase",
+    };
+  }, [auth.profile?.email, auth.profile?.maskedRef, auth.user, effectiveRole]);
 
   const [caseData, setCaseData] = useState<CaseSummary | null>(null);
   const [consent, setConsent] = useState<Consent | null>(null);
   const [connectorLogs, setConnectorLogs] = useState<ConnectorResult<unknown>[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
-  const [usingFallback, setUsingFallback] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -113,22 +123,16 @@ export default function OfficerCaseDetailPage() {
   const [decisionError, setDecisionError] = useState<string | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
 
-  useEffect(() => {
-    setSession(loadOfficerSession());
-    setAuthReady(true);
-  }, []);
-
   const loadDetail = useCallback(async () => {
     if (!session || !caseId) return;
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await fetchCaseDetail(caseId, session);
+      const res = await fetchCaseDetail(caseId);
       setCaseData(res.case);
       setConsent(res.consent);
       setConnectorLogs(res.connectorLogs);
       setAuditEvents(res.auditEvents);
-      setUsingFallback(res.usingFallback);
     } catch (err) {
       setLoadError(
         err instanceof Error ? err.message : "Failed to load case details."
@@ -155,9 +159,9 @@ export default function OfficerCaseDetailPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [pendingDecision, submitting]);
 
-  function handleSignOut() {
-    clearOfficerSession();
-    setSession(null);
+  async function handleSignOut() {
+    await auth.signOut();
+    setCaseData(null);
   }
 
   const reasonValidation = validateDecisionReason(reason);
@@ -241,14 +245,11 @@ export default function OfficerCaseDetailPage() {
     setAuditEvents((prev) => [optimisticEvent, ...prev]);
 
     try {
-      const res = await submitOfficerDecision(
-        {
-          caseId: caseData.id,
-          decision: chosen,
-          reason: trimmedReason,
-        },
-        session
-      );
+      const res = await submitOfficerDecision({
+        caseId: caseData.id,
+        decision: chosen,
+        reason: trimmedReason,
+      });
 
       setCaseData((curr) =>
         curr
@@ -260,7 +261,6 @@ export default function OfficerCaseDetailPage() {
             }
           : curr
       );
-      setUsingFallback(res.usingFallback);
       setSuccessBanner(
         `Decision recorded (${res.status}) at ${formatShortDateTime(
           res.decidedAt
@@ -283,25 +283,51 @@ export default function OfficerCaseDetailPage() {
     }
   }
 
-  if (!authReady) {
+  if (auth.loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink">
-        <p className="text-lg font-medium text-brand-blue">Loading case...</p>
+        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm">
+          <Loader2 className="h-5 w-5 animate-spin text-brand-blue" aria-hidden="true" />
+          <p className="text-lg font-medium text-brand-blue">Loading case...</p>
+        </div>
       </div>
     );
   }
 
+  if (!auth.user) {
+    return <OfficerLoginCard onSignedIn={() => {}} />;
+  }
+
   if (!session) {
-    return <OfficerLoginCard onSignedIn={setSession} />;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-brand-cream px-4 text-brand-ink">
+        <div className="max-w-md space-y-4 rounded-card border border-red-300 bg-brand-surface p-6 text-center shadow-sm">
+          <ShieldAlert className="mx-auto h-10 w-10 text-status-danger" aria-hidden="true" />
+          <h1 className="text-xl font-bold text-brand-blue">
+            Officer or Admin Role Required
+          </h1>
+          <p className="text-sm text-brand-ink-muted">
+            Your current account has role <code>{effectiveRole ?? "user"}</code>. Please sign in with an Officer or Compliance Admin account.
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
+            className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-bold text-white hover:bg-brand-blue-dark"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            Sign Out &amp; Switch Account
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
     <OfficerShell
       session={session}
       activeNav="case"
-      usingFallback={usingFallback}
-      onSignOut={handleSignOut}
-      onSwitchSession={setSession}
+      usingFallback={false}
+      onSignOut={() => void handleSignOut()}
     >
       <div className="mb-4">
         <Link
@@ -337,6 +363,15 @@ export default function OfficerCaseDetailPage() {
           >
             Retry
           </button>
+        </div>
+      )}
+
+      {!loading && !loadError && !caseData && (
+        <div className="rounded-card border border-slate-200 bg-brand-surface p-8 text-center shadow-sm">
+          <h1 className="text-xl font-bold text-brand-blue">Case not found</h1>
+          <p className="mt-1 text-sm text-brand-ink-muted">
+            No case record was returned for ID <code>{caseId}</code>.
+          </p>
         </div>
       )}
 
@@ -872,20 +907,8 @@ export default function OfficerCaseDetailPage() {
                     </p>
                     <p className="mt-1">
                       Only the <code className="font-mono">officer</code> role
-                      may submit decisions.
+                      may submit decisions. Sign out and sign in with an Officer account to record a decision.
                     </p>
-                    {session.authMode === "demo" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          saveOfficerSession(DEMO_OFFICER_SESSION);
-                          setSession(DEMO_OFFICER_SESSION);
-                        }}
-                        className="mt-2 min-h-touch rounded-control bg-brand-blue px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-blue-dark"
-                      >
-                        Switch to Demo Officer
-                      </button>
-                    )}
                   </div>
                 )}
 

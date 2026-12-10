@@ -7,13 +7,8 @@ import type {
   Consent,
   Referral,
 } from "@/lib/contracts";
-import { buildAuthHeaders, type OfficerSession } from "./auth";
-import {
-  applyMockOfficerDecision,
-  getMockAuditEvents,
-  getMockCaseDetail,
-  getMockQueue,
-} from "./mockFallback";
+import { getCurrentIdToken } from "@/lib/firebase/client";
+import type { OfficerSession } from "./auth";
 import type { QueueFilter, QueueSort } from "./utils";
 
 export class OfficerApiError extends Error {
@@ -81,8 +76,18 @@ export interface AuditResponse {
   usingFallback: boolean;
 }
 
-function shouldUseMockFallback(status: number): boolean {
-  return status === 405 || status === 501;
+async function getOfficerAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getCurrentIdToken();
+  if (!token) {
+    throw new OfficerApiError(
+      "Authentication required. Please sign in with an Officer or Admin account.",
+      "UNAUTHORIZED",
+      401
+    );
+  }
+  return {
+    Authorization: `Bearer ${token}`,
+  };
 }
 
 async function parseErrorResponse(res: Response): Promise<OfficerApiError> {
@@ -104,148 +109,140 @@ async function parseErrorResponse(res: Response): Promise<OfficerApiError> {
 export async function fetchOfficerQueue(
   filter: QueueFilter,
   sort: QueueSort,
-  session: OfficerSession | null
+  _session?: OfficerSession | null
 ): Promise<QueueResponse> {
   const qs = new URLSearchParams({ filter, sort }).toString();
   try {
+    const authHeaders = await getOfficerAuthHeaders();
     const res = await fetch(`/api/officer/queue?${qs}`, {
       method: "GET",
       headers: {
         Accept: "application/json",
-        ...buildAuthHeaders(session),
+        ...authHeaders,
       },
       cache: "no-store",
     });
 
-    if (res.ok) {
-      const data = (await res.json()) as {
-        cases: CaseSummary[];
-        counts: Record<string, number>;
-      };
-      return {
-        cases: data.cases ?? [],
-        counts: data.counts ?? {},
-        usingFallback: false,
-      };
+    if (!res.ok) {
+      throw await parseErrorResponse(res);
     }
 
-    if (shouldUseMockFallback(res.status)) {
-      const mock = getMockQueue(filter, sort);
-      return { ...mock, usingFallback: true };
-    }
-
-    throw await parseErrorResponse(res);
+    const data = (await res.json()) as {
+      cases: CaseSummary[];
+      counts: Record<string, number>;
+    };
+    return {
+      cases: data.cases ?? [],
+      counts: data.counts ?? {},
+      usingFallback: false,
+    };
   } catch (err) {
     if (err instanceof OfficerApiError) throw err;
-    const mock = getMockQueue(filter, sort);
-    return { ...mock, usingFallback: true };
+    throw new OfficerApiError(
+      err instanceof Error ? err.message : "Failed to load officer review queue.",
+      "NETWORK_ERROR",
+      503
+    );
   }
 }
 
 export async function fetchCaseDetail(
   caseId: string,
-  session: OfficerSession | null
+  _session?: OfficerSession | null
 ): Promise<CaseDetailResponse> {
   try {
+    const authHeaders = await getOfficerAuthHeaders();
     const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}`, {
       method: "GET",
       headers: {
         Accept: "application/json",
-        ...buildAuthHeaders(session),
+        ...authHeaders,
       },
       cache: "no-store",
     });
 
-    if (res.ok) {
-      const data = (await res.json()) as {
-        case: CaseSummary;
-        consent: Consent | null;
-        connectorLogs?: ConnectorResult<unknown>[];
-        auditEvents?: AuditEvent[];
-      };
+    if (!res.ok) {
+      throw await parseErrorResponse(res);
+    }
 
-      const fallbackLogs =
-        data.connectorLogs ??
-        (data.case.profile?.sourcesUsed ?? []).map((src) => ({
-          ok: !data.case.profile?.degraded,
-          name: src,
-          latencyMs: 110,
-        }));
+    const data = (await res.json()) as {
+      case: CaseSummary;
+      consent: Consent | null;
+      connectorLogs?: ConnectorResult<unknown>[];
+      auditEvents?: AuditEvent[];
+    };
 
-      const fallbackAudit: AuditEvent[] =
-        data.auditEvents ??
-        data.case.timeline.map((entry, idx) => ({
-          id: `tl-${idx}`,
-          ts: entry.at,
-          actorType:
-            entry.status === "APPROVED" ||
-            entry.status === "REJECTED" ||
-            entry.status === "INFO_REQUESTED"
-              ? "officer"
-              : "system",
-          actorRef:
-            entry.status === "APPROVED" ||
-            entry.status === "REJECTED" ||
-            entry.status === "INFO_REQUESTED"
-              ? data.case.referral?.officerId ?? "OFF-1042"
-              : "SYS-CORE",
-          role:
-            entry.status === "APPROVED" ||
-            entry.status === "REJECTED" ||
-            entry.status === "INFO_REQUESTED"
-              ? "officer"
-              : "user",
-          action:
-            entry.status === "APPROVED"
-              ? "OFFICER_APPROVED"
-              : entry.status === "REJECTED"
+    const derivedLogs: ConnectorResult<unknown>[] =
+      data.connectorLogs ??
+      (data.case.profile?.sourcesUsed ?? []).map((src) => ({
+        ok: !data.case.profile?.degraded,
+        name: src,
+        latencyMs: 110,
+      }));
+
+    const derivedAudit: AuditEvent[] =
+      data.auditEvents ??
+      data.case.timeline.map((entry, idx) => ({
+        id: `tl-${idx}`,
+        ts: entry.at,
+        actorType:
+          entry.status === "APPROVED" ||
+          entry.status === "REJECTED" ||
+          entry.status === "INFO_REQUESTED"
+            ? "officer"
+            : "system",
+        actorRef:
+          entry.status === "APPROVED" ||
+          entry.status === "REJECTED" ||
+          entry.status === "INFO_REQUESTED"
+            ? data.case.referral?.officerId ?? "OFF-PORTAL"
+            : "SYS-CORE",
+        role:
+          entry.status === "APPROVED" ||
+          entry.status === "REJECTED" ||
+          entry.status === "INFO_REQUESTED"
+            ? "officer"
+            : "user",
+        action:
+          entry.status === "APPROVED"
+            ? "OFFICER_APPROVED"
+            : entry.status === "REJECTED"
               ? "OFFICER_REJECTED"
               : entry.status === "INFO_REQUESTED"
-              ? "OFFICER_INFO_REQUESTED"
-              : entry.status === "WITHDRAWN"
-              ? "CONSENT_WITHDRAWN"
-              : entry.status === "PROFILE_BUILT"
-              ? "PROFILE_BUILT"
-              : entry.status === "EXPLAINED"
-              ? "AI_EXPLANATION"
-              : "CONSENT_GIVEN",
-          caseId: data.case.id,
-          modelTier: data.case.aiTier ?? "none",
-          confidence: data.case.confidence ?? null,
-          outputSummary: entry.note ?? `Case transitioned to ${entry.status}`,
-        }));
+                ? "OFFICER_INFO_REQUESTED"
+                : entry.status === "WITHDRAWN"
+                  ? "CONSENT_WITHDRAWN"
+                  : entry.status === "PROFILE_BUILT"
+                    ? "PROFILE_BUILT"
+                    : entry.status === "EXPLAINED"
+                      ? "AI_EXPLANATION"
+                      : "CONSENT_GIVEN",
+        caseId: data.case.id,
+        modelTier: data.case.aiTier ?? "none",
+        confidence: data.case.confidence ?? null,
+        outputSummary: entry.note ?? `Case transitioned to ${entry.status}`,
+      }));
 
-      return {
-        case: data.case,
-        consent: data.consent ?? null,
-        connectorLogs: fallbackLogs,
-        auditEvents: fallbackAudit,
-        usingFallback: false,
-      };
-    }
-
-    if (shouldUseMockFallback(res.status)) {
-      const mock = getMockCaseDetail(caseId);
-      if (!mock) {
-        throw new OfficerApiError("Case not found.", "NOT_FOUND", 404);
-      }
-      return { ...mock, usingFallback: true };
-    }
-
-    throw await parseErrorResponse(res);
+    return {
+      case: data.case,
+      consent: data.consent ?? null,
+      connectorLogs: derivedLogs,
+      auditEvents: derivedAudit,
+      usingFallback: false,
+    };
   } catch (err) {
     if (err instanceof OfficerApiError) throw err;
-    const mock = getMockCaseDetail(caseId);
-    if (!mock) {
-      throw new OfficerApiError("Case not found.", "NOT_FOUND", 404);
-    }
-    return { ...mock, usingFallback: true };
+    throw new OfficerApiError(
+      err instanceof Error ? err.message : "Failed to load case details.",
+      "NETWORK_ERROR",
+      503
+    );
   }
 }
 
 export async function submitOfficerDecision(
   payload: DecisionPayload,
-  session: OfficerSession | null,
+  _session?: OfficerSession | null,
   idempotencyKey?: string
 ): Promise<DecisionResponse> {
   const key =
@@ -255,73 +252,42 @@ export async function submitOfficerDecision(
       : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
 
   try {
+    const authHeaders = await getOfficerAuthHeaders();
     const res = await fetch("/api/officer/decision", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
         "Idempotency-Key": key,
-        ...buildAuthHeaders(session),
+        ...authHeaders,
       },
       body: JSON.stringify(payload),
     });
 
-    if (res.ok) {
-      const data = (await res.json()) as {
-        caseId: string;
-        status: CaseStatus;
-        referral: Referral | null;
-        decidedAt: string;
-      };
-      return { ...data, usingFallback: false };
+    if (!res.ok) {
+      throw await parseErrorResponse(res);
     }
 
-    if (shouldUseMockFallback(res.status)) {
-      try {
-        const mock = applyMockOfficerDecision({
-          ...payload,
-          officerRef: session?.maskedRef ?? "OFF-1042",
-        });
-        return { ...mock, usingFallback: true };
-      } catch (mockErr) {
-        const msg = mockErr instanceof Error ? mockErr.message : "FAILED";
-        if (msg === "CONSENT_WITHDRAWN") {
-          throw new OfficerApiError(
-            "Consent has been withdrawn by the user. Decision blocked.",
-            "CONSENT_WITHDRAWN",
-            409
-          );
-        }
-        throw new OfficerApiError("Case not found.", "NOT_FOUND", 404);
-      }
-    }
-
-    throw await parseErrorResponse(res);
+    const data = (await res.json()) as {
+      caseId: string;
+      status: CaseStatus;
+      referral: Referral | null;
+      decidedAt: string;
+    };
+    return { ...data, usingFallback: false };
   } catch (err) {
     if (err instanceof OfficerApiError) throw err;
-    try {
-      const mock = applyMockOfficerDecision({
-        ...payload,
-        officerRef: session?.maskedRef ?? "OFF-1042",
-      });
-      return { ...mock, usingFallback: true };
-    } catch (mockErr) {
-      const msg = mockErr instanceof Error ? mockErr.message : "FAILED";
-      if (msg === "CONSENT_WITHDRAWN") {
-        throw new OfficerApiError(
-          "Consent has been withdrawn by the user. Decision blocked.",
-          "CONSENT_WITHDRAWN",
-          409
-        );
-      }
-      throw new OfficerApiError("Failed to submit decision.", "NETWORK_ERROR", 500);
-    }
+    throw new OfficerApiError(
+      err instanceof Error ? err.message : "Failed to submit officer decision.",
+      "NETWORK_ERROR",
+      503
+    );
   }
 }
 
 export async function fetchAdminAudit(
   params: AuditQueryParams,
-  session: OfficerSession | null
+  _session?: OfficerSession | null
 ): Promise<AuditResponse> {
   const sp = new URLSearchParams();
   if (params.actor) sp.set("actor", params.actor);
@@ -333,40 +299,39 @@ export async function fetchAdminAudit(
   sp.set("limit", String(params.limit ?? 25));
 
   try {
+    const authHeaders = await getOfficerAuthHeaders();
     const res = await fetch(`/api/admin/audit?${sp.toString()}`, {
       method: "GET",
       headers: {
         Accept: "application/json",
-        ...buildAuthHeaders(session),
+        ...authHeaders,
       },
       cache: "no-store",
     });
 
-    if (res.ok) {
-      const data = (await res.json()) as {
-        events: AuditEvent[];
-        total: number;
-        page: number;
-        limit: number;
-      };
-      return {
-        events: data.events ?? [],
-        total: data.total ?? 0,
-        page: data.page ?? (params.page ?? 1),
-        limit: data.limit ?? (params.limit ?? 25),
-        usingFallback: false,
-      };
+    if (!res.ok) {
+      throw await parseErrorResponse(res);
     }
 
-    if (shouldUseMockFallback(res.status)) {
-      const mock = getMockAuditEvents(params);
-      return { ...mock, usingFallback: true };
-    }
-
-    throw await parseErrorResponse(res);
+    const data = (await res.json()) as {
+      events: AuditEvent[];
+      total: number;
+      page: number;
+      limit: number;
+    };
+    return {
+      events: data.events ?? [],
+      total: data.total ?? 0,
+      page: data.page ?? (params.page ?? 1),
+      limit: data.limit ?? (params.limit ?? 25),
+      usingFallback: false,
+    };
   } catch (err) {
     if (err instanceof OfficerApiError) throw err;
-    const mock = getMockAuditEvents(params);
-    return { ...mock, usingFallback: true };
+    throw new OfficerApiError(
+      err instanceof Error ? err.message : "Failed to load audit log.",
+      "NETWORK_ERROR",
+      503
+    );
   }
 }

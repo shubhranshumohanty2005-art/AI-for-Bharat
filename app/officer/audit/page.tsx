@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -8,19 +8,17 @@ import {
   ChevronRight,
   Download,
   Filter,
+  Loader2,
   Lock,
+  LogOut,
   RotateCcw,
+  ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 import type { AuditEvent } from "@/lib/contracts";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { fetchAdminAudit, OfficerApiError } from "../_lib/api";
-import {
-  clearOfficerSession,
-  DEMO_ADMIN_SESSION,
-  loadOfficerSession,
-  saveOfficerSession,
-  type OfficerSession,
-} from "../_lib/auth";
+import type { OfficerSession } from "../_lib/auth";
 import {
   ALL_AUDIT_ACTIONS,
   ensureMaskedRef,
@@ -35,8 +33,23 @@ import { OfficerShell } from "../_components/OfficerShell";
 const PAGE_LIMIT = 25;
 
 export default function AdminAuditPage() {
-  const [session, setSession] = useState<OfficerSession | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const auth = useAuth();
+  const effectiveRole = auth.role ?? auth.profile?.role ?? null;
+
+  const session: OfficerSession | null = useMemo(() => {
+    if (!auth.user || (effectiveRole !== "officer" && effectiveRole !== "admin")) {
+      return null;
+    }
+    return {
+      userId: auth.user.uid,
+      maskedRef:
+        auth.profile?.maskedRef ??
+        ensureMaskedRef(auth.user.uid, effectiveRole === "admin" ? "ADM" : "OFF"),
+      email: auth.user.email ?? auth.profile?.email ?? "",
+      role: effectiveRole,
+      authMode: "firebase",
+    };
+  }, [auth.profile?.email, auth.profile?.maskedRef, auth.user, effectiveRole]);
 
   // Filter inputs
   const [actor, setActor] = useState("");
@@ -57,35 +70,25 @@ export default function AdminAuditPage() {
 
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [total, setTotal] = useState(0);
-  const [usingFallback, setUsingFallback] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setSession(loadOfficerSession());
-    setAuthReady(true);
-  }, []);
 
   const loadAudit = useCallback(async () => {
     if (!session || session.role !== "admin") return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchAdminAudit(
-        {
-          actor: appliedFilters.actor,
-          action: appliedFilters.action,
-          caseId: appliedFilters.caseId,
-          from: appliedFilters.from,
-          to: appliedFilters.to,
-          page,
-          limit: PAGE_LIMIT,
-        },
-        session
-      );
+      const res = await fetchAdminAudit({
+        actor: appliedFilters.actor,
+        action: appliedFilters.action,
+        caseId: appliedFilters.caseId,
+        from: appliedFilters.from,
+        to: appliedFilters.to,
+        page,
+        limit: PAGE_LIMIT,
+      });
       setEvents(res.events);
       setTotal(res.total);
-      setUsingFallback(res.usingFallback);
     } catch (err) {
       if (err instanceof OfficerApiError) {
         setError(`${err.code}: ${err.message}`);
@@ -149,27 +152,55 @@ export default function AdminAuditPage() {
     URL.revokeObjectURL(url);
   }
 
-  function handleSignOut() {
-    clearOfficerSession();
-    setSession(null);
+  async function handleSignOut() {
+    await auth.signOut();
+    setEvents([]);
+    setTotal(0);
   }
 
-  if (!authReady) {
+  if (auth.loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink">
-        <p className="text-lg font-medium text-brand-blue">
-          Loading Audit Console...
-        </p>
+        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm">
+          <Loader2 className="h-5 w-5 animate-spin text-brand-blue" aria-hidden="true" />
+          <p className="text-lg font-medium text-brand-blue">
+            Loading Audit Console...
+          </p>
+        </div>
       </div>
+    );
+  }
+
+  if (!auth.user) {
+    return (
+      <OfficerLoginCard
+        onSignedIn={() => {}}
+        subtitle="Sign in with an Admin account to inspect the Append-Only Immutable Audit Log (Masked)."
+      />
     );
   }
 
   if (!session) {
     return (
-      <OfficerLoginCard
-        onSignedIn={setSession}
-        subtitle="Sign in with an Admin account to inspect the Append-Only Immutable Audit Log (Masked)."
-      />
+      <div className="flex min-h-screen items-center justify-center bg-brand-cream px-4 text-brand-ink">
+        <div className="max-w-md space-y-4 rounded-card border border-red-300 bg-brand-surface p-6 text-center shadow-sm">
+          <ShieldAlert className="mx-auto h-10 w-10 text-status-danger" aria-hidden="true" />
+          <h1 className="text-xl font-bold text-brand-blue">
+            Admin Role Required
+          </h1>
+          <p className="text-sm text-brand-ink-muted">
+            Your current account has role <code>{effectiveRole ?? "user"}</code>. Please sign in with a Compliance Admin account.
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
+            className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-bold text-white hover:bg-brand-blue-dark"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            Sign Out &amp; Switch Account
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -179,9 +210,8 @@ export default function AdminAuditPage() {
     <OfficerShell
       session={session}
       activeNav="audit"
-      usingFallback={usingFallback}
-      onSignOut={handleSignOut}
-      onSwitchSession={setSession}
+      usingFallback={false}
+      onSignOut={() => void handleSignOut()}
     >
       <section aria-labelledby="audit-heading" className="space-y-5">
         {/* Header card */}
@@ -233,22 +263,18 @@ export default function AdminAuditPage() {
                 </h2>
                 <p className="text-sm">
                   You are currently signed in as{" "}
-                  <strong>{session.maskedRef}</strong> (<code>officer</code>).
+                  <strong>{session.maskedRef}</strong> (<code>{session.role}</code>).
                   Per security policy, <code className="font-mono">/api/admin/audit</code>{" "}
                   is restricted to the <code>admin</code> role.
                 </p>
-                {session.authMode === "demo" && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      saveOfficerSession(DEMO_ADMIN_SESSION);
-                      setSession(DEMO_ADMIN_SESSION);
-                    }}
-                    className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-bold text-white hover:bg-brand-blue-dark"
-                  >
-                    Switch to Demo Admin (ADM-0001)
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-bold text-white hover:bg-brand-blue-dark"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  Sign Out &amp; Switch to Admin
+                </button>
               </div>
             </div>
           </div>
