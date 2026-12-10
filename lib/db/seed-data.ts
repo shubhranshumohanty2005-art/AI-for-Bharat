@@ -20,6 +20,12 @@ export interface SeedUser {
   maskedRef: string;
   preferredLang: Lang;
   personaRef: string | null;
+  fullName?: string | null;
+  mobile?: string | null;
+  userCategory?: string | null;
+  email?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface SeedHelper {
@@ -27,6 +33,7 @@ export interface SeedHelper {
   displayLabel: string;
   centreCode: string;
   active: boolean;
+  createdAt?: string;
 }
 
 export interface SeedConsent extends Consent {
@@ -56,6 +63,7 @@ export interface SeedProfile {
 export interface SeedCase {
   id: string;
   userId: string;
+  maskedUserRef?: string;
   consentId: string | null;
   profileId: string | null;
   personaRef: string;
@@ -77,6 +85,7 @@ export interface SeedCase {
 }
 
 export interface SeedReferral extends Referral {
+  userId?: string;
   createdAt: string;
 }
 
@@ -395,6 +404,7 @@ export function createSeedDataset(nowMs = Date.now()): SeedDataset {
     {
       id: case1,
       userId: "user-demo-1",
+      maskedUserRef: "usr_***d1",
       consentId: consent1,
       profileId: null,
       personaRef: "kirana-lakshmi",
@@ -420,6 +430,7 @@ export function createSeedDataset(nowMs = Date.now()): SeedDataset {
     {
       id: case2,
       userId: "user-demo-2",
+      maskedUserRef: "usr_***d2",
       consentId: consent2,
       profileId: profile2,
       personaRef: "artisan-ramesh",
@@ -466,6 +477,7 @@ export function createSeedDataset(nowMs = Date.now()): SeedDataset {
     {
       id: case3,
       userId: "user-demo-1",
+      maskedUserRef: "usr_***d1",
       consentId: consent3,
       profileId: profile3,
       personaRef: "kirana-lakshmi",
@@ -516,6 +528,7 @@ export function createSeedDataset(nowMs = Date.now()): SeedDataset {
     {
       id: case4,
       userId: "user-demo-2",
+      maskedUserRef: "usr_***d2",
       consentId: consent4,
       profileId: profile4,
       personaRef: "artisan-ramesh",
@@ -565,6 +578,7 @@ export function createSeedDataset(nowMs = Date.now()): SeedDataset {
     {
       id: case5,
       userId: "user-demo-3",
+      maskedUserRef: "usr_***d3",
       consentId: consent5,
       profileId: profile5,
       personaRef: "thin-file-meera",
@@ -618,6 +632,7 @@ export function createSeedDataset(nowMs = Date.now()): SeedDataset {
     {
       id: case6,
       userId: "user-demo-3",
+      maskedUserRef: "usr_***d3",
       consentId: consent6,
       profileId: profile6,
       personaRef: "thin-file-meera",
@@ -669,6 +684,7 @@ export function createSeedDataset(nowMs = Date.now()): SeedDataset {
     {
       id: ref2,
       caseId: case2,
+      userId: "user-demo-2",
       lenderRef: "GRAMIN-MFI-01",
       externalRef: "SYNTH-REF-2002",
       status: "NEEDS_OFFICER",
@@ -680,6 +696,7 @@ export function createSeedDataset(nowMs = Date.now()): SeedDataset {
     {
       id: ref3,
       caseId: case3,
+      userId: "user-demo-1",
       lenderRef: "SAHAYOG-NBFC-02",
       externalRef: "SYNTH-REF-2003",
       status: "APPROVED",
@@ -691,6 +708,7 @@ export function createSeedDataset(nowMs = Date.now()): SeedDataset {
     {
       id: ref4,
       caseId: case4,
+      userId: "user-demo-2",
       lenderRef: "GRAMIN-MFI-01",
       externalRef: "SYNTH-REF-2004",
       status: "REJECTED",
@@ -702,6 +720,7 @@ export function createSeedDataset(nowMs = Date.now()): SeedDataset {
     {
       id: ref5,
       caseId: case5,
+      userId: "user-demo-3",
       lenderRef: "UDYAM-COOP-03",
       externalRef: "SYNTH-REF-2005",
       status: "INFO_REQUESTED",
@@ -713,6 +732,7 @@ export function createSeedDataset(nowMs = Date.now()): SeedDataset {
     {
       id: ref6,
       caseId: case6,
+      userId: "user-demo-3",
       lenderRef: "UDYAM-COOP-03",
       externalRef: "SYNTH-REF-2006",
       status: "NEEDS_OFFICER",
