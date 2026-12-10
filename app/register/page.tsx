@@ -3,17 +3,17 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2, UserPlus } from "lucide-react";
+import { ArrowRight, Loader2, Lock, Mail, UserPlus } from "lucide-react";
 import { LANGS, type Lang } from "@/lib/contracts";
 import {
   categoryToPersonaRef,
   loadSavedLang,
-  saveBorrowerSession,
+  saveUiPreferences,
   type BorrowerCategory,
 } from "@/lib/api/borrowerSession";
-import { mapPersonaToDemoUserId } from "@/lib/api/userClient";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { useAuth } from "@/components/auth/AuthProvider";
 
 const CATEGORIES: readonly BorrowerCategory[] = [
   "farmer",
@@ -26,8 +26,11 @@ const CATEGORIES: readonly BorrowerCategory[] = [
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { signUp } = useAuth();
   const [lang, setLang] = useState<Lang>("en");
   const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [mobile, setMobile] = useState("");
   const [preferredLang, setPreferredLang] = useState<Lang>("en");
   const [category, setCategory] = useState<BorrowerCategory>("gig_worker");
@@ -42,31 +45,53 @@ export default function RegisterPage() {
 
   const copy = getRedesignCopy(lang);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
     const digits = mobile.replace(/\D/g, "");
+
     if (trimmedName.length < 2) {
       setError("Please enter your full name (at least 2 characters).");
+      return;
+    }
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters.");
       return;
     }
     if (digits.length !== 10) {
       setError("Please enter a valid 10-digit mobile number.");
       return;
     }
+
     setLoading(true);
-    const personaRef = categoryToPersonaRef(category);
-    saveBorrowerSession({
-      userId: mapPersonaToDemoUserId(personaRef),
-      fullName: trimmedName,
-      mobile: digits,
-      preferredLang,
-      userCategory: category,
-      personaRef,
-      authMode: "registered",
-    });
-    router.push("/dashboard");
+    try {
+      const personaRef = categoryToPersonaRef(category);
+      await signUp({
+        email: trimmedEmail,
+        password,
+        fullName: trimmedName,
+        mobile: digits,
+        preferredLang,
+        userCategory: category,
+        personaRef,
+      });
+      saveUiPreferences({
+        preferredLang,
+        userCategory: category,
+        personaRef,
+      });
+      router.push("/dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Registration failed.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -97,6 +122,51 @@ export default function RegisterPage() {
             placeholder={copy.auth.fullNamePlaceholder}
             className="mt-1 min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-white px-4 py-2 text-base font-semibold text-brand-ink"
           />
+        </div>
+
+        <div>
+          <label htmlFor="reg-email" className="block text-sm font-bold text-brand-blue">
+            Email Address
+          </label>
+          <div className="relative mt-1">
+            <Mail
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-ink-muted"
+              aria-hidden="true"
+            />
+            <input
+              id="reg-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@example.com"
+              className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-white py-2 pl-10 pr-4 text-base font-semibold text-brand-ink"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="reg-password" className="block text-sm font-bold text-brand-blue">
+            Password (min 6 characters)
+          </label>
+          <div className="relative mt-1">
+            <Lock
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-ink-muted"
+              aria-hidden="true"
+            />
+            <input
+              id="reg-password"
+              type="password"
+              autoComplete="new-password"
+              minLength={6}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Create a password"
+              className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-white py-2 pl-10 pr-4 text-base font-semibold text-brand-ink"
+            />
+          </div>
         </div>
 
         <div>

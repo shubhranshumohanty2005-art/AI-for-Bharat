@@ -3,21 +3,15 @@
 import React from "react";
 import Link from "next/link";
 import {
-  ShieldCheck,
-  FileText,
+  Activity,
   ClipboardList,
-  LogOut,
-  ArrowLeftRight,
+  FileText,
   Home,
   LayoutDashboard,
-  Activity,
+  LogOut,
+  ShieldCheck,
 } from "lucide-react";
-import {
-  DEMO_ADMIN_SESSION,
-  DEMO_OFFICER_SESSION,
-  saveOfficerSession,
-  type OfficerSession,
-} from "../_lib/auth";
+import { signOutOfficer, type OfficerSession } from "../_lib/auth";
 
 interface OfficerShellProps {
   session: OfficerSession;
@@ -33,14 +27,14 @@ export function OfficerShell({
   activeNav,
   usingFallback = false,
   onSignOut,
-  onSwitchSession,
   children,
 }: OfficerShellProps) {
-  function handleQuickSwitch() {
-    const target =
-      session.role === "officer" ? DEMO_ADMIN_SESSION : DEMO_OFFICER_SESSION;
-    saveOfficerSession(target);
-    onSwitchSession?.(target);
+  async function handleSignOutClick() {
+    try {
+      await signOutOfficer();
+    } finally {
+      onSignOut();
+    }
   }
 
   return (
@@ -138,21 +132,9 @@ export function OfficerShell({
               Borrower Home
             </Link>
 
-            {session.authMode === "demo" && onSwitchSession && (
-              <button
-                type="button"
-                onClick={handleQuickSwitch}
-                className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-white/25 bg-brand-blue-dark/60 px-3.5 py-2 text-sm font-medium text-slate-100 transition hover:bg-brand-blue-dark"
-                title="Switch between Demo Officer and Demo Admin"
-              >
-                <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
-                Switch to {session.role === "officer" ? "Admin" : "Officer"}
-              </button>
-            )}
-
             <button
               type="button"
-              onClick={onSignOut}
+              onClick={() => void handleSignOutClick()}
               className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-white/30 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-white/10"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />

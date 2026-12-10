@@ -2,13 +2,20 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ShieldCheck, KeyRound, UserCheck, Lock } from "lucide-react";
 import {
-  DEMO_ADMIN_SESSION,
-  DEMO_OFFICER_SESSION,
+  ArrowLeft,
+  KeyRound,
+  Loader2,
+  Lock,
+  ShieldCheck,
+  UserCheck,
+} from "lucide-react";
+import {
+  DEMO_ADMIN_EMAIL,
+  DEMO_OFFICER_EMAIL,
+  DEMO_STAFF_PASSWORD,
   loginOfficerWithCredentials,
-  saveOfficerSession,
-  type OfficerPortalRole,
+  sendOfficerPasswordReset,
   type OfficerSession,
 } from "../_lib/auth";
 
@@ -21,21 +28,25 @@ export function OfficerLoginCard({
   onSignedIn,
   subtitle = "Separate Officer & Compliance Admin login. Sign in to review escalated thin-file referrals, manage SLA queues, and inspect masked audit logs.",
 }: OfficerLoginCardProps) {
-  const [email, setEmail] = useState("officer@creditsetu.demo");
-  const [password, setPassword] = useState("demo-officer-2026");
-  const [roleHint, setRoleHint] = useState<OfficerPortalRole>("officer");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState<"officer" | "admin" | null>(
+    null
+  );
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setResetSuccess(null);
     setLoading(true);
     try {
       const session = await loginOfficerWithCredentials({
         email,
         password,
-        roleHint,
       });
       onSignedIn(session);
     } catch (err) {
@@ -45,11 +56,50 @@ export function OfficerLoginCard({
     }
   }
 
-  function handleDemoLogin(preset: OfficerSession) {
+  async function handleForgotPassword() {
     setError(null);
-    saveOfficerSession(preset);
-    onSignedIn(preset);
+    setResetSuccess(null);
+    setResetLoading(true);
+    try {
+      await sendOfficerPasswordReset(email);
+      setResetSuccess(
+        `Password reset email sent to ${email.trim().toLowerCase()}.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to send password reset email."
+      );
+    } finally {
+      setResetLoading(false);
+    }
   }
+
+  async function handleQuickDemoSignIn(kind: "officer" | "admin") {
+    setError(null);
+    setResetSuccess(null);
+    setDemoLoading(kind);
+    const demoEmail =
+      kind === "admin" ? DEMO_ADMIN_EMAIL : DEMO_OFFICER_EMAIL;
+    try {
+      const session = await loginOfficerWithCredentials({
+        email: demoEmail,
+        password: DEMO_STAFF_PASSWORD,
+      });
+      onSignedIn(session);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Demo Firebase sign-in failed. Ensure seeded demo accounts exist in Firebase Auth."
+      );
+    } finally {
+      setDemoLoading(null);
+    }
+  }
+
+  const isBusy = loading || demoLoading !== null;
 
   return (
     <div className="min-h-screen bg-brand-cream px-4 py-10 text-brand-ink sm:px-6 lg:px-8">
@@ -101,6 +151,15 @@ export function OfficerLoginCard({
             </div>
           )}
 
+          {resetSuccess && (
+            <div
+              role="status"
+              className="mt-4 rounded-control border border-status-success bg-status-success-bg px-4 py-3 text-sm font-medium text-status-success"
+            >
+              {resetSuccess}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div>
               <label
@@ -118,23 +177,34 @@ export function OfficerLoginCard({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-1.5 block min-h-touch w-full rounded-control border border-slate-300 bg-white px-4 py-2.5 text-base text-brand-ink focus:border-brand-blue"
-                placeholder="officer@creditsetu.demo"
+                placeholder={DEMO_OFFICER_EMAIL}
               />
             </div>
 
             <div>
-              <label
-                htmlFor="officer-password"
-                className="block text-sm font-semibold text-brand-ink"
-              >
-                Password
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="officer-password"
+                  className="block text-sm font-semibold text-brand-ink"
+                >
+                  Password
+                </label>
+                <button
+                  type="button"
+                  disabled={resetLoading || isBusy}
+                  onClick={() => void handleForgotPassword()}
+                  className="text-xs font-bold text-brand-blue underline hover:text-brand-blue-dark disabled:opacity-60"
+                >
+                  {resetLoading ? "Sending reset..." : "Forgot Password?"}
+                </button>
+              </div>
               <input
                 id="officer-password"
                 name="password"
                 type="password"
                 autoComplete="current-password"
                 required
+                minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-1.5 block min-h-touch w-full rounded-control border border-slate-300 bg-white px-4 py-2.5 text-base text-brand-ink focus:border-brand-blue"
@@ -142,32 +212,16 @@ export function OfficerLoginCard({
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="officer-role-hint"
-                className="block text-sm font-semibold text-brand-ink"
-              >
-                Portal Role (Demo Session)
-              </label>
-              <select
-                id="officer-role-hint"
-                value={roleHint}
-                onChange={(e) =>
-                  setRoleHint(e.target.value as OfficerPortalRole)
-                }
-                className="mt-1.5 block min-h-touch w-full rounded-control border border-slate-300 bg-white px-4 py-2.5 text-base text-brand-ink focus:border-brand-blue"
-              >
-                <option value="officer">Credit Officer (Queue &amp; Decisions)</option>
-                <option value="admin">Compliance Admin (Masked Audit Log)</option>
-              </select>
-            </div>
-
             <button
               type="submit"
-              disabled={loading}
+              disabled={isBusy}
               className="flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-base font-bold text-white transition hover:bg-brand-blue-dark disabled:opacity-60"
             >
-              <Lock className="h-5 w-5" aria-hidden="true" />
+              {loading ? (
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Lock className="h-5 w-5" aria-hidden="true" />
+              )}
               {loading ? "Signing in..." : "Sign In"}
             </button>
           </form>
@@ -175,7 +229,7 @@ export function OfficerLoginCard({
           <div className="my-6 flex items-center gap-3">
             <div className="h-px flex-1 bg-slate-200" />
             <span className="text-sm font-semibold text-brand-ink-muted">
-              DEMO_MODE Quick Access
+              Seeded Firebase Demo Accounts
             </span>
             <div className="h-px flex-1 bg-slate-200" />
           </div>
@@ -183,27 +237,42 @@ export function OfficerLoginCard({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <button
               type="button"
-              onClick={() => handleDemoLogin(DEMO_OFFICER_SESSION)}
-              className="flex min-h-touch items-center justify-center gap-2 rounded-control border-2 border-brand-saffron bg-brand-saffron-light px-4 py-3 text-base font-bold text-brand-blue-dark transition hover:bg-amber-200"
+              disabled={isBusy}
+              onClick={() => void handleQuickDemoSignIn("officer")}
+              className="flex min-h-touch items-center justify-center gap-2 rounded-control border-2 border-brand-saffron bg-brand-saffron-light px-4 py-3 text-base font-bold text-brand-blue-dark transition hover:bg-amber-200 disabled:opacity-60"
             >
-              <UserCheck className="h-5 w-5" aria-hidden="true" />
-              Demo Officer
+              {demoLoading === "officer" ? (
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <UserCheck className="h-5 w-5" aria-hidden="true" />
+              )}
+              Quick Demo Officer
             </button>
 
             <button
               type="button"
-              onClick={() => handleDemoLogin(DEMO_ADMIN_SESSION)}
-              className="flex min-h-touch items-center justify-center gap-2 rounded-control border-2 border-brand-blue bg-white px-4 py-3 text-base font-bold text-brand-blue transition hover:bg-brand-blue/5"
+              disabled={isBusy}
+              onClick={() => void handleQuickDemoSignIn("admin")}
+              className="flex min-h-touch items-center justify-center gap-2 rounded-control border-2 border-brand-blue bg-white px-4 py-3 text-base font-bold text-brand-blue transition hover:bg-brand-blue/5 disabled:opacity-60"
             >
-              <KeyRound className="h-5 w-5" aria-hidden="true" />
-              Demo Admin
+              {demoLoading === "admin" ? (
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <KeyRound className="h-5 w-5" aria-hidden="true" />
+              )}
+              Quick Demo Admin
             </button>
           </div>
 
           <p className="mt-4 text-sm text-brand-ink-muted">
-            Demo sessions send <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">x-demo-user</code> and{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">x-demo-role</code> headers when{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">DEMO_MODE=true</code>. No raw borrower PII is exposed.
+            Authenticated via Firebase Auth custom claims (
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">officer</code> /{" "}
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">admin</code>
+            ) with{" "}
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">
+              Authorization: Bearer &lt;token&gt;
+            </code>
+            . No raw borrower PII is exposed.
           </p>
         </section>
       </div>
