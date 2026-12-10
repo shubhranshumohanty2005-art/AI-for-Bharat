@@ -14,9 +14,9 @@ env:
   FIREBASE_PROJECT_ID: ai-for-bharat-8dee3
   NEXT_PUBLIC_USE_FIREBASE_EMULATOR: "true"
   NEXT_PUBLIC_FIREBASE_PROJECT_ID: ai-for-bharat-8dee3
-  NEXT_PUBLIC_FIREBASE_API_KEY: demo-api-key
+  NEXT_PUBLIC_FIREBASE_API_KEY: emulator-local-api-key
   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ai-for-bharat-8dee3.firebaseapp.com
-  NEXT_PUBLIC_FIREBASE_APP_ID: "1:641959013915:web:demo"
+  NEXT_PUBLIC_FIREBASE_APP_ID: "1:641959013915:web:emulator"
 
 jobs:
   release:
