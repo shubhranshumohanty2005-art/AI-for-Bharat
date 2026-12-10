@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0B2A5B" />
+    <title>CreditSetu Lite — Offline</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --blue: #0b2a5b;
+        --saffron: #f59e0b;
+        --cream: #fff9f0;
+        --ink: #0f172a;
+        --muted: #475569;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Devanagari", "Noto Sans Oriya", sans-serif;
+        background: var(--cream);
+        color: var(--ink);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+      main {
+        width: 100%;
+        max-width: 520px;
+        background: #ffffff;
+        border: 2px solid #e2d9c8;
+        border-radius: 16px;
+        padding: 24px;
+      }
+      .badge {
+        display: inline-block;
+        background: #fef3c7;
+        color: #92400e;
+        font-size: 14px;
+        font-weight: 700;
+        padding: 6px 12px;
+        border-radius: 999px;
+      }
+      h1 {
+        margin: 14px 0 12px;
+        font-size: 24px;
+        color: var(--blue);
+      }
+      .block {
+        padding: 12px 0;
+        border-top: 1px solid #f1eadf;
+      }
+      .block:first-of-type {
+        border-top: none;
+      }
+      .lang-tag {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--muted);
+        text-transform: uppercase;
+      }
+      p {
+        margin: 4px 0 0;
+        font-size: 17px;
+        line-height: 1.5;
+      }
+      button {
+        margin-top: 18px;
+        width: 100%;
+        min-height: 48px;
+        border: none;
+        border-radius: 12px;
+        background: var(--blue);
+        color: #ffffff;
+        font-size: 17px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:active {
+        opacity: 0.9;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="badge">CreditSetu Lite</span>
+      <h1>You are offline / आप ऑफ़लाइन हैं / ଆପଣ ଅଫଲାଇନ୍ ଅଛନ୍ତି</h1>
+
+      <div class="block" lang="en">
+        <div class="lang-tag">English</div>
+        <p>No internet connection right now. Any actions you saved on this phone will sync automatically once network returns.</p>
+      </div>
+
+      <div class="block" lang="hi">
+        <div class="lang-tag">हिन्दी</div>
+        <p>अभी इंटरनेट कनेक्शन उपलब्ध नहीं है। इस फ़ोन पर सहेजे गए आपके काम नेटवर्क आते ही अपने-आप भेज दिए जाएंगे।</p>
+      </div>
+
+      <div class="block" lang="or">
+        <div class="lang-tag">ଓଡ଼ିଆ</div>
+        <p>ବର୍ତ୍ତମାନ ଇଣ୍ଟରନେଟ୍ ସଂଯୋଗ ନାହିଁ। ଏହି ଫୋନ୍‌ରେ ସଞ୍ଚିତ ଥିବା ଆପଣଙ୍କ କାମ ନେଟୱାର୍କ ଆସିଲେ ସ୍ୱୟଂଚାଳିତ ଭାବେ ପଠାଯିବ।</p>
+      </div>
+
+      <button type="button" onclick="window.location.reload()">
+        Try again • पुनः प्रयास करें • ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ
+      </button>
+    </main>
+  </body>
+</html>

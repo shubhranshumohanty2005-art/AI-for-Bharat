@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="CreditSetu Lite">
+  <rect width="512" height="512" rx="108" fill="#0B2A5B"/>
+  <path d="M74 316 C140 192, 372 192, 438 316" fill="none" stroke="#F59E0B" stroke-width="32" stroke-linecap="round"/>
+  <path d="M138 316 L138 378 M256 228 L256 378 M374 316 L374 378" stroke="#FFF9F0" stroke-width="26" stroke-linecap="round"/>
+  <path d="M70 378 L442 378" stroke="#FFF9F0" stroke-width="26" stroke-linecap="round"/>
+  <circle cx="256" cy="144" r="36" fill="#F59E0B"/>
+</svg>

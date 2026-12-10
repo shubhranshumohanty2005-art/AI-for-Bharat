@@ -1,0 +1,186 @@
+{
+  "app": {
+    "name": "CreditSetu Lite",
+    "tagline": "Voice-first Cash-Flow Readiness & Credit Explainer"
+  },
+  "lang": {
+    "select": "Choose language",
+    "switchLabel": "Language",
+    "en": "English",
+    "hi": "हिन्दी (Hindi)",
+    "or": "ଓଡ଼ିଆ (Odia)"
+  },
+  "welcome": {
+    "title": "Understand your credit readiness in your own language",
+    "subtitle": "Speak or type your question. Check your cash-flow score with your consent, and share with a lender only when you decide.",
+    "cta": "Start in 3 simple steps",
+    "demoBadge": "Synthetic Demo Mode"
+  },
+  "nav": {
+    "step1": "Say it",
+    "step1Desc": "Tell us your loan need by voice or text",
+    "step2": "Check it",
+    "step2Desc": "Review your cash-flow readiness & next steps",
+    "step3": "Send it",
+    "step3Desc": "Share with a lender or officer when ready",
+    "home": "Home",
+    "back": "Back",
+    "next": "Next",
+    "officer": "Officer Desk",
+    "admin": "Audit Log",
+    "help": "Help"
+  },
+  "consent": {
+    "title": "Your permission comes first",
+    "subtitle": "Choose exactly what data you want to include. You can withdraw consent anytime.",
+    "purposeLabel": "Purpose",
+    "purposeText": "To build an illustrative Cash-Flow Readiness summary and explain next steps in simple language.",
+    "dataTypesLabel": "Data types used",
+    "dataTypesDesc": "Only the synthetic summary categories you tick below are read.",
+    "retentionLabel": "Data retention",
+    "retentionText": "Kept for up to {{days}} days or deleted immediately if you withdraw consent.",
+    "whoCanSeeLabel": "Who can see this",
+    "whoCanSeeText": "Only you, any kiosk helper you approve, and the loan officer if you choose to send a referral.",
+    "confirmCta": "I agree & continue",
+    "mustSelectScope": "Please select at least one data source to continue.",
+    "scopes": {
+      "upi_summary": {
+        "label": "UPI & bank inflow summary",
+        "description": "Monthly money coming in and going out (no raw contacts or personal messages)."
+      },
+      "ledger": {
+        "label": "Shop / work ledger",
+        "description": "Daily sales or gig earnings totals you recorded."
+      },
+      "bill_payments": {
+        "label": "Utility & recharge bills",
+        "description": "Electricity, phone, or water bill payment regularity."
+      },
+      "assisted_help": {
+        "label": "Kiosk / Sakhi helper access",
+        "description": "Allow a verified local helper to guide you on this screen."
+      }
+    }
+  },
+  "voice": {
+    "tapToSpeak": "Tap to speak",
+    "listening": "Listening... speak clearly",
+    "processing": "Understanding your voice...",
+    "stop": "Stop",
+    "replay": "Replay",
+    "readAloud": "Listen",
+    "stopReading": "Stop audio",
+    "speedLabel": "Voice speed",
+    "speedSlow": "0.8x Slow",
+    "speedNormal": "1.0x Normal",
+    "speedFast": "1.2x Fast",
+    "unsupportedTitle": "Browser voice input is not available here",
+    "unsupportedDesc": "You can type your question below or record audio for server transcription.",
+    "micDenied": "Microphone permission was denied. Please allow mic access or type your question below.",
+    "serverTranscribe": "Record & transcribe via server",
+    "typeInstead": "Type your question instead",
+    "fallbackPlaceholder": "Example: Why was my loan delayed even though I pay electricity bills on time?",
+    "samplePrompt": "Tap mic or type what kind of loan or cash-flow check you need"
+  },
+  "jargon": {
+    "title": "Simple meaning of common loan words",
+    "utilisation": "Utilisation: How much of your available credit limit you are currently using; keeping it low helps your readiness.",
+    "bureau": "Credit Bureau: An agency that keeps a record of past loans and repayments reported by banks and NBFCs.",
+    "secured_loan": "Secured Loan: A loan backed by an asset like gold, property, or a deposit, which usually carries lower interest.",
+    "thin_file": "Thin File: Having very few or no formal loans in bureau records, even if your daily cash flow is active."
+  },
+  "bands": {
+    "EARLY": {
+      "label": "Early Stage",
+      "summary": "Your formal record is just starting. Regular small savings and on-time bills will build strength."
+    },
+    "BUILDING": {
+      "label": "Building",
+      "summary": "You have active cash-flow signals. Tightening monthly outflows and avoiding missed bills can lift your score."
+    },
+    "READY": {
+      "label": "Ready",
+      "summary": "Your cash-flow pattern looks steady and ready for starter formal credit or micro-business schemes."
+    },
+    "STRONG": {
+      "label": "Strong",
+      "summary": "Consistent inflows, regular savings, and timely bill payments show strong cash-flow readiness."
+    }
+  },
+  "reasons": {
+    "NO_CREDIT_HISTORY": "No past bank or NBFC loan record was found yet.",
+    "THIN_FILE": "Only a small number of formal credit entries exist so far.",
+    "LOW_INCOME_STABILITY": "Monthly incoming money varies sharply from month to month.",
+    "HIGH_OUTFLOW_RATIO": "Most monthly income is spent quickly, leaving little buffer.",
+    "IRREGULAR_SAVINGS": "Deposits or leftover balance do not stay steady each month.",
+    "MISSED_BILL_PAYMENTS": "Some utility or recurring bills were paid late or missed.",
+    "LOW_TXN_DIVERSITY": "Very few regular digital receipts or bill payments were seen.",
+    "INSUFFICIENT_DATA": "Not enough months or sources were shared to compute a full score.",
+    "HIGH_UTILISATION": "Existing credit limits are being used heavily right now.",
+    "MANY_ENQUIRIES": "Several loan checks happened recently in a short period."
+  },
+  "statuses": {
+    "SUBMITTED": "Submitted",
+    "CONSENT_RECORDED": "Consent recorded",
+    "PROFILE_BUILT": "Cash-flow profile ready",
+    "EXPLAINED": "Explanation ready",
+    "NEEDS_OFFICER": "Waiting for officer review",
+    "APPROVED": "Approved",
+    "REJECTED": "Not approved",
+    "INFO_REQUESTED": "More details requested",
+    "WITHDRAWN": "Consent withdrawn"
+  },
+  "sync": {
+    "idle": "Ready",
+    "saved-offline": "Saved on phone, will send when network returns",
+    "sending": "Sending...",
+    "sent": "Sent",
+    "failed": "Could not send, tap to retry",
+    "offlineBanner": "You are offline. Changes are saved safely on this phone.",
+    "pendingCount": "{{count}} pending",
+    "retryBtn": "Retry now"
+  },
+  "disclaimer": {
+    "banner": "Illustrative Cash-Flow Readiness (synthetic data)",
+    "notLegalScore": "This is not an official credit bureau score and does not guarantee loan approval.",
+    "syntheticNote": "All borrower personas, balances, and lender matches in this demo use synthetic data."
+  },
+  "errors": {
+    "validation_error": "Please check the entered details and try again.",
+    "unauthorized": "Please sign in to continue.",
+    "forbidden": "You do not have permission to perform this action.",
+    "not_found": "We could not find that record.",
+    "rate_limited": "Too many requests right now. Please wait a moment and try again.",
+    "consent_required": "Consent is required before building a profile.",
+    "consent_withdrawn": "Consent has been withdrawn for this case.",
+    "consent_already_withdrawn": "Consent for this case was already withdrawn.",
+    "profile_required": "Please build your cash-flow profile first.",
+    "stt_unavailable": "Voice transcription service is unavailable right now. Please type your text.",
+    "network_error": "Network is unavailable. Your request is saved on your phone.",
+    "generic": "Something went wrong. Please try again."
+  },
+  "assisted": {
+    "bannerTitle": "Assisted Mode Active",
+    "bannerDesc": "Helper {{helperId}} (Centre {{centreCode}}) is assisting you. Every action still needs your approval.",
+    "startLabel": "Start assisted help",
+    "endLabel": "End assisted mode",
+    "confirmUser": "I confirm the borrower is present and agrees to assisted help",
+    "helperIdLabel": "Helper ID",
+    "centreCodeLabel": "Centre code"
+  },
+  "withdraw": {
+    "title": "Withdraw consent & delete data",
+    "description": "Withdrawing consent stops all processing immediately and removes your generated cash-flow profile.",
+    "warning": "Any active referral for this consent will also be closed.",
+    "reasonLabel": "Reason (optional)",
+    "reasonPlaceholder": "Tell us why you are withdrawing consent",
+    "confirmBtn": "Yes, withdraw consent",
+    "cancelBtn": "Keep consent active",
+    "successTitle": "Consent withdrawn",
+    "successDesc": "Your consent is closed and associated profile data has been deleted."
+  },
+  "sms": {
+    "template": "CreditSetu: Case {{caseId}} | Readiness: {{band}} ({{score}}/100) | Status: {{status}}. Synthetic demo.",
+    "templateNoScore": "CreditSetu: Case {{caseId}} | Readiness: {{band}} | Status: {{status}}. Synthetic demo."
+  }
+}

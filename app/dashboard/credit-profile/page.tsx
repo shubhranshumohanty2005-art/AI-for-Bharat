@@ -1,0 +1,165 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  CheckSquare,
+  FileWarning,
+  ShieldAlert,
+  ShieldCheck,
+  Square,
+  TrendingUp,
+} from "lucide-react";
+import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { getReasonLabel } from "@/lib/i18n/ui";
+import { useBorrower } from "@/components/dashboard/BorrowerContext";
+
+const TRACKER_ACTIONS = [
+  { id: "trk-bills", label: "Pay electricity & mobile bills on time for 3 consecutive months" },
+  { id: "trk-upi", label: "Route daily shop/work receipts through one consistent UPI ID" },
+  { id: "trk-save", label: "Keep a positive monthly net savings buffer of at least 10%" },
+  { id: "trk-enq", label: "Avoid submitting multiple simultaneous loan enquiries" },
+] as const;
+
+export default function CreditProfilePage() {
+  const { lang, session, profile, explanation } = useBorrower();
+  const copy = getRedesignCopy(lang).dashboard.creditProfile;
+  const [completedIds, setCompletedIds] = useState<string[]>([]);
+
+  const storageKey = `creditsetu_tracker_${session?.userId ?? "demo"}`;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) setCompletedIds(JSON.parse(raw) as string[]);
+    } catch {
+      // ignore
+    }
+  }, [storageKey]);
+
+  function toggleTracker(id: string) {
+    setCompletedIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(storageKey, JSON.stringify(next));
+      }
+      return next;
+    });
+  }
+
+  const bureauLabel = profile?.bureauScenario
+    ? profile.bureauScenario.replace("_", " ")
+    : "THIN FILE / NO RECORD";
+
+  return (
+    <div className="space-y-6">
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
+        <h1 className="text-2xl font-black text-brand-blue">{copy.heading}</h1>
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4">
+            <p className="text-xs font-bold uppercase text-brand-ink-muted">
+              {copy.categoryLabel}
+            </p>
+            <p className="mt-1 text-xl font-black text-brand-blue">{bureauLabel}</p>
+          </div>
+          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4">
+            <p className="text-xs font-bold uppercase text-brand-ink-muted">
+              {copy.historyLabel}
+            </p>
+            <p className="mt-1 text-xl font-black text-brand-blue">
+              {profile
+                ? `${profile.monthsAnalyzed ?? 0} months (${profile.sourcesUsed.length} sources)`
+                : "Pending Assessment"}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-5 rounded-control border border-brand-saffron-dark/30 bg-brand-saffron-light/50 p-4">
+          <p className="text-sm font-extrabold text-brand-blue">{copy.explanationTitle}</p>
+          <p className="mt-1 text-sm text-brand-ink">
+            {explanation?.explanation ?? copy.thinFileDesc}
+          </p>
+        </div>
+
+        {!profile && (
+          <div className="mt-5">
+            <Link
+              href="/dashboard/assessment"
+              className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-sm font-extrabold text-white hover:bg-brand-blue-dark"
+            >
+              <TrendingUp className="h-4 w-4" aria-hidden="true" />
+              {copy.buildNowBtn}
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        )}
+      </section>
+
+      {profile && (
+        <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
+          <h2 className="text-lg font-extrabold text-brand-blue">{copy.reasonsTitle}</h2>
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {profile.reasons.map((r) => (
+              <div
+                key={r.code}
+                className="flex items-start gap-3 rounded-control border border-brand-blue/15 bg-brand-cream p-4"
+              >
+                {r.direction === "positive" ? (
+                  <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-status-success" />
+                ) : (
+                  <FileWarning className="mt-0.5 h-5 w-5 shrink-0 text-brand-saffron-dark" />
+                )}
+                <div>
+                  <p className="text-xs font-extrabold uppercase text-brand-blue">
+                    {r.code.replace(/_/g, " ")} ({Math.round(r.weight * 100)}%)
+                  </p>
+                  <p className="mt-1 text-sm text-brand-ink">{getReasonLabel(lang, r.code)}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Credit Improvement Tracker */}
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-extrabold text-brand-blue">Credit Improvement Tracker</h2>
+          <span className="rounded-full bg-brand-cream px-3 py-1 text-xs font-extrabold text-brand-blue">
+            {completedIds.length} Completed · {TRACKER_ACTIONS.length - completedIds.length} Remaining
+          </span>
+        </div>
+        <div className="space-y-2.5">
+          {TRACKER_ACTIONS.map((item) => {
+            const done = completedIds.includes(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => toggleTracker(item.id)}
+                className={`flex min-h-touch w-full items-center gap-3 rounded-control border px-4 py-3 text-left text-sm font-semibold transition ${
+                  done
+                    ? "border-status-success/40 bg-status-success-bg/50 text-status-success line-through"
+                    : "border-brand-blue/15 bg-brand-cream text-brand-ink hover:bg-brand-muted"
+                }`}
+              >
+                {done ? (
+                  <CheckSquare className="h-5 w-5 shrink-0 text-status-success" />
+                ) : (
+                  <Square className="h-5 w-5 shrink-0 text-brand-blue" />
+                )}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-brand-ink-muted">
+          <ShieldAlert className="h-4 w-4 text-brand-saffron-dark shrink-0" />
+          Educational checklist only — completing actions does not automatically alter any official bureau (CIBIL) score.
+        </p>
+      </section>
+    </div>
+  );
+}

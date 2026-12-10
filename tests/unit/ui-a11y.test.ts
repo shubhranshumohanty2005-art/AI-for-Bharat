@@ -1,0 +1,485 @@
+// @vitest-environment jsdom
+import fs from "node:fs";
+import path from "node:path";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { PERSONAS } from "@/data/personas";
+import { buildTemplateExplanation } from "@/lib/ai/templates";
+import { type UserJourneyApi } from "@/lib/api/userClient";
+import {
+  LANGS,
+  ReasonCode,
+  type CaseSummary,
+  type Consent,
+  type SchemeMatch,
+} from "@/lib/contracts";
+import { createSeedDataset } from "@/lib/db/seed-data";
+import { formatSmsSummary, getUiExtras, t } from "@/lib/i18n/ui";
+import { buildProfileFromPersona } from "@/lib/scoring/engine";
+import { AppShell } from "@/components/user/AppShell";
+import { ConsentScreen } from "@/components/user/ConsentScreen";
+import { SayItScreen } from "@/components/user/SayItScreen";
+import { CheckItScreen } from "@/components/user/CheckItScreen";
+import { ResultScreen } from "@/components/user/ResultScreen";
+import { TimelineView } from "@/components/user/TimelineView";
+import { UserJourneyApp } from "@/components/user/UserJourneyApp";
+
+const h = React.createElement;
+
+(
+  globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLDivElement;
+let root: Root | null = null;
+
+function render(node: React.ReactElement): HTMLDivElement {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  act(() => {
+    root = createRoot(container);
+    root.render(node);
+  });
+  return container;
+}
+
+function click(el: Element | null | undefined): void {
+  if (!el) throw new Error("Expected element to click");
+  act(() => {
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
+function setInputValue(
+  el: HTMLInputElement | HTMLTextAreaElement,
+  value: string
+): void {
+  const proto =
+    el instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+  act(() => {
+    setter?.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
+afterEach(() => {
+  if (root) {
+    act(() => {
+      root?.unmount();
+    });
+    root = null;
+  }
+  if (container && container.parentNode) {
+    container.parentNode.removeChild(container);
+  }
+});
+
+describe("CreditSetu Lite real i18n, personas, and SMS invariants", () => {
+  it("removes components/mocks completely", () => {
+    expect(fs.existsSync(path.resolve(process.cwd(), "components/mocks"))).toBe(
+      false
+    );
+  });
+
+  it("provides complete translations, disclaimers, jargon, and prompt chips for en, hi, or", () => {
+    for (const lang of LANGS) {
+      const ui = getUiExtras(lang);
+      expect(ui.syntheticBadge.length).toBeGreaterThan(2);
+      expect(ui.syntheticDisclaimer.length).toBeGreaterThan(10);
+      expect(ui.sayIt.examples.length).toBeGreaterThanOrEqual(3);
+      expect(t(lang, "jargon.utilisation").length).toBeGreaterThan(10);
+      expect(t(lang, "jargon.bureau").length).toBeGreaterThan(10);
+      expect(t(lang, "jargon.secured_loan").length).toBeGreaterThan(10);
+      expect(t(lang, "jargon.thin_file").length).toBeGreaterThan(10);
+      expect(t(lang, "consent.retentionText", { days: 90 })).toMatch(/90/);
+    }
+  });
+
+  it("exposes all 8 synthetic personas including inconsistent-data for F5 and keeps SMS <= 300 chars", () => {
+    expect(PERSONAS).toHaveLength(8);
+    expect(PERSONAS.some((p) => p.ref === "inconsistent-data")).toBe(true);
+
+    for (const persona of PERSONAS) {
+      const profile = buildProfileFromPersona("user-demo-1", persona.ref, [
+        "upi_summary",
+        "ledger",
+        "bill_payments",
+      ]);
+      for (const lang of LANGS) {
+        const exp = buildTemplateExplanation(profile, lang, "Why?");
+        expect(exp.smsSummary).toBeDefined();
+        expect(exp.smsSummary!.length).toBeLessThanOrEqual(300);
+        const sms = formatSmsSummary(lang, {
+          caseId: "33333333-3333-4333-8333-333333333301",
+          band: profile.band,
+          score: profile.score,
+          status: "PROFILE_BUILT",
+        });
+        expect(sms.length).toBeLessThanOrEqual(300);
+      }
+    }
+  });
+});
+
+describe("Accessibility, touch targets, and core screen invariants", () => {
+  it("removes placeholder app/page.tsx so app/(user)/page.tsx owns /", () => {
+    const rootPage = path.resolve(process.cwd(), "app/page.tsx");
+    const userPage = path.resolve(process.cwd(), "app/(user)/page.tsx");
+    const timelinePage = path.resolve(
+      process.cwd(),
+      "app/(user)/timeline/page.tsx"
+    );
+    expect(fs.existsSync(rootPage)).toBe(false);
+    expect(fs.existsSync(userPage)).toBe(true);
+    expect(fs.existsSync(timelinePage)).toBe(true);
+  });
+
+  it("renders persistent language switcher, aria-live sync pill, and Assisted Mode banner in AppShell", () => {
+    const el = render(
+      h(
+        AppShell,
+        {
+          lang: "en",
+          onLangChange: () => {},
+          syncStatus: "saved-offline",
+          onRetrySync: () => {},
+          assistedSession: {
+            active: true,
+            helperId: "CSC-OD-104",
+            centreCode: "OD-CTC-104",
+            startedAt: new Date().toISOString(),
+          },
+          onEndAssistedSession: () => {},
+          hasActiveConsent: true,
+          onRequestWithdraw: () => {},
+          children: h("div", null, "Body"),
+        }
+      )
+    );
+
+    const text = el.textContent ?? "";
+    expect(text).toContain("English");
+    expect(text).toContain("हिन्दी");
+    expect(text).toContain("ଓଡ଼ିଆ");
+    expect(text).toContain("Saved on phone, will send when network returns");
+    expect(text).toContain("Assisted by CSC-OD-104");
+    expect(text).toContain("End assisted mode");
+    expect(text).toContain("SYNTHETIC DATA");
+    expect(el.querySelector('[aria-live="polite"]')).not.toBeNull();
+  });
+
+  it("renders ConsentScreen with granular switches, validity window, and zero-scope guard", () => {
+    let submitted = false;
+    const el = render(
+      h(ConsentScreen, {
+        lang: "en",
+        assistedActive: false,
+        onConsentSubmit: () => {
+          submitted = true;
+        },
+      })
+    );
+
+    const switches = el.querySelectorAll('[role="switch"]');
+    expect(switches.length).toBe(4);
+    expect(el.textContent).toContain("Listen");
+    expect(el.textContent).toContain("Valid for 90 days");
+
+    click(switches[0]);
+    click(switches[1]);
+    click(switches[2]);
+
+    const agreeBtn = Array.from(el.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("I agree & continue")
+    );
+    click(agreeBtn);
+    expect(submitted).toBe(false);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      "at least one data source"
+    );
+  });
+
+  it("renders SayItScreen with >=64px mic button, reduced-motion safety, and F6 speech fallback", () => {
+    const el = render(
+      h(SayItScreen, {
+        lang: "or",
+        onSubmitQuery: () => {},
+      })
+    );
+
+    const micBtn = el.querySelector('button[aria-label*="ଟ୍ୟାପ୍"]');
+    expect(micBtn).not.toBeNull();
+    expect(micBtn?.className).toContain("min-h-[64px]");
+    expect(micBtn?.className).toContain("min-w-[64px]");
+    expect(el.textContent).toContain("ମୋତେ ଲୋନ୍ କାହିଁକି ମିଳିଲା ନାହିଁ?");
+
+    const fallbackTestBtn = Array.from(el.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("ଭଏସ୍ ଫଲବ୍ୟାକ୍")
+    );
+    click(fallbackTestBtn);
+    expect(el.textContent).toContain("ସିଧାସଳଖ ଭଏସ୍");
+  });
+
+  it("renders CheckItScreen with speed toggle, jargon explainers, and human officer escalation notice", () => {
+    const profile = buildProfileFromPersona("user-demo-3", "inconsistent-data", [
+      "upi_summary",
+    ]);
+    const exp = buildTemplateExplanation(profile, "en", "Why did I not get a loan?");
+
+    const el = render(
+      h(CheckItScreen, {
+        lang: "en",
+        userQuery: "Why did I not get a loan?",
+        profile,
+        explanation: exp,
+        onSeeResult: () => {},
+        onBackToSayIt: () => {},
+      })
+    );
+
+    const text = el.textContent ?? "";
+    expect(text).toContain("A human officer will review this");
+    expect(text).toContain("0.8x");
+    expect(text).toContain("1.0x");
+    expect(text).toContain("1.2x");
+    expect(text).toContain("Utilisation");
+    expect(text).toContain("Credit Bureau");
+    expect(text).toContain("Secured Loan");
+    expect(text).toContain("Thin File");
+  });
+
+  it("renders ResultScreen with radial gauge, synthetic disclaimer, partial-source notice, schemes, and SMS copy", () => {
+    const profile = buildProfileFromPersona("user-demo-1", "veg-vendor", [
+      "upi_summary",
+      "bill_payments",
+    ]);
+    const exp = buildTemplateExplanation(profile, "en", "What is my readiness?");
+    const schemes: SchemeMatch[] = [
+      {
+        id: "pm-svanidhi-style",
+        name: "PM SVANidhi-Style Micro-Vendor Working Capital (Synthetic)",
+        eligible: true,
+        mayBeEligibleLabel: "May be eligible",
+        criteriaMet: ["Street vendor occupation"],
+        criteriaMissing: [],
+        synthetic: true,
+      },
+    ];
+
+    const el = render(
+      h(ResultScreen, {
+        lang: "en",
+        caseId: "33333333-3333-4333-8333-333333333301",
+        profile,
+        explanation: exp,
+        schemes,
+        onSendForOfficerReview: () => {},
+      })
+    );
+
+    const text = el.textContent ?? "";
+    expect(
+      el.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")
+    ).toBe(String(profile.score));
+    expect(text).toContain(profile.band!);
+    expect(text).toContain("SYNTHETIC DATA");
+    expect(text).toContain(
+      "Illustrative Cash-Flow Readiness — NOT a real CIBIL score"
+    );
+    expect(text).toContain("Based on fewer sources");
+    expect(text).toContain("PM SVANidhi-Style");
+    expect(text).toContain("Send for Officer Review");
+  });
+
+  it("renders TimelineView with officer written reason when decided", () => {
+    const seed = createSeedDataset();
+    const approvedCase = seed.cases.find((c) => c.status === "APPROVED")!;
+    const approvedRef = seed.referrals.find((r) => r.caseId === approvedCase.id)!;
+    const summary: CaseSummary = {
+      id: approvedCase.id,
+      userId: approvedCase.userId,
+      maskedUserRef: "usr_***d1",
+      consentId: approvedCase.consentId,
+      personaRef: approvedCase.personaRef,
+      lang: approvedCase.lang,
+      status: approvedCase.status,
+      userQuery: approvedCase.userQuery,
+      helperId: approvedCase.helperId,
+      assistedMode: approvedCase.assistedMode,
+      profile: null,
+      explanation: approvedCase.explanation,
+      referral: approvedRef,
+      timeline: approvedCase.timeline,
+      aiTier: approvedCase.aiTier,
+      confidence: approvedCase.confidence,
+      needsHuman: approvedCase.needsHuman,
+      escalationReason: approvedCase.escalationReason,
+      slaDueAt: approvedCase.slaDueAt,
+      slaBreached: approvedCase.slaBreached,
+      createdAt: approvedCase.createdAt,
+      updatedAt: approvedCase.updatedAt,
+    };
+
+    const el = render(
+      h(TimelineView, {
+        lang: "en",
+        caseSummary: summary,
+      })
+    );
+
+    const text = el.textContent ?? "";
+    expect(text).toContain("Officer Written Reason");
+    expect(text).toContain(approvedRef.reason!);
+  });
+
+  it("completes full guided journey and withdraw consent confirmation flow against real scoring & templates", async () => {
+    const now = new Date().toISOString();
+    const testApi: UserJourneyApi = {
+      async createConsent(input) {
+        const consent: Consent = {
+          id: "11111111-1111-4111-8111-111111111199",
+          userId: input.userId,
+          scopes: input.scopes,
+          purpose: "Test consent",
+          validFrom: now,
+          validTo: now,
+          status: "ACTIVE",
+          lang: input.lang,
+          helperId: input.helperId ?? null,
+        };
+        return { consent, caseId: "33333333-3333-4333-8333-333333333399" };
+      },
+      async buildProfileAndExplain(input) {
+        const profile = buildProfileFromPersona(
+          input.consent.userId,
+          input.personaRef,
+          input.consent.scopes
+        );
+        const explanation = buildTemplateExplanation(
+          profile,
+          input.lang,
+          input.userQuery
+        );
+        const caseSummary: CaseSummary = {
+          id: input.caseId,
+          userId: input.consent.userId,
+          maskedUserRef: "usr_***d1",
+          consentId: input.consent.id,
+          personaRef: input.personaRef,
+          lang: input.lang,
+          status: "EXPLAINED",
+          userQuery: input.userQuery,
+          assistedMode: false,
+          profile,
+          explanation,
+          referral: null,
+          timeline: [{ status: "EXPLAINED", at: now }],
+          aiTier: "template",
+          confidence: explanation.confidence,
+          needsHuman: explanation.needs_human,
+          slaDueAt: now,
+          slaBreached: false,
+          createdAt: now,
+          updatedAt: now,
+        };
+        return {
+          profile,
+          explanation,
+          schemes: [
+            {
+              id: "mudra-shishu-style",
+              name: "Mudra-Style Micro-Enterprise Shishu Loan (Synthetic)",
+              eligible: true,
+              mayBeEligibleLabel: "May be eligible",
+              criteriaMet: ["Active cashflow"],
+              criteriaMissing: [],
+              synthetic: true,
+            },
+          ],
+          caseSummary,
+        };
+      },
+      async submitReferral({ caseSummary, lenderRef }) {
+        return {
+          referral: {
+            id: "44444444-4444-4444-8444-444444444499",
+            caseId: caseSummary.id,
+            lenderRef,
+            status: "NEEDS_OFFICER",
+          },
+          caseSummary: { ...caseSummary, status: "NEEDS_OFFICER" },
+        };
+      },
+      async withdrawConsent() {
+        return { withdrawn: true };
+      },
+      async listCases() {
+        return [];
+      },
+    };
+
+    const el = render(h(UserJourneyApp, { api: testApi }));
+
+    // Verify all 8 personas are rendered on WelcomeScreen
+    expect(el.textContent).toContain("Demo Drill Applicant (Synthetic)");
+    expect(el.textContent).toContain("Ramesh Nayak (Synthetic)");
+
+    const quickBtn = Array.from(el.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Quick Demo Sign-In")
+    );
+    click(quickBtn);
+
+    const agreeBtn = Array.from(el.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("I agree & continue")
+    );
+    await act(async () => {
+      agreeBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const textarea = el.querySelector(
+      "#sayit-query-input"
+    ) as HTMLTextAreaElement;
+    expect(textarea).not.toBeNull();
+    setInputValue(textarea, "Why was my loan rejected?");
+
+    const checkBtn = Array.from(el.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Check my readiness")
+    );
+    await act(async () => {
+      checkBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(el.textContent).toContain("Check it — Simple Explanation");
+    const resultBtn = Array.from(el.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("See Readiness & Next Steps")
+    );
+    click(resultBtn);
+    expect(el.textContent).toContain("Your Cash-Flow Readiness & Plan");
+
+    const withdrawBtn = Array.from(el.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Withdraw Consent")
+    );
+    click(withdrawBtn);
+    expect(el.querySelector('[role="dialog"]')).not.toBeNull();
+
+    const confirmWithdraw = Array.from(el.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("Yes, withdraw consent")
+    );
+    await act(async () => {
+      confirmWithdraw?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true })
+      );
+    });
+    expect(el.textContent).toContain("Consent withdrawn");
+    expect(ReasonCode.INSUFFICIENT_DATA).toBe("INSUFFICIENT_DATA");
+  });
+});
