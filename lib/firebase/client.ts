@@ -24,12 +24,58 @@ const firebaseConfig = {
 
 let authEmulatorConnected = false;
 let firestoreEmulatorConnected = false;
+let ignoredEmulatorWarned = false;
+
+export interface ClientEmulatorCheckInput {
+  flag?: string;
+  nodeEnv?: string;
+  hostname?: string;
+}
 
 /**
- * Returns true when Firebase Web config env vars are present or emulator mode is active.
+ * Returns true ONLY when NEXT_PUBLIC_USE_FIREBASE_EMULATOR==="true",
+ * NODE_ENV!=="production", and browser hostname is localhost or 127.0.0.1.
+ */
+export function shouldUseClientEmulators(
+  override?: ClientEmulatorCheckInput
+): boolean {
+  const flag =
+    override?.flag !== undefined
+      ? override.flag
+      : process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR;
+  const nodeEnv =
+    override?.nodeEnv !== undefined ? override.nodeEnv : process.env.NODE_ENV;
+  const hostname =
+    override?.hostname !== undefined
+      ? override.hostname
+      : typeof window !== "undefined"
+        ? window.location.hostname
+        : "";
+
+  const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
+  const allowed = flag === "true" && nodeEnv !== "production" && isLocalhost;
+
+  if (
+    !allowed &&
+    flag === "true" &&
+    !override &&
+    typeof window !== "undefined" &&
+    !ignoredEmulatorWarned
+  ) {
+    ignoredEmulatorWarned = true;
+    console.warn(
+      `[Firebase Client] NEXT_PUBLIC_USE_FIREBASE_EMULATOR="true" ignored on non-dev or non-localhost origin (NODE_ENV="${nodeEnv}", host="${hostname}").`
+    );
+  }
+
+  return allowed;
+}
+
+/**
+ * Returns true when Firebase Web config env vars are present or local dev emulator mode is active.
  */
 export function isFirebaseClientConfigured(): boolean {
-  if (process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === "true") {
+  if (shouldUseClientEmulators()) {
     return true;
   }
   return Boolean(
@@ -47,8 +93,7 @@ export function getFirebaseApp(): FirebaseApp {
     return getApp();
   }
 
-  const useEmulator = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === "true";
-  if (useEmulator) {
+  if (shouldUseClientEmulators()) {
     return initializeApp({
       apiKey: firebaseConfig.apiKey || "demo-emulator-api-key",
       authDomain:
@@ -61,7 +106,7 @@ export function getFirebaseApp(): FirebaseApp {
     });
   }
 
-  if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+  if (!firebaseConfig.apiKey || !firebaseConfig.authDomain || !firebaseConfig.projectId) {
     throw new Error(
       "Firebase client is not configured. Set NEXT_PUBLIC_FIREBASE_API_KEY, NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN, and NEXT_PUBLIC_FIREBASE_PROJECT_ID."
     );
@@ -75,10 +120,7 @@ export function getFirebaseApp(): FirebaseApp {
  */
 export function getFirebaseAuth(): Auth {
   const auth = getAuth(getFirebaseApp());
-  if (
-    process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === "true" &&
-    !authEmulatorConnected
-  ) {
+  if (shouldUseClientEmulators() && !authEmulatorConnected) {
     authEmulatorConnected = true;
     const rawHost =
       process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
@@ -99,10 +141,7 @@ export function getFirebaseAuth(): Auth {
  */
 export function getFirebaseDb(): Firestore {
   const db = getFirestore(getFirebaseApp());
-  if (
-    process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === "true" &&
-    !firestoreEmulatorConnected
-  ) {
+  if (shouldUseClientEmulators() && !firestoreEmulatorConnected) {
     firestoreEmulatorConnected = true;
     const rawHost =
       process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";

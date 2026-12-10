@@ -250,19 +250,21 @@ npx tsx scripts/migrate-from-postgres.ts --input path/to/postgres-export.json
 
 ---
 
-## 10. Troubleshooting
+## 10. Troubleshooting Login in Production
 
-| Symptom | Cause | Fix |
+| Symptom | Cause | Exact Fix |
 |---|---|---|
+| `ERR_CONNECTION_REFUSED` to `127.0.0.1:9099` / `emulator/auth/handler` | `NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true` or emulator host var leaked into a Vercel build | Remove all emulator flags/hosts from Vercel Project Settings → Environment Variables (`Production` & `Preview`), keep `scripts/check-prod-env.mjs` (`prebuild`) enabled, and **Redeploy with "Use existing Build Cache" unchecked** (`vercel --prod --force`) so `NEXT_PUBLIC_*` values are re-inlined |
+| `auth/unauthorized-domain` on Google or redirect login | Deployment or preview hostname not listed in Firebase Authorized domains | Add the exact hostname (`ai-for-bharat-two.vercel.app`, any `*-<team>.vercel.app` preview URL, `ai-for-bharat-8dee3.firebaseapp.com`, `localhost`) in Firebase Console → Authentication → Settings → Authorized domains |
+| `redirect_uri_mismatch` during Google OAuth | Firebase auth handler callback URI missing on Google Cloud Web OAuth Client | Add `https://ai-for-bharat-8dee3.firebaseapp.com/__/auth/handler` to Authorized redirect URIs and `https://ai-for-bharat-two.vercel.app`, `https://ai-for-bharat-8dee3.firebaseapp.com`, `http://localhost:3000` to Authorized JavaScript origins in Google Cloud Console → APIs & Services → Credentials |
 | `PASSWORD_LOGIN_DISABLED` on live sign-in | Email/Password provider disabled in Firebase Console | Enable **Email/Password** in Firebase Console → Authentication → Sign-in method |
-| `auth/operation-not-allowed` on Google login | Google provider disabled in Firebase Auth | Enable **Google** in Firebase Console → Authentication → Sign-in method |
-| `auth/unauthorized-domain` on Google login | Deployment/preview hostname missing in Authorized domains | Add the exact hostname (including Vercel preview URLs) in Firebase Authentication → Settings → Authorized domains |
-| `redirect_uri_mismatch` during Google OAuth | Callback URI missing from Google Cloud Web OAuth Client | Add `https://ai-for-bharat-8dee3.firebaseapp.com/__/auth/handler` in Google Cloud Console → Credentials |
-| `Access blocked: app not verified / Testing mode` | Google OAuth consent screen in Testing without your account listed | Publish OAuth consent screen to **In production** or add your Gmail under **Test users** |
-| Popup blocked on mobile / strict browser | Browser blocked `signInWithPopup` | CreditSetu automatically falls back to `signInWithRedirect`; ensure cookies/storage aren't fully blocked |
-| `401 errors.firebase_not_configured` | Missing Admin credentials or emulator host | Set `USE_FIREBASE_EMULATOR=true` locally or configure `FIREBASE_SERVICE_ACCOUNT_PATH` / `FIREBASE_ADMIN_*` |
+| `auth/operation-not-allowed` on Google login | Google provider disabled in Firebase Auth | Enable **Google** with a support email in Firebase Console → Authentication → Sign-in method |
+| Popup blocked on mobile / strict browser | Browser blocked `signInWithPopup` | CreditSetu automatically falls back to `signInWithRedirect`; ensure first-party storage is enabled and `/__/auth/:path*` rewrite in `next.config.ts` matches `firebaseapp.com` |
+| `Access blocked: app not verified` / `403 access_denied` on Google | OAuth consent screen in **Testing** mode without user email listed | Publish OAuth consent screen to **In production** or add tester Gmail addresses under Google Cloud Console → Google Auth Platform / OAuth consent screen → **Test users** |
+| Invalid private key newlines / `500` on `/api/health` (`auth.ok: false`) | `FIREBASE_ADMIN_PRIVATE_KEY` copied with escaped/mangled quotes or missing newlines | Paste raw key with literal `\n` (or real multiline value) without extra outer quotes, or pass base64-encoded service account JSON in `FIREBASE_SERVICE_ACCOUNT_BASE64`; check `GET /api/health` `missingEnv` |
+| `401 errors.firebase_not_configured` | Missing Admin credentials locally or in production | Set `USE_FIREBASE_EMULATOR=true` locally in `.env.local` (non-Vercel dev), or configure `FIREBASE_SERVICE_ACCOUNT_PATH` / `FIREBASE_ADMIN_*` |
 | `403 FORBIDDEN` right after `set-role` | Client holds stale ID token | Sign out and sign back in or call `getIdToken(true)` |
-| `FAILED_PRECONDITION: index required` in Cloud Firestore | Composite indexes not deployed or still building | Run `firebase deploy --only firestore:indexes` and wait ~1–2 min for build completion |
+| `FAILED_PRECONDITION: index required` in Cloud Firestore | Composite indexes not deployed or still building | Run `firebase deploy --only firestore:indexes --project ai-for-bharat-8dee3` and wait ~1–2 min for index build completion |
 | Windows `ERR_DLOPEN_FAILED` on Rollup | Windows Application Control blocks native `.node` addon | Handled automatically via `@rollup/wasm-node` override in `package.json` |
 
 ---
