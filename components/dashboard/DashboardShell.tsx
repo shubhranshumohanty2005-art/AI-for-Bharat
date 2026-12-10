@@ -127,6 +127,36 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const effectiveRole = auth.role ?? auth.profile?.role ?? "user";
+  if (effectiveRole !== "user") {
+    const staffHref = effectiveRole === "admin" ? "/admin/dashboard" : "/officer/dashboard";
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-brand-cream px-4 text-brand-ink">
+        <div className="max-w-md space-y-4 rounded-card border border-brand-blue/20 bg-brand-surface p-6 text-center shadow-sm">
+          <h1 className="text-xl font-black text-brand-blue">Borrower Role Required</h1>
+          <p className="text-sm text-brand-ink-muted">
+            You are signed in with staff role <code>{effectiveRole}</code>. The Borrower Dashboard is restricted to borrower accounts.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Link
+              href={staffHref}
+              className="inline-flex min-h-touch items-center rounded-control bg-brand-blue px-4 py-2 text-sm font-bold text-white"
+            >
+              Open {effectiveRole === "admin" ? "Admin" : "Officer"} Portal
+            </Link>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="inline-flex min-h-touch items-center rounded-control border border-brand-blue/25 bg-white px-4 py-2 text-sm font-bold text-brand-blue"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`min-h-screen bg-brand-cream text-brand-ink ${session.highContrastText ? "font-medium text-slate-950" : ""}`}>
       {/* Mobile Sidebar Backdrop */}

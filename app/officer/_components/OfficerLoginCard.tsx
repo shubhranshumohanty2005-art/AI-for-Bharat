@@ -11,6 +11,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import {
+  consumePendingOfficerAuthError,
   DEMO_ADMIN_EMAIL,
   DEMO_OFFICER_EMAIL,
   DEMO_STAFF_PASSWORD,
@@ -36,7 +37,9 @@ export function OfficerLoginCard({
   );
   const [resetLoading, setResetLoading] = useState(false);
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() =>
+    consumePendingOfficerAuthError()
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

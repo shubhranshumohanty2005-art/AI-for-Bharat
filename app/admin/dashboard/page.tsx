@@ -93,7 +93,7 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState("");
-  const [suspendedIds, setSuspendedIds] = useState<string[]>([]);
+  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
 
   const loadAdminData = useCallback(async () => {
     if (!session || session.role !== "admin") return;
@@ -401,7 +401,8 @@ export default function AdminDashboardPage() {
                 </p>
               ) : (
                 filteredUsers.map((u) => {
-                  const suspended = suspendedIds.includes(u.id);
+                  const suspended = u.status === "SUSPENDED";
+                  const nextStatus = suspended ? "ACTIVE" : "SUSPENDED";
                   return (
                     <div key={u.id} className="flex items-center justify-between gap-2 rounded-control bg-brand-cream px-3 py-2 text-xs">
                       <div>
@@ -412,12 +413,42 @@ export default function AdminDashboardPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() =>
-                          setSuspendedIds((prev) =>
-                            prev.includes(u.id) ? prev.filter((x) => x !== u.id) : [...prev, u.id]
-                          )
-                        }
-                        className={`rounded px-2.5 py-1 font-bold ${
+                        disabled={updatingUserId === u.id}
+                        onClick={async () => {
+                          setUpdatingUserId(u.id);
+                          setError(null);
+                          try {
+                            const token = await getCurrentIdToken();
+                            if (!token) throw new Error("Authentication required.");
+                            const res = await fetch("/api/admin/overview", {
+                              method: "PATCH",
+                              headers: {
+                                "Content-Type": "application/json",
+                                Accept: "application/json",
+                                Authorization: `Bearer ${token}`,
+                              },
+                              body: JSON.stringify({ userId: u.id, status: nextStatus }),
+                            });
+                            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                            setOverview((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    users: prev.users.map((row) =>
+                                      row.id === u.id ? { ...row, status: nextStatus } : row
+                                    ),
+                                  }
+                                : prev
+                            );
+                          } catch (err) {
+                            setError(
+                              err instanceof Error ? err.message : "Failed to update user status."
+                            );
+                          } finally {
+                            setUpdatingUserId(null);
+                          }
+                        }}
+                        className={`rounded px-2.5 py-1 font-bold disabled:opacity-60 ${
                           suspended
                             ? "bg-status-danger-bg text-status-danger"
                             : "bg-status-success-bg text-status-success"

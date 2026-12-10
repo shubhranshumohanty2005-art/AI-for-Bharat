@@ -75,7 +75,7 @@ const SCHEME_CATALOG: readonly SchemeCatalogItem[] = [
 ];
 
 export default function SchemesPage() {
-  const { lang, schemes } = useBorrower();
+  const { lang, schemes, casesLoading } = useBorrower();
   const copy = getRedesignCopy(lang).dashboard.schemes;
   const [filter, setFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
@@ -187,8 +187,20 @@ export default function SchemesPage() {
         </section>
       )}
 
+      {casesLoading && (
+        <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-4 text-sm font-semibold text-brand-blue">
+          Syncing your personalized scheme matches from Firestore...
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {filteredCatalog.map((item) => (
+        {filteredCatalog.length === 0 ? (
+          <div className="col-span-full rounded-card border border-brand-blue/15 bg-brand-surface p-6 text-center text-sm text-brand-ink-muted">
+            <p className="font-bold text-brand-blue">No matching schemes found.</p>
+            <p className="mt-1">Try clearing the search query or selecting All categories.</p>
+          </div>
+        ) : (
+          filteredCatalog.map((item) => (
           <article key={item.id} className="flex flex-col justify-between rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm space-y-3">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -213,7 +225,8 @@ export default function SchemesPage() {
               View Scheme Details
             </button>
           </article>
-        ))}
+          ))
+        )}
       </div>
 
       {/* Scheme Details Modal */}

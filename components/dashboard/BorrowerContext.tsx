@@ -315,11 +315,23 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    const effectiveRole = auth.role ?? auth.profile?.role ?? "user";
+    if (effectiveRole !== "user") {
+      setCases([]);
+      setActiveCase(null);
+      setActiveConsent(null);
+      setProfile(null);
+      setExplanation(null);
+      setSchemes([]);
+      setReady(true);
+      return;
+    }
+
     const prefs = loadLocalPrefs(auth.user.uid);
     setLocalPrefs(prefs);
     setAssistedSession(loadAssistedSession());
     void hydrateFromCases().finally(() => setReady(true));
-  }, [auth.loading, auth.user, hydrateFromCases, router]);
+  }, [auth.loading, auth.profile?.role, auth.role, auth.user, hydrateFromCases, router]);
 
   const syncProfileToServer = useCallback(
     async (patch: {

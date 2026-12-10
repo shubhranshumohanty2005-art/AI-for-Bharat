@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { LogOut, RefreshCw, Save, UserCheck } from "lucide-react";
 import { LANGS, type Lang, type SimulateFailureMode } from "@/lib/contracts";
 import { PERSONA_SUMMARIES } from "@/data/personaSummaries";
@@ -20,18 +20,30 @@ export default function SettingsPage() {
   } = useBorrower();
   const copy = getRedesignCopy(lang).dashboard.settings;
 
-  const [fullName, setFullName] = useState(session?.fullName ?? "Abhishek");
+  const [fullName, setFullName] = useState(session?.fullName ?? "");
   const [helperId, setHelperId] = useState("CSC-OD-104");
   const [centreCode, setCentreCode] = useState("CUTTACK-09");
+  const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (session?.fullName) {
+      setFullName(session.fullName);
+    }
+  }, [session?.fullName]);
 
   if (!session) return null;
 
-  function handleSaveProfile(e: React.FormEvent) {
+  async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
-    updateSessionSettings({ fullName });
-    setSavedMsg("Settings saved.");
-    setTimeout(() => setSavedMsg(null), 2000);
+    setSaving(true);
+    try {
+      await updateSessionSettings({ fullName: fullName.trim() });
+      setSavedMsg("Settings saved.");
+      setTimeout(() => setSavedMsg(null), 2000);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -131,10 +143,11 @@ export default function SettingsPage() {
           <div className="sm:col-span-2 flex items-center gap-3">
             <button
               type="submit"
-              className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-5 py-2.5 text-sm font-extrabold text-white"
+              disabled={saving}
+              className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-5 py-2.5 text-sm font-extrabold text-white disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
-              Save Settings
+              {saving ? "Saving..." : "Save Settings"}
             </button>
             {savedMsg && <span className="text-xs font-bold text-status-success">{savedMsg}</span>}
           </div>

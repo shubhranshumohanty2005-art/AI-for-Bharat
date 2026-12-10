@@ -28,6 +28,14 @@ export const DEMO_OFFICER_EMAIL = "officer1@creditsetu.demo";
 export const DEMO_ADMIN_EMAIL = "admin@creditsetu.demo";
 export const DEMO_STAFF_PASSWORD = "CreditSetu@2026";
 
+let pendingOfficerAuthError: string | null = null;
+
+export function consumePendingOfficerAuthError(): string | null {
+  const msg = pendingOfficerAuthError;
+  pendingOfficerAuthError = null;
+  return msg;
+}
+
 /**
  * Resolves an OfficerSession from a Firebase User's ID token custom claims.
  * Returns null when no user is signed in or when the account lacks officer/admin role claims.
@@ -129,11 +137,13 @@ export async function loginOfficerWithCredentials(params: {
     const cred = await signInWithEmailAndPassword(auth, email, password);
     const session = await resolveOfficerSession(cred.user, true);
     if (!session) {
+      const msg =
+        "Access denied: this account does not have an officer or admin role claim.";
+      pendingOfficerAuthError = msg;
       await signOut(auth);
-      throw new Error(
-        "Access denied: this account does not have an officer or admin role claim."
-      );
+      throw new Error(msg);
     }
+    pendingOfficerAuthError = null;
     return session;
   } catch (err) {
     throw new Error(formatFirebaseAuthError(err, "Firebase sign-in failed."));

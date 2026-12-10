@@ -394,7 +394,7 @@ const EN: RedesignCopy = {
     mobilePlaceholder: "9876543210",
     sendOtp: "Send OTP",
     otpLabel: "Enter 6-digit OTP",
-    otpHint: "Demo OTP: 123456",
+    otpHint: "Sign in using your registered Firebase email & password",
     verifyContinue: "Verify & Continue",
     demoHeading: "Preconfigured Synthetic User Account",
     demoLabel: "DEMO MODE",

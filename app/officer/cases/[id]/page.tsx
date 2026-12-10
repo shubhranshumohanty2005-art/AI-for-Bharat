@@ -93,16 +93,16 @@ export default function OfficerCaseDetailPage() {
   const effectiveRole = auth.role ?? auth.profile?.role ?? null;
 
   const session: OfficerSession | null = useMemo(() => {
-    if (!auth.user || (effectiveRole !== "officer" && effectiveRole !== "admin")) {
+    if (!auth.user || effectiveRole !== "officer") {
       return null;
     }
     return {
       userId: auth.user.uid,
       maskedRef:
         auth.profile?.maskedRef ??
-        ensureMaskedRef(auth.user.uid, effectiveRole === "admin" ? "ADM" : "OFF"),
+        ensureMaskedRef(auth.user.uid, "OFF"),
       email: auth.user.email ?? auth.profile?.email ?? "",
-      role: effectiveRole,
+      role: "officer",
       authMode: "firebase",
     };
   }, [auth.profile?.email, auth.profile?.maskedRef, auth.user, effectiveRole]);
@@ -304,19 +304,29 @@ export default function OfficerCaseDetailPage() {
         <div className="max-w-md space-y-4 rounded-card border border-red-300 bg-brand-surface p-6 text-center shadow-sm">
           <ShieldAlert className="mx-auto h-10 w-10 text-status-danger" aria-hidden="true" />
           <h1 className="text-xl font-bold text-brand-blue">
-            Officer or Admin Role Required
+            Officer Role Required
           </h1>
           <p className="text-sm text-brand-ink-muted">
-            Your current account has role <code>{effectiveRole ?? "user"}</code>. Please sign in with an Officer or Compliance Admin account.
+            Your current account has role <code>{effectiveRole ?? "user"}</code>. Individual borrower case review is restricted to Officer accounts.
           </p>
-          <button
-            type="button"
-            onClick={() => void handleSignOut()}
-            className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-bold text-white hover:bg-brand-blue-dark"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            Sign Out &amp; Switch Account
-          </button>
+          <div className="flex flex-wrap justify-center gap-2">
+            {effectiveRole === "admin" && (
+              <Link
+                href="/admin/dashboard"
+                className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-white px-4 py-2 text-sm font-bold text-brand-blue hover:bg-brand-muted"
+              >
+                Back to Admin Dashboard
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-bold text-white hover:bg-brand-blue-dark"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              Sign Out &amp; Switch Account
+            </button>
+          </div>
         </div>
       </div>
     );

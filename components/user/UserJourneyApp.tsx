@@ -21,7 +21,7 @@ import {
   type AssistedSessionState,
   type UserJourneyApi,
 } from "@/lib/api/userClient";
-import { useAuth } from "@/components/auth/AuthProvider";
+import { useOptionalAuth } from "@/components/auth/AuthProvider";
 import { getStatusLabel, t } from "@/lib/i18n/ui";
 import { useSyncStatus } from "@/lib/offline/useSyncStatus";
 import { AppShell } from "@/components/user/AppShell";
@@ -55,13 +55,13 @@ export function UserJourneyApp({
   api = realUserClient,
   initialLang = "en",
 }: UserJourneyAppProps) {
-  const auth = useAuth();
+  const auth = useOptionalAuth();
   const [lang, setLang] = useState<Lang>(initialLang);
   const [view, setView] = useState<JourneyView>("welcome");
   const [selectedPersonaId, setSelectedPersonaId] = useState("veg-vendor");
   const [simulateMode, setSimulateMode] = useState<SimulateFailureMode>("none");
   const [userId, setUserId] = useState<string | null>(null);
-  const effectiveUserId = userId ?? auth.user?.uid ?? null;
+  const effectiveUserId = userId ?? auth?.user?.uid ?? null;
   const [assistedSession, setAssistedSession] =
     useState<AssistedSessionState | null>(null);
 
@@ -87,12 +87,13 @@ export function UserJourneyApp({
   }, []);
 
   useEffect(() => {
+    if (!auth) return;
     if (auth.user?.uid) {
       setUserId(auth.user.uid);
     } else if (!auth.loading) {
       setUserId(null);
     }
-  }, [auth.loading, auth.user?.uid]);
+  }, [auth]);
 
   const refreshCaseAfterSync = useCallback(async () => {
     if (!caseSummary) return;
@@ -350,7 +351,7 @@ export function UserJourneyApp({
   };
 
   const handleStartFresh = () => {
-    setUserId(auth.user?.uid ?? null);
+    setUserId(auth?.user?.uid ?? null);
     setConsent(null);
     setCaseId(null);
     setCaseStatus("SUBMITTED");
