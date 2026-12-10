@@ -62,6 +62,13 @@ export async function GET(req: Request) {
         preferredLang: u.preferredLang,
         personaRef: u.personaRef,
         status: u.status ?? "ACTIVE",
+        authProvider:
+          u.authProvider ??
+          (Array.isArray(u.providers) &&
+          u.providers.some((providerId) => providerId === "google.com")
+            ? "google"
+            : "password"),
+        providers: u.providers ?? [],
       })),
       officers: officerStats,
     });
@@ -92,6 +99,13 @@ export async function PATCH(req: Request) {
         preferredLang: updated.preferredLang,
         personaRef: updated.personaRef,
         status: updated.status ?? "ACTIVE",
+        authProvider:
+          updated.authProvider ??
+          (Array.isArray(updated.providers) &&
+          updated.providers.some((providerId) => providerId === "google.com")
+            ? "google"
+            : "password"),
+        providers: updated.providers ?? [],
       },
     });
   } catch (err) {

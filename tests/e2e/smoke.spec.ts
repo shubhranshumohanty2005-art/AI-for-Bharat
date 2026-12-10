@@ -242,4 +242,129 @@ test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () =>
       page.getByText(/does not have an officer or admin role claim/i)
     ).toBeVisible({ timeout: 15_000 });
   });
+
+  test("google sign-in via /register and /login against Firebase Auth Emulator (onboarding, session persistence, repeat login idempotency, staff block)", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const uniqueGoogleEmail = `google-qa-${Date.now()}@example.com`;
+
+    // 1. Click "Sign up with Google" on /register -> interact with Auth Emulator popup
+    await page.goto("/register");
+    const popupPromise = page.waitForEvent("popup");
+    await page.getByTestId("google-signin-button").click();
+    const popup = await popupPromise;
+    await popup.waitForLoadState("load");
+
+    const addNewBtn = popup.getByRole("button", { name: /Add new account/i });
+    await addNewBtn.waitFor({ state: "visible", timeout: 15_000 });
+    await addNewBtn.click();
+
+    await popup.locator("#email-input, input[type='email']").first().fill(uniqueGoogleEmail);
+    await popup
+      .locator("#display-name-input, input[name='displayName']")
+      .first()
+      .fill("Priya Senapati")
+      .catch(() => null);
+    await popup
+      .getByRole("button", { name: /Sign in with Google/i })
+      .click();
+
+    // 2. Lands on /dashboard with "Complete your borrower profile" gate
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+    await expect(
+      page.getByText(/Complete your borrower profile/i)
+    ).toBeVisible({ timeout: 15_000 });
+
+    await page.locator("#complete-mobile").fill("9876504321");
+    await page
+      .getByRole("button", { name: /Save & Continue to Dashboard/i })
+      .click();
+
+    // Onboarding unlocks dashboard and persists across reload
+    await expect(page.getByText(/Priya Senapati/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.reload();
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+    await expect(page.getByText(/Priya Senapati/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByText(/Complete your borrower profile/i)
+    ).toHaveCount(0);
+
+    // 3. Logout and sign back in via "Continue with Google" on /login -> verify i18n labels & no onboarding repeat
+    const openMenuBtn = page.getByRole("button", { name: /Open navigation menu/i });
+    await openMenuBtn.waitFor({ state: "visible", timeout: 10_000 }).catch(() => null);
+    if (await openMenuBtn.isVisible().catch(() => false)) {
+      await openMenuBtn.click();
+    }
+    await page.getByRole("button", { name: /Logout/i }).click();
+    await expect(page).toHaveURL(/\/login/, { timeout: 15_000 });
+
+    // Check Hindi and Odia Google button translations on /login
+    await page.getByRole("button", { name: "हिंदी" }).click();
+    await expect(page.getByTestId("google-signin-button")).toContainText(
+      /Google से जारी रखें/
+    );
+    await page.getByRole("button", { name: "ଓଡ଼ିଆ" }).click();
+    await expect(page.getByTestId("google-signin-button")).toContainText(
+      /Google ସହିତ ଜାରି ରଖନ୍ତୁ/
+    );
+    await page.getByRole("button", { name: "English" }).click();
+    await expect(page.getByTestId("google-signin-button")).toContainText(
+      /Continue with Google/
+    );
+
+    const loginPopupPromise = page.waitForEvent("popup");
+    await page.getByTestId("google-signin-button").click();
+    const loginPopup = await loginPopupPromise;
+    await loginPopup.waitForLoadState("load");
+    const reuseAccount = loginPopup
+      .locator("li, .js-reuse-account")
+      .filter({ hasText: uniqueGoogleEmail })
+      .first();
+    await reuseAccount.waitFor({ state: "visible", timeout: 15_000 });
+    await reuseAccount.click();
+
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+    await expect(page.getByText(/Priya Senapati/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByText(/Complete your borrower profile/i)
+    ).toHaveCount(0);
+
+    // 4. Google borrower is blocked from /officer/dashboard and /admin/dashboard and /officer/login
+    await page.goto("/officer/dashboard");
+    await expect(
+      page.getByText(/Officer or Admin Role Required/i).first()
+    ).toBeVisible({ timeout: 15_000 });
+
+    await page.goto("/admin/dashboard");
+    await expect(
+      page.getByText(/Admin Role Required/i).first()
+    ).toBeVisible({ timeout: 15_000 });
+
+    await page.goto("/officer/login");
+    const signOutExisting = page.getByRole("button", { name: /Sign Out/i });
+    if (await signOutExisting.isVisible().catch(() => false)) {
+      await signOutExisting.click();
+    }
+    const staffPopupPromise = page.waitForEvent("popup");
+    await page.getByTestId("google-signin-button").click();
+    const staffPopup = await staffPopupPromise;
+    await staffPopup.waitForLoadState("load");
+    const staffReuseAccount = staffPopup
+      .locator("li, .js-reuse-account")
+      .filter({ hasText: uniqueGoogleEmail })
+      .first();
+    await staffReuseAccount.waitFor({ state: "visible", timeout: 15_000 });
+    await staffReuseAccount.click();
+    await staffPopup.waitForEvent("close").catch(() => null);
+    await expect(
+      page.getByText(/does not have an officer or admin role claim/i)
+    ).toBeVisible({ timeout: 15_000 });
+  });
 });

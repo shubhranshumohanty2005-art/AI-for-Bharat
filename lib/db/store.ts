@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  FieldValue,
   Timestamp,
   type DocumentData,
   type Query,
@@ -231,6 +232,23 @@ export async function getUserById(userId: string): Promise<SeedUser | null> {
   return docToSeedUser(snap.id, data);
 }
 
+function mergeProviderArrays(
+  existing: unknown,
+  incoming: readonly string[] | undefined
+): string[] {
+  const out: string[] = Array.isArray(existing)
+    ? existing.filter((v): v is string => typeof v === "string" && v.length > 0)
+    : [];
+  if (incoming) {
+    for (const p of incoming) {
+      if (p && !out.includes(p)) {
+        out.push(p);
+      }
+    }
+  }
+  return out;
+}
+
 export async function ensureUser(
   user: Partial<SeedUser> & { id: string; role: Role; maskedRef: string }
 ): Promise<SeedUser> {
@@ -241,10 +259,41 @@ export async function ensureUser(
     const snap = await tx.get(userRef);
     const existingData = snap.data();
     if (snap.exists && existingData) {
+      const mergedProviders = mergeProviderArrays(
+        existingData.providers,
+        user.providers
+      );
+      const existingProviders = Array.isArray(existingData.providers)
+        ? existingData.providers
+        : [];
+      const providersChanged =
+        mergedProviders.length > existingProviders.length;
+      const shouldSetAuthProvider =
+        typeof user.authProvider === "string" &&
+        user.authProvider.length > 0 &&
+        !existingData.authProvider;
+      const shouldVerifyEmail =
+        user.emailVerified === true && existingData.emailVerified !== true;
+
+      if (providersChanged || shouldSetAuthProvider || shouldVerifyEmail) {
+        const updates: Record<string, unknown> = {
+          updatedAt: FieldValue.serverTimestamp(),
+        };
+        if (providersChanged) updates.providers = mergedProviders;
+        if (shouldSetAuthProvider) updates.authProvider = user.authProvider;
+        if (shouldVerifyEmail) updates.emailVerified = true;
+        tx.update(userRef, updates);
+        return docToSeedUser(snap.id, {
+          ...existingData,
+          ...updates,
+          updatedAt: Timestamp.fromDate(new Date()),
+        });
+      }
       return docToSeedUser(snap.id, existingData);
     }
 
     const nowTs = Timestamp.fromDate(new Date());
+    const providers = mergeProviderArrays([], user.providers);
     const docData = {
       id: user.id,
       role: user.role,
@@ -255,13 +304,157 @@ export async function ensureUser(
       mobile: user.mobile ?? null,
       userCategory: user.userCategory ?? null,
       email: user.email ?? null,
-      createdAt: nowTs,
-      updatedAt: nowTs,
+      ...(user.authProvider ? { authProvider: user.authProvider } : {}),
+      ...(providers.length > 0 ? { providers } : {}),
+      ...(user.emailVerified !== undefined
+        ? { emailVerified: user.emailVerified }
+        : {}),
+      status: user.status ?? "ACTIVE",
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     };
 
     tx.set(userRef, docData);
-    return docToSeedUser(user.id, docData);
+    return docToSeedUser(user.id, {
+      ...docData,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    });
   });
+}
+
+export interface EnsureProfileFromPostInput {
+  userId: string;
+  maskedRef: string;
+  email: string | null;
+  tokenName?: string | null;
+  authProvider?: string | null;
+  signInProvider?: string | null;
+  emailVerified?: boolean;
+  fullName?: string | null;
+  mobile?: string | null;
+  preferredLang?: Lang;
+  userCategory?: string | null;
+  personaRef?: string | null;
+}
+
+/**
+ * Idempotent POST /api/auth/profile persistence:
+ * - New docs force `role: "user"`, set `serverTimestamp()`, and use verified token identity.
+ * - Existing docs return intact without failing or overwriting already-set profile values/role.
+ */
+export async function ensureProfileFromPost(
+  input: EnsureProfileFromPostInput
+): Promise<SeedUser> {
+  const db = getAdminDb();
+  const userRef = db.collection(COLLECTIONS.users).doc(input.userId);
+  const incomingProviders = input.signInProvider ? [input.signInProvider] : [];
+
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    const nowTs = Timestamp.fromDate(new Date());
+    const existingData = snap.data();
+
+    if (snap.exists && existingData) {
+      const mergedProviders = mergeProviderArrays(
+        existingData.providers,
+        incomingProviders
+      );
+      const existingProviders = Array.isArray(existingData.providers)
+        ? existingData.providers
+        : [];
+      const updates: Record<string, unknown> = {};
+
+      if (mergedProviders.length > existingProviders.length) {
+        updates.providers = mergedProviders;
+      }
+      if (input.authProvider && !existingData.authProvider) {
+        updates.authProvider = input.authProvider;
+      }
+      if (input.emailVerified === true && existingData.emailVerified !== true) {
+        updates.emailVerified = true;
+      }
+      if (!existingData.email && input.email) {
+        updates.email = input.email;
+      }
+      // Fill missing onboarding fields only if currently null/unset on skeleton docs
+      const candidateFullName = input.fullName ?? input.tokenName ?? null;
+      if (
+        (existingData.fullName === null || existingData.fullName === undefined) &&
+        candidateFullName
+      ) {
+        updates.fullName = candidateFullName;
+      }
+      if (
+        (existingData.mobile === null || existingData.mobile === undefined) &&
+        input.mobile
+      ) {
+        updates.mobile = input.mobile;
+      }
+      if (
+        (existingData.userCategory === null ||
+          existingData.userCategory === undefined) &&
+        input.userCategory
+      ) {
+        updates.userCategory = input.userCategory;
+      }
+      if (
+        (existingData.personaRef === null ||
+          existingData.personaRef === undefined) &&
+        input.personaRef
+      ) {
+        updates.personaRef = input.personaRef;
+      }
+      if (
+        (existingData.preferredLang === null ||
+          existingData.preferredLang === undefined) &&
+        input.preferredLang
+      ) {
+        updates.preferredLang = input.preferredLang;
+      }
+
+      if (Object.keys(updates).length > 0) {
+        updates.updatedAt = FieldValue.serverTimestamp();
+        tx.update(userRef, updates);
+        return docToSeedUser(snap.id, {
+          ...existingData,
+          ...updates,
+          updatedAt: nowTs,
+        });
+      }
+
+      return docToSeedUser(snap.id, existingData);
+    }
+
+    const docData = {
+      id: input.userId,
+      role: "user" as Role,
+      maskedRef: input.maskedRef,
+      preferredLang: input.preferredLang ?? ("en" as Lang),
+      personaRef: input.personaRef ?? null,
+      fullName: input.fullName ?? input.tokenName ?? null,
+      mobile: input.mobile ?? null,
+      userCategory: input.userCategory ?? null,
+      email: input.email ?? null,
+      authProvider: input.authProvider ?? "password",
+      providers: mergedProviderFallback(incomingProviders),
+      emailVerified: input.emailVerified ?? false,
+      status: "ACTIVE" as const,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+
+    tx.set(userRef, docData);
+    return docToSeedUser(input.userId, {
+      ...docData,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    });
+  });
+}
+
+function mergedProviderFallback(providers: readonly string[]): string[] {
+  return Array.from(new Set(providers.filter(Boolean)));
 }
 
 export type UpdateUserProfilePatch = Partial<
@@ -275,6 +468,9 @@ export type UpdateUserProfilePatch = Partial<
     | "email"
     | "role"
     | "status"
+    | "authProvider"
+    | "providers"
+    | "emailVerified"
   >
 >;
 
@@ -292,7 +488,7 @@ export async function updateUserProfile(
 
     if (snap.exists && existingData) {
       const updates: Record<string, unknown> = {
-        updatedAt: nowTs,
+        updatedAt: FieldValue.serverTimestamp(),
       };
       if (patch.fullName !== undefined) updates.fullName = patch.fullName;
       if (patch.mobile !== undefined) updates.mobile = patch.mobile;
@@ -306,9 +502,25 @@ export async function updateUserProfile(
       if (patch.email !== undefined) updates.email = patch.email;
       if (patch.role !== undefined) updates.role = patch.role;
       if (patch.status !== undefined) updates.status = patch.status;
+      if (patch.authProvider !== undefined) {
+        updates.authProvider = patch.authProvider;
+      }
+      if (patch.providers !== undefined) {
+        updates.providers = mergeProviderArrays(
+          existingData.providers,
+          patch.providers
+        );
+      }
+      if (patch.emailVerified !== undefined) {
+        updates.emailVerified = patch.emailVerified;
+      }
 
       tx.update(userRef, updates);
-      return docToSeedUser(snap.id, { ...existingData, ...updates });
+      return docToSeedUser(snap.id, {
+        ...existingData,
+        ...updates,
+        updatedAt: nowTs,
+      });
     }
 
     const createdData = {
@@ -321,11 +533,21 @@ export async function updateUserProfile(
       mobile: patch.mobile ?? null,
       userCategory: patch.userCategory ?? null,
       email: patch.email ?? null,
-      createdAt: nowTs,
-      updatedAt: nowTs,
+      ...(patch.authProvider ? { authProvider: patch.authProvider } : {}),
+      ...(patch.providers ? { providers: mergeProviderArrays([], patch.providers) } : {}),
+      ...(patch.emailVerified !== undefined
+        ? { emailVerified: patch.emailVerified }
+        : {}),
+      status: patch.status ?? "ACTIVE",
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     };
     tx.set(userRef, createdData);
-    return docToSeedUser(userId, createdData);
+    return docToSeedUser(userId, {
+      ...createdData,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    });
   });
 }
 

@@ -7,7 +7,12 @@ import {
   handleRouteError,
   parseJsonBody,
 } from "@/lib/api/middleware";
-import { ensureUser, getUserById, updateUserProfile } from "@/lib/db/store";
+import {
+  ensureProfileFromPost,
+  ensureUser,
+  getUserById,
+  updateUserProfile,
+} from "@/lib/db/store";
 
 export const runtime = "nodejs";
 
@@ -44,6 +49,9 @@ export async function GET(req: Request) {
         role: session.role,
         maskedRef: session.maskedRef,
         email: session.email,
+        authProvider: session.authProvider ?? undefined,
+        providers: session.signInProvider ? [session.signInProvider] : undefined,
+        emailVerified: session.emailVerified,
       }));
 
     return NextResponse.json({ profile }, { status: 200 });
@@ -52,10 +60,38 @@ export async function GET(req: Request) {
   }
 }
 
-async function handleProfileMutation(req: Request, route: string) {
+export async function POST(req: Request) {
+  try {
+    const session = await requireAuth(req, undefined, { skipEnsureUser: true });
+    await enforceRateLimit(req, session, "POST:/api/auth/profile");
+
+    const parsed = await parseJsonBody(req, ProfileUpdateSchema);
+
+    const profile = await ensureProfileFromPost({
+      userId: session.userId,
+      maskedRef: session.maskedRef,
+      email: session.email,
+      tokenName: session.tokenName ?? null,
+      authProvider: session.authProvider ?? null,
+      signInProvider: session.signInProvider ?? null,
+      emailVerified: session.emailVerified,
+      fullName: parsed.fullName,
+      mobile: parsed.mobile,
+      preferredLang: parsed.preferredLang,
+      userCategory: parsed.userCategory,
+      personaRef: parsed.personaRef,
+    });
+
+    return NextResponse.json({ profile }, { status: 200 });
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}
+
+export async function PATCH(req: Request) {
   try {
     const session = await requireAuth(req);
-    await enforceRateLimit(req, session, route);
+    await enforceRateLimit(req, session, "PATCH:/api/auth/profile");
 
     const parsed = await parseJsonBody(req, ProfileUpdateSchema);
 
@@ -78,12 +114,4 @@ async function handleProfileMutation(req: Request, route: string) {
   } catch (err) {
     return handleRouteError(err);
   }
-}
-
-export async function POST(req: Request) {
-  return handleProfileMutation(req, "POST:/api/auth/profile");
-}
-
-export async function PATCH(req: Request) {
-  return handleProfileMutation(req, "PATCH:/api/auth/profile");
 }

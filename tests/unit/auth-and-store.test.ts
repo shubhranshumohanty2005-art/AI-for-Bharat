@@ -42,11 +42,15 @@ import {
   queryAuditEventsFromStore,
   saveIdempotencyRecord,
 } from "@/lib/db/store";
+import { POST as postProfile, PATCH as patchProfile } from "@/app/api/auth/profile/route";
+import { GET as getAdminOverview } from "@/app/api/admin/overview/route";
 import { POST as postConsent } from "@/app/api/consent/route";
 import { POST as postConsentWithdraw } from "@/app/api/consent/withdraw/route";
 import { POST as postProfileBuild } from "@/app/api/profile/build/route";
 import { POST as postReferrals } from "@/app/api/referrals/route";
 import { POST as postOfficerDecision } from "@/app/api/officer/decision/route";
+import { formatFirebaseAuthError } from "@/lib/firebase/client";
+import { resolveOfficerSession } from "@/app/officer/_lib/auth";
 import {
   createTestIdToken,
   getSeededBearerToken,
@@ -415,5 +419,164 @@ describe("Firestore Repository & Transactional Operations", () => {
       limit: 25,
     });
     expect(queried.events.some((item) => item.id === ev.id)).toBe(true);
+  });
+
+  it("maps Google & Auth error codes across English, Hindi, and Odia", () => {
+    const codes = [
+      "auth/unauthorized-domain",
+      "auth/account-exists-with-different-credential",
+      "auth/network-request-failed",
+      "auth/operation-not-allowed",
+      "auth/user-disabled",
+      "auth/too-many-requests",
+      "auth/popup-blocked",
+      "auth/cancelled-popup-request",
+      "auth/popup-closed-by-user",
+    ] as const;
+
+    for (const code of codes) {
+      const en = formatFirebaseAuthError({ code }, "Fallback", "en");
+      const hi = formatFirebaseAuthError({ code }, "Fallback", "hi");
+      const or = formatFirebaseAuthError({ code }, "Fallback", "or");
+      expect(en).not.toBe("Fallback");
+      expect(en.length).toBeGreaterThan(10);
+      expect(hi.length).toBeGreaterThan(10);
+      expect(or.length).toBeGreaterThan(10);
+      expect(hi).not.toBe(en);
+      expect(or).not.toBe(en);
+    }
+  });
+
+  it("creates Google profile idempotently from verified token, enforces role=user, and preserves onboarding data", async () => {
+    const googleToken = createTestIdToken("google-user-101", "user", {
+      email: "ananya.google@example.com",
+      name: "Ananya Das",
+      signInProvider: "google.com",
+      emailVerified: true,
+    });
+
+    // Attempt privilege escalation & identity spoofing in POST body
+    const firstPost = await postProfile(
+      reqWithHeaders(
+        "http://localhost/api/auth/profile",
+        { authorization: `Bearer ${googleToken}` },
+        {
+          id: "spoofed-victim-id",
+          uid: "spoofed-victim-id",
+          email: "spoofed@evil.com",
+          role: "admin",
+          fullName: "Ananya Das",
+          mobile: "",
+          preferredLang: "or",
+          userCategory: "gig_worker",
+        }
+      )
+    );
+    expect(firstPost.status).toBe(200);
+    const firstJson = (await firstPost.json()) as {
+      profile: {
+        id: string;
+        email: string | null;
+        role: string;
+        authProvider?: string;
+        providers?: string[];
+        preferredLang: string;
+        mobile: string | null;
+      };
+    };
+    expect(firstJson.profile.id).toBe("google-user-101");
+    expect(firstJson.profile.email).toBe("ananya.google@example.com");
+    expect(firstJson.profile.role).toBe("user");
+    expect(firstJson.profile.authProvider).toBe("google");
+    expect(firstJson.profile.providers).toContain("google.com");
+    expect(firstJson.profile.preferredLang).toBe("or");
+    expect(firstJson.profile.mobile).toBeNull();
+
+    // Complete onboarding fields via PATCH /api/auth/profile
+    const patchReq = new Request("http://localhost/api/auth/profile", {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${googleToken}`,
+      },
+      body: JSON.stringify({
+        mobile: "9876501234",
+        preferredLang: "hi",
+        userCategory: "vendor",
+      }),
+    });
+    const patchRes = await patchProfile(patchReq);
+    expect(patchRes.status).toBe(200);
+    const patched = (await patchRes.json()) as {
+      profile: { mobile: string | null; preferredLang: string; userCategory: string | null };
+    };
+    expect(patched.profile.mobile).toBe("9876501234");
+    expect(patched.profile.preferredLang).toBe("hi");
+    expect(patched.profile.userCategory).toBe("vendor");
+
+    // Re-POST on repeat Google login must NOT reset mobile or overwrite user edits
+    const secondPost = await postProfile(
+      reqWithHeaders(
+        "http://localhost/api/auth/profile",
+        { authorization: `Bearer ${googleToken}` },
+        {
+          fullName: "Overwritten Name",
+          mobile: "",
+          preferredLang: "en",
+          userCategory: "other",
+        }
+      )
+    );
+    expect(secondPost.status).toBe(200);
+    const secondJson = (await secondPost.json()) as {
+      profile: {
+        fullName: string | null;
+        mobile: string | null;
+        preferredLang: string;
+        userCategory: string | null;
+      };
+    };
+    expect(secondJson.profile.fullName).toBe("Ananya Das");
+    expect(secondJson.profile.mobile).toBe("9876501234");
+    expect(secondJson.profile.preferredLang).toBe("hi");
+    expect(secondJson.profile.userCategory).toBe("vendor");
+
+    // Admin overview reflects authProvider="google"
+    const adminToken = getSeededBearerToken("admin-demo-1");
+    const adminRes = await getAdminOverview(
+      reqWithHeaders("http://localhost/api/admin/overview", {
+        authorization: `Bearer ${adminToken}`,
+      })
+    );
+    expect(adminRes.status).toBe(200);
+    const adminJson = (await adminRes.json()) as {
+      users: Array<{ id: string; authProvider?: string }>;
+    };
+    const googleRow = adminJson.users.find((u) => u.id === "google-user-101");
+    expect(googleRow?.authProvider).toBe("google");
+  });
+
+  it("blocks Google borrower account from officer portal role resolution and backend staff APIs", async () => {
+    const fakeBorrowerUser = {
+      uid: "google-borrower-99",
+      email: "borrower.google@example.com",
+      getIdTokenResult: async () => ({ claims: { role: "user" } }),
+    } as unknown as Parameters<typeof resolveOfficerSession>[0];
+
+    const session = await resolveOfficerSession(fakeBorrowerUser, true);
+    expect(session).toBeNull();
+
+    const googleToken = createTestIdToken("google-borrower-99", "user", {
+      email: "borrower.google@example.com",
+      signInProvider: "google.com",
+    });
+    await expect(
+      requireAuth(
+        reqWithHeaders("http://localhost/api/officer/queue", {
+          authorization: `Bearer ${googleToken}`,
+        }),
+        ["officer", "admin"]
+      )
+    ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
   });
 });

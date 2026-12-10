@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -10,12 +10,16 @@ import {
   ShieldCheck,
   UserCheck,
 } from "lucide-react";
+import { useOptionalAuth } from "@/components/auth/AuthProvider";
+import { GoogleAuthDivider, GoogleButton } from "@/components/auth/GoogleButton";
 import {
   consumePendingOfficerAuthError,
   DEMO_ADMIN_EMAIL,
   DEMO_OFFICER_EMAIL,
   DEMO_STAFF_PASSWORD,
   loginOfficerWithCredentials,
+  loginOfficerWithGoogle,
+  resolveOfficerSession,
   sendOfficerPasswordReset,
   type OfficerSession,
 } from "../_lib/auth";
@@ -29,9 +33,11 @@ export function OfficerLoginCard({
   onSignedIn,
   subtitle = "Separate Officer & Compliance Admin login. Sign in to review escalated thin-file referrals, manage SLA queues, and inspect masked audit logs.",
 }: OfficerLoginCardProps) {
+  const authCtx = useOptionalAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState<"officer" | "admin" | null>(
     null
   );
@@ -40,6 +46,50 @@ export function OfficerLoginCard({
   const [error, setError] = useState<string | null>(() =>
     consumePendingOfficerAuthError()
   );
+
+  useEffect(() => {
+    const redirectResult = authCtx?.googleRedirectResult;
+    if (!redirectResult) return;
+    authCtx.consumeGoogleRedirectResult();
+    if (redirectResult.role === "officer" || redirectResult.role === "admin") {
+      void resolveOfficerSession(redirectResult.user, false).then((session) => {
+        if (session) onSignedIn(session);
+      });
+    }
+  }, [authCtx, onSignedIn]);
+
+  async function handleGoogleOfficerSignIn() {
+    setError(null);
+    setResetSuccess(null);
+    setGoogleLoading(true);
+    try {
+      if (authCtx) {
+        const outcome = await authCtx.signInWithGoogle({
+          preferredLang: "en",
+          allowedRoles: ["officer", "admin"],
+        });
+        if (!outcome) return;
+        const session = await resolveOfficerSession(outcome.user, false);
+        if (!session) {
+          await authCtx.signOut();
+          setError(
+            "Access denied: this account does not have an officer or admin role claim."
+          );
+          return;
+        }
+        onSignedIn(session);
+      } else {
+        const session = await loginOfficerWithGoogle();
+        if (session) {
+          onSignedIn(session);
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in failed.");
+    } finally {
+      setGoogleLoading(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -102,7 +152,7 @@ export function OfficerLoginCard({
     }
   }
 
-  const isBusy = loading || demoLoading !== null;
+  const isBusy = loading || googleLoading || demoLoading !== null;
 
   return (
     <div className="min-h-screen bg-brand-cream px-4 py-10 text-brand-ink sm:px-6 lg:px-8">
@@ -145,12 +195,12 @@ export function OfficerLoginCard({
             Sign in with Work Credentials
           </h2>
 
-          {error && (
+          {(error || authCtx?.error) && (
             <div
               role="alert"
               className="mt-4 rounded-control border border-red-300 bg-status-danger-bg px-4 py-3 text-sm font-medium text-status-danger"
             >
-              {error}
+              {error ?? authCtx?.error}
             </div>
           )}
 
@@ -228,6 +278,15 @@ export function OfficerLoginCard({
               {loading ? "Signing in..." : "Sign In"}
             </button>
           </form>
+
+          <GoogleAuthDivider lang="en" />
+          <GoogleButton
+            lang="en"
+            variant="continue"
+            loading={googleLoading}
+            disabled={isBusy}
+            onClick={() => void handleGoogleOfficerSignIn()}
+          />
 
           <div className="my-6 flex items-center gap-3">
             <div className="h-px flex-1 bg-slate-200" />

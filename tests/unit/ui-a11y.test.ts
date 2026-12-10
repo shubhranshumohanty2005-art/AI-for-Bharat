@@ -20,14 +20,32 @@ vi.mock("firebase/auth", () => {
     getIdTokenResult: async () => ({ claims: { role: "user" } }),
   };
   const mockAuth = { currentUser: mockUser };
+  class MockGoogleAuthProvider {
+    addScope() {}
+    setCustomParameters() {}
+    static credentialFromError() {
+      return null;
+    }
+  }
   return {
+    GoogleAuthProvider: MockGoogleAuthProvider,
     getAuth: () => mockAuth,
     connectAuthEmulator: () => {},
     onAuthStateChanged: (_auth: unknown, cb: (user: unknown) => void) => {
       cb(mockUser);
       return () => {};
     },
+    onIdTokenChanged: (_auth: unknown, cb: (user: unknown) => void) => {
+      cb(mockUser);
+      return () => {};
+    },
     signInWithEmailAndPassword: async () => ({ user: mockUser }),
+    signInWithPopup: async () => ({ user: mockUser }),
+    signInWithRedirect: async () => {},
+    getRedirectResult: async () => null,
+    getAdditionalUserInfo: () => ({ isNewUser: false }),
+    linkWithCredential: async () => ({ user: mockUser }),
+    fetchSignInMethodsForEmail: async () => ["password"],
     createUserWithEmailAndPassword: async () => ({ user: mockUser }),
     updateProfile: async () => {},
     sendPasswordResetEmail: async () => {},

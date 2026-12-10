@@ -29,12 +29,22 @@ import {
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { GoogleAuthDivider, GoogleButton } from "@/components/auth/GoogleButton";
 
 function LoginFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") === "demo" ? "demo" : "signin";
-  const { signIn, sendPasswordReset, refreshProfile } = useAuth();
+  const {
+    signIn,
+    signInWithGoogle,
+    sendPasswordReset,
+    refreshProfile,
+    pendingGoogleLink,
+    googleRedirectResult,
+    consumeGoogleRedirectResult,
+    error: authError,
+  } = useAuth();
 
   const [lang, setLang] = useState<Lang>("en");
   const [tab, setTab] = useState<"signin" | "demo">(initialTab);
@@ -46,6 +56,7 @@ function LoginFormInner() {
   const [centreCode, setCentreCode] = useState("CUTTACK-09");
   const [helperConsent, setHelperConsent] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +64,24 @@ function LoginFormInner() {
   useEffect(() => {
     setLang(loadSavedLang());
   }, []);
+
+  useEffect(() => {
+    if (!googleRedirectResult) return;
+    consumeGoogleRedirectResult();
+    if (googleRedirectResult.role === "admin") {
+      router.push("/admin/dashboard");
+    } else if (googleRedirectResult.role === "officer") {
+      router.push("/officer/dashboard");
+    } else {
+      router.push("/dashboard");
+    }
+  }, [googleRedirectResult, consumeGoogleRedirectResult, router]);
+
+  useEffect(() => {
+    if (pendingGoogleLink?.email && !email) {
+      setEmail(pendingGoogleLink.email);
+    }
+  }, [pendingGoogleLink, email]);
 
   const copy = getRedesignCopy(lang);
 
@@ -142,6 +171,40 @@ function LoginFormInner() {
     }
   }
 
+  async function handleGoogleSignIn() {
+    setError(null);
+    setResetSuccess(null);
+    let assistedConfig: { helperId: string; centreCode: string } | null = null;
+    try {
+      assistedConfig = validateAssistedIfEnabled();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Assisted mode validation failed.");
+      return;
+    }
+
+    setGoogleLoading(true);
+    try {
+      const outcome = await signInWithGoogle({ preferredLang: lang });
+      if (!outcome) return;
+      saveUiPreferences({
+        preferredLang: outcome.profile?.preferredLang ?? lang,
+        personaRef: outcome.profile?.personaRef ?? undefined,
+      });
+      await applyAssistedAfterSignIn(assistedConfig);
+      if (outcome.role === "admin") {
+        router.push("/admin/dashboard");
+      } else if (outcome.role === "officer") {
+        router.push("/officer/dashboard");
+      } else {
+        router.push("/dashboard");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in failed.");
+    } finally {
+      setGoogleLoading(false);
+    }
+  }
+
   async function handleDemoLogin() {
     setError(null);
     setResetSuccess(null);
@@ -154,7 +217,7 @@ function LoginFormInner() {
       const idToken = await signedInUser.getIdToken();
       if (idToken) {
         await fetch("/api/auth/profile", {
-          method: "POST",
+          method: "PATCH",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${idToken}`,
@@ -219,12 +282,21 @@ function LoginFormInner() {
         </button>
       </div>
 
-      {error && (
+      {(error || authError) && (
         <div
           role="alert"
           className="mt-4 rounded-control border border-status-danger bg-status-danger-bg px-4 py-3 text-sm font-bold text-status-danger"
         >
-          {error}
+          {error ?? authError}
+        </div>
+      )}
+
+      {pendingGoogleLink && (
+        <div
+          role="status"
+          className="mt-4 rounded-control border border-brand-saffron-dark/40 bg-brand-saffron-light/60 px-4 py-3 text-xs font-bold text-brand-blue-dark"
+        >
+          {copy.auth.linkGoogleBanner}
         </div>
       )}
 
@@ -238,7 +310,16 @@ function LoginFormInner() {
       )}
 
       {tab === "signin" ? (
-        <form onSubmit={handleEmailSignIn} className="mt-5 space-y-4">
+        <div className="mt-5">
+          <GoogleButton
+            lang={lang}
+            variant="continue"
+            loading={googleLoading}
+            disabled={loading || resetLoading}
+            onClick={() => void handleGoogleSignIn()}
+          />
+          <GoogleAuthDivider lang={lang} />
+          <form onSubmit={handleEmailSignIn} className="space-y-4">
           <div>
             <label htmlFor="login-email" className="block text-sm font-bold text-brand-blue">
               Email Address
@@ -296,7 +377,7 @@ function LoginFormInner() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || googleLoading}
             className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-saffron px-5 py-3 text-base font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-white disabled:opacity-60"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
@@ -304,6 +385,7 @@ function LoginFormInner() {
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </form>
+        </div>
       ) : (
         <div className="mt-5 space-y-4 rounded-control border border-brand-saffron-dark/40 bg-brand-saffron-light/40 p-4">
           <div className="flex items-center justify-between">

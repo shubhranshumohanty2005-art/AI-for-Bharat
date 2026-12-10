@@ -13,6 +13,9 @@ interface TokenPayload {
   uid: string;
   role?: Role;
   email?: string | null;
+  name?: string | null;
+  signInProvider?: string;
+  emailVerified?: boolean;
   includeRoleClaim?: boolean;
   errorCode?: string;
 }
@@ -850,13 +853,17 @@ export function createFirebaseAdminAuthMock(): Record<string, unknown> {
         uid: payload.uid,
         sub: payload.uid,
         email: payload.email ?? `${payload.uid}@creditsetu.demo`,
-        email_verified: true,
+        ...(payload.name ? { name: payload.name } : {}),
+        email_verified: payload.emailVerified ?? true,
         aud: "ai-for-bharat-8dee3",
         iss: "https://securetoken.google.com/ai-for-bharat-8dee3",
         iat: nowSec,
         exp: nowSec + 3600,
         auth_time: nowSec,
-        firebase: { identities: {}, sign_in_provider: "password" },
+        firebase: {
+          identities: {},
+          sign_in_provider: payload.signInProvider ?? "password",
+        },
       };
       if (payload.includeRoleClaim !== false && payload.role) {
         decoded.role = payload.role;
@@ -1070,7 +1077,14 @@ async function resetAndSeedEmulatorFirestore(): Promise<void> {
 export function createTestIdToken(
   uid: string,
   role?: Role,
-  options: { email?: string; includeRoleClaim?: boolean; errorCode?: string } = {}
+  options: {
+    email?: string;
+    name?: string;
+    signInProvider?: string;
+    emailVerified?: boolean;
+    includeRoleClaim?: boolean;
+    errorCode?: string;
+  } = {}
 ): string {
   if (isEmulatorMode() && !options.errorCode) {
     const cached = emulatorTokenCache.get(`${uid}:${role ?? "none"}`);
@@ -1085,6 +1099,9 @@ export function createTestIdToken(
     uid,
     role,
     email: options.email,
+    name: options.name,
+    signInProvider: options.signInProvider,
+    emailVerified: options.emailVerified,
     includeRoleClaim: options.includeRoleClaim,
     errorCode: options.errorCode,
   });

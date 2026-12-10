@@ -14,6 +14,7 @@ import {
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { GoogleAuthDivider, GoogleButton } from "@/components/auth/GoogleButton";
 
 const CATEGORIES: readonly BorrowerCategory[] = [
   "farmer",
@@ -26,7 +27,13 @@ const CATEGORIES: readonly BorrowerCategory[] = [
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { signUp } = useAuth();
+  const {
+    signUp,
+    signInWithGoogle,
+    googleRedirectResult,
+    consumeGoogleRedirectResult,
+    error: authError,
+  } = useAuth();
   const [lang, setLang] = useState<Lang>("en");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -35,6 +42,7 @@ export default function RegisterPage() {
   const [preferredLang, setPreferredLang] = useState<Lang>("en");
   const [category, setCategory] = useState<BorrowerCategory>("gig_worker");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,6 +50,18 @@ export default function RegisterPage() {
     setLang(saved);
     setPreferredLang(saved);
   }, []);
+
+  useEffect(() => {
+    if (!googleRedirectResult) return;
+    consumeGoogleRedirectResult();
+    if (googleRedirectResult.role === "admin") {
+      router.push("/admin/dashboard");
+    } else if (googleRedirectResult.role === "officer") {
+      router.push("/officer/dashboard");
+    } else {
+      router.push("/dashboard");
+    }
+  }, [googleRedirectResult, consumeGoogleRedirectResult, router]);
 
   const copy = getRedesignCopy(lang);
 
@@ -94,21 +114,59 @@ export default function RegisterPage() {
     }
   }
 
+  async function handleGoogleSignUp() {
+    setError(null);
+    setGoogleLoading(true);
+    try {
+      const outcome = await signInWithGoogle({ preferredLang });
+      if (!outcome) return;
+      saveUiPreferences({
+        preferredLang: outcome.profile?.preferredLang ?? preferredLang,
+        userCategory:
+          (outcome.profile?.userCategory as BorrowerCategory | null) ??
+          undefined,
+        personaRef: outcome.profile?.personaRef ?? undefined,
+      });
+      if (outcome.role === "admin") {
+        router.push("/admin/dashboard");
+      } else if (outcome.role === "officer") {
+        router.push("/officer/dashboard");
+      } else {
+        router.push("/dashboard");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-up failed.");
+    } finally {
+      setGoogleLoading(false);
+    }
+  }
+
   return (
     <AuthShell lang={lang} onLangChange={setLang}>
       <h2 className="text-2xl font-black text-brand-blue">{copy.auth.registerHeading}</h2>
       <p className="mt-1 text-sm text-brand-ink-muted">{copy.auth.registerSubtitle}</p>
 
-      {error && (
+      {(error || authError) && (
         <div
           role="alert"
           className="mt-4 rounded-control border border-status-danger bg-status-danger-bg px-4 py-3 text-sm font-bold text-status-danger"
         >
-          {error}
+          {error ?? authError}
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+      <div className="mt-5">
+        <GoogleButton
+          lang={lang}
+          variant="signup"
+          loading={googleLoading}
+          disabled={loading}
+          onClick={() => void handleGoogleSignUp()}
+        />
+        <GoogleAuthDivider lang={lang} />
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="reg-fullname" className="block text-sm font-bold text-brand-blue">
             {copy.auth.fullNameLabel}
@@ -234,7 +292,7 @@ export default function RegisterPage() {
 
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || googleLoading}
           className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-saffron px-5 py-3 text-base font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-white disabled:opacity-60"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}

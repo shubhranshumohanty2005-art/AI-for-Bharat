@@ -2,14 +2,18 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from "firebase/auth";
 import type { Role } from "@/lib/contracts";
 import {
+  extractFirebaseErrorCode,
   formatFirebaseAuthError,
   getCurrentIdToken,
   getFirebaseAuth,
+  getGoogleAuthProvider,
   isFirebaseClientConfigured,
 } from "@/lib/firebase/client";
 import { ensureMaskedRef } from "./utils";
@@ -27,6 +31,8 @@ export interface OfficerSession {
 export const DEMO_OFFICER_EMAIL = "officer1@creditsetu.demo";
 export const DEMO_ADMIN_EMAIL = "admin@creditsetu.demo";
 export const DEMO_STAFF_PASSWORD = "CreditSetu@2026";
+export const OFFICER_ROLE_REJECTED_MESSAGE =
+  "Access denied: this account does not have an officer or admin role claim.";
 
 let pendingOfficerAuthError: string | null = null;
 
@@ -137,8 +143,7 @@ export async function loginOfficerWithCredentials(params: {
     const cred = await signInWithEmailAndPassword(auth, email, password);
     const session = await resolveOfficerSession(cred.user, true);
     if (!session) {
-      const msg =
-        "Access denied: this account does not have an officer or admin role claim.";
+      const msg = OFFICER_ROLE_REJECTED_MESSAGE;
       pendingOfficerAuthError = msg;
       await signOut(auth);
       throw new Error(msg);
@@ -147,6 +152,39 @@ export async function loginOfficerWithCredentials(params: {
     return session;
   } catch (err) {
     throw new Error(formatFirebaseAuthError(err, "Firebase sign-in failed."));
+  }
+}
+
+/**
+ * Signs into Firebase Auth via Google and strictly enforces officer or admin custom role claims.
+ */
+export async function loginOfficerWithGoogle(): Promise<OfficerSession | null> {
+  const auth = getFirebaseAuth();
+  const provider = getGoogleAuthProvider();
+
+  try {
+    const cred = await signInWithPopup(auth, provider);
+    const session = await resolveOfficerSession(cred.user, true);
+    if (!session) {
+      pendingOfficerAuthError = OFFICER_ROLE_REJECTED_MESSAGE;
+      await signOut(auth);
+      throw new Error(OFFICER_ROLE_REJECTED_MESSAGE);
+    }
+    pendingOfficerAuthError = null;
+    return session;
+  } catch (err) {
+    const code = extractFirebaseErrorCode(err);
+    if (code === "auth/popup-closed-by-user") {
+      return null;
+    }
+    if (
+      code === "auth/popup-blocked" ||
+      code === "auth/cancelled-popup-request"
+    ) {
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    throw new Error(formatFirebaseAuthError(err, "Google sign-in failed."));
   }
 }
 
