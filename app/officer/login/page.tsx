@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, CheckCircle2, LogOut } from "lucide-react";
 import { OfficerLoginCard } from "../_components/OfficerLoginCard";
 import {
-  clearOfficerSession,
-  loadOfficerSession,
+  onOfficerAuthStateChanged,
+  signOutOfficer,
   type OfficerSession,
 } from "../_lib/auth";
 
@@ -19,8 +19,11 @@ export default function OfficerLoginPage() {
   const [authReady, setAuthReady] = useState(false);
 
   useEffect(() => {
-    setExistingSession(loadOfficerSession());
-    setAuthReady(true);
+    const unsubscribe = onOfficerAuthStateChanged((session) => {
+      setExistingSession(session);
+      setAuthReady(true);
+    });
+    return () => unsubscribe();
   }, []);
 
   function handleSignedIn(session: OfficerSession) {
@@ -32,8 +35,8 @@ export default function OfficerLoginPage() {
     }
   }
 
-  function handleClearSession() {
-    clearOfficerSession();
+  async function handleClearSession() {
+    await signOutOfficer();
     setExistingSession(null);
   }
 

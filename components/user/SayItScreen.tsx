@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { Lang, SimulateFailureMode } from "@/lib/contracts";
-import { getUserAuthHeaders } from "@/lib/api/userClient";
+import { getAuthHeaders } from "@/lib/api/userClient";
 import { getUiExtras, t } from "@/lib/i18n/ui";
 import {
   startListening,
@@ -146,8 +146,9 @@ export function SayItScreen({
         stream.getTracks().forEach((tr) => tr.stop());
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
         try {
+          const authHeaders = await getAuthHeaders();
           const result = await transcribeViaServer(blob, lang, {
-            headers: getUserAuthHeaders(),
+            headers: authHeaders,
           });
           if (result.text) {
             setQuery(result.text);
