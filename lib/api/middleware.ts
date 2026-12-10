@@ -129,7 +129,7 @@ export interface ApiContext {
 export async function runProtectedMutation<TBody extends Record<string, unknown>>(params: {
   req: Request;
   route: string;
-  roles: readonly Role[];
+  roles?: readonly Role[];
   rateLimited?: boolean;
   handler: (ctx: ApiContext) => Promise<{ status: number; body: TBody }>;
 }): Promise<NextResponse> {

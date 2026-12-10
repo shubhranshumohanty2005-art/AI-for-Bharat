@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth/session";
 import { enforceRateLimit, handleRouteError } from "@/lib/api/middleware";
-import { DEMO_USERS_BY_ID } from "@/lib/db/seed-data";
-import { listOfficerQueue } from "@/lib/db/store";
+import { listAllUsers, listOfficerQueue } from "@/lib/db/store";
 import { getAiHealthState } from "@/lib/ai/router";
 
 export const runtime = "nodejs";
@@ -12,8 +11,10 @@ export async function GET(req: Request) {
     const session = await requireAuth(req, ["admin"]);
     await enforceRateLimit(req, session, "GET:/api/admin/overview");
 
-    const queue = await listOfficerQueue({ filter: "all", sort: "priority" });
-    const usersList = Object.values(DEMO_USERS_BY_ID);
+    const [queue, usersList] = await Promise.all([
+      listOfficerQueue({ filter: "all", sort: "priority" }),
+      listAllUsers(),
+    ]);
     const regularUsers = usersList.filter((u) => u.role === "user");
     const officers = usersList.filter((u) => u.role === "officer");
 
