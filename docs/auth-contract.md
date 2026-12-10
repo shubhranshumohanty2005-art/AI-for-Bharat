@@ -15,10 +15,14 @@
 Attached by `authenticateRequest(req)` / `requireAuth(req, allowedRoles)` in `lib/auth/session.ts`:
 ```ts
 export interface AuthSession {
-  userId: string;        // Firebase Auth UID (decoded.uid)
-  role: Role;            // "user" | "officer" | "admin" (from decoded.role custom claim, fallback users/{uid}.role, default "user")
-  maskedRef: string;     // Non-PII masked reference via maskActorRef(decoded.uid)
-  email: string | null;  // decoded.email ?? null
+  userId: string;           // Firebase Auth UID (decoded.uid)
+  role: Role;               // "user" | "officer" | "admin" (from decoded.role custom claim, fallback users/{uid}.role, default "user")
+  maskedRef: string;        // Non-PII masked reference via maskActorRef(decoded.uid)
+  email: string | null;     // decoded.email ?? null
+  tokenName?: string | null;
+  signInProvider?: string | null; // e.g. "google.com" | "password"
+  authProvider?: string | null;   // Normalized "google" | "password"
+  emailVerified?: boolean;
   authMode: "firebase";
 }
 ```
@@ -44,6 +48,9 @@ export interface UserProfile {
   mobile: string | null;
   userCategory: string | null;
   email: string | null;
+  authProvider?: string;      // "google" | "password"
+  providers?: string[];       // Linked Firebase provider IDs e.g. ["google.com"]
+  emailVerified?: boolean;
   createdAt: string;          // ISO-8601
   updatedAt: string;          // ISO-8601
 }
@@ -55,6 +62,12 @@ export interface UserProfile {
   2. Client obtains `idToken = await user.getIdToken()` and calls `POST /api/auth/profile` with `{ fullName, mobile, preferredLang, userCategory, personaRef }`.
   3. Server verifies `idToken`, creates `users/{uid}` in Firestore (`role: "user"`), returns `200 { profile }`.
   4. Optional email verification (`sendEmailVerification`) may be sent non-blockingly or triggered from settings.
+- **Google Sign-In (`/login`, `/register`, `/officer/login`):**
+  1. Client uses `GoogleAuthProvider` (`email`, `profile`, `prompt: "select_account"`) with `signInWithPopup` primary and automatic `signInWithRedirect` + `getRedirectResult` fallback (when popups are blocked or cancelled on mobile/in-app browsers), silently ignoring `auth/popup-closed-by-user`.
+  2. On `auth/account-exists-with-different-credential`, client stores pending OAuth credential and automatically runs `linkWithCredential` after the user signs in with email/password.
+  3. For new Google users (`getAdditionalUserInfo(result).isNewUser`) or missing profile docs, client calls idempotent `POST /api/auth/profile` (`role: "user"` forced server-side from verified token; existing profiles are returned unmodified) and refreshes `getIdToken(true)` before routing.
+  4. New borrower Google users missing `mobile` or `userCategory` complete a lightweight "Complete your borrower profile" step (`PATCH /api/auth/profile`) inside `DashboardShell` before accessing dashboard screens.
+  5. On `/officer/login`, Google users lacking an `officer` or `admin` custom claim are immediately signed out with the role-rejection error.
 - **Borrower Login (`/login`):**
   1. Email + Password sign-in via `signInWithEmailAndPassword(auth, email, password)`.
   2. Quick Demo Login tab signs into real seeded Firebase Auth demo accounts (using `signInWithEmailAndPassword` against seeded accounts in Emulator/Firebase Auth — zero fake cookie/header bypasses!).

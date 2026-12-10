@@ -23,8 +23,8 @@
 
 ## Live Demo
 
-- **Production Deployment (Vercel):** *Pending initial Vercel link — see [Deployment on Vercel](#9-deployment-on-vercel)*
-- **Health Endpoint:** `/api/health`
+- **Production Deployment (Vercel):** [https://ai-for-bharat-two.vercel.app](https://ai-for-bharat-two.vercel.app)
+- **Health Endpoint:** [https://ai-for-bharat-two.vercel.app/api/health](https://ai-for-bharat-two.vercel.app/api/health)
 - **Repository:** [shubhranshumohanty2005-art/AI-for-Bharat](https://github.com/shubhranshumohanty2005-art/AI-for-Bharat)
 
 ---
@@ -83,7 +83,7 @@ All sensitive domain collections are written **server-side only** via `firebase-
 
 | Collection | Document ID | Key Fields & Denormalization | Client Security Rule |
 |---|---|---|---|
-| `users` | `{uid}` (Firebase UID) | `id`, `role` (`user\|officer\|admin`), `maskedRef`, `preferredLang`, `personaRef`, `fullName`, `mobile`, `userCategory`, `email`, `status`, `createdAt`, `updatedAt` | Read own (`admin` reads any); create/update own without escalating `role`; delete denied |
+| `users` | `{uid}` (Firebase UID) | `id`, `role` (`user\|officer\|admin`), `maskedRef`, `preferredLang`, `personaRef`, `fullName`, `mobile`, `userCategory`, `email`, `authProvider`, `providers[]`, `emailVerified`, `status`, `createdAt`, `updatedAt` | Read own (`admin` reads any); create/update own without escalating `role`; delete denied |
 | `helpers` | `{helperId}` | `id`, `displayLabel`, `centreCode`, `active`, `createdAt` | Read if signed in; write denied |
 | `consents` | `{consentId}` (UUID) | `id`, `userId`, `scopes[]`, `purpose`, `dataTypes[]`, `fiTypes[]`, `validFrom`, `validTo`, `status`, `lang`, `helperId`, `withdrawnAt`, `createdAt` | Read own (`userId == uid`) or `officer\|admin`; write denied |
 | `profiles` | `{profileId}` (UUID) | `id`, `userId`, `consentId`, `personaRef`, `score`, `band`, `reasons[]`, `subScores[]`, `dataSufficient`, `sourcesUsed[]`, `degraded`, `synthetic`, `expiresAt`, `builtAt` | Read own or `officer\|admin`; write denied (deleted on withdrawal) |
@@ -233,10 +233,20 @@ npx tsx scripts/migrate-from-postgres.ts --input path/to/postgres-export.json
    - `USE_FIREBASE_EMULATOR=false`
    - `NEXT_PUBLIC_USE_FIREBASE_EMULATOR=false`
 3. In **Firebase Console (`ai-for-bharat-8dee3`)**:
-   - **Authentication → Sign-in method:** Ensure **Email/Password** is enabled.
-   - **Authentication → Settings → Authorized domains:** Add your `*.vercel.app` production and preview domains.
+   - **Authentication → Sign-in method:** Ensure **Email/Password** and **Google** providers are enabled.
+   - **Authentication → Settings → Authorized domains:** Add `localhost`, `ai-for-bharat-8dee3.firebaseapp.com`, `ai-for-bharat-8dee3.web.app`, `ai-for-bharat-two.vercel.app`, and any team preview domains (`*-<team>.vercel.app`).
 4. Deploy Firestore rules and indexes: `firebase deploy --only firestore --project ai-for-bharat-8dee3` (or run the manual `Deploy Firestore Rules & Indexes` GitHub Action).
 5. Verify deployment health at `GET https://<your-vercel-domain>/api/health`.
+
+### Google Sign-In Setup (Firebase + Google Cloud Console)
+
+1. **Firebase Console Providers:** Open [Authentication → Sign-in method](https://console.firebase.google.com/project/ai-for-bharat-8dee3/authentication/providers), enable **Google**, set a Project support email, and save.
+2. **Authorized Domains:** Under Authentication → Settings → Authorized domains, verify `localhost`, `ai-for-bharat-8dee3.firebaseapp.com`, `ai-for-bharat-8dee3.web.app`, and `ai-for-bharat-two.vercel.app` are present. Note that Vercel preview URLs must be added individually.
+3. **Google Cloud OAuth Client & Consent Screen:** In Google Cloud Console → APIs & Services → Credentials → *Web client (auto created by Google Service)*:
+   - **Authorized JavaScript origins:** `http://localhost:3000`, `https://ai-for-bharat-two.vercel.app`, `https://ai-for-bharat-8dee3.firebaseapp.com`.
+   - **Authorized redirect URIs:** `https://ai-for-bharat-8dee3.firebaseapp.com/__/auth/handler`.
+   - Configure the **OAuth consent screen** (app name, support email, authorized domains `vercel.app` & `firebaseapp.com`), and set publishing status to **In production** (or add test accounts under Test Users).
+4. **Popup-First + Same-Origin Rewrite Support:** CreditSetu uses `signInWithPopup` as the primary Google OAuth flow (best immunity against third-party storage partitioning on Safari/Chrome) with automatic `signInWithRedirect` fallback. `next.config.ts` also rewrites `/__/auth/:path*` → `https://ai-for-bharat-8dee3.firebaseapp.com/__/auth/:path*` so switching `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` to a custom domain works without extra server proxies.
 
 ---
 
@@ -245,6 +255,11 @@ npx tsx scripts/migrate-from-postgres.ts --input path/to/postgres-export.json
 | Symptom | Cause | Fix |
 |---|---|---|
 | `PASSWORD_LOGIN_DISABLED` on live sign-in | Email/Password provider disabled in Firebase Console | Enable **Email/Password** in Firebase Console → Authentication → Sign-in method |
+| `auth/operation-not-allowed` on Google login | Google provider disabled in Firebase Auth | Enable **Google** in Firebase Console → Authentication → Sign-in method |
+| `auth/unauthorized-domain` on Google login | Deployment/preview hostname missing in Authorized domains | Add the exact hostname (including Vercel preview URLs) in Firebase Authentication → Settings → Authorized domains |
+| `redirect_uri_mismatch` during Google OAuth | Callback URI missing from Google Cloud Web OAuth Client | Add `https://ai-for-bharat-8dee3.firebaseapp.com/__/auth/handler` in Google Cloud Console → Credentials |
+| `Access blocked: app not verified / Testing mode` | Google OAuth consent screen in Testing without your account listed | Publish OAuth consent screen to **In production** or add your Gmail under **Test users** |
+| Popup blocked on mobile / strict browser | Browser blocked `signInWithPopup` | CreditSetu automatically falls back to `signInWithRedirect`; ensure cookies/storage aren't fully blocked |
 | `401 errors.firebase_not_configured` | Missing Admin credentials or emulator host | Set `USE_FIREBASE_EMULATOR=true` locally or configure `FIREBASE_SERVICE_ACCOUNT_PATH` / `FIREBASE_ADMIN_*` |
 | `403 FORBIDDEN` right after `set-role` | Client holds stale ID token | Sign out and sign back in or call `getIdToken(true)` |
 | `FAILED_PRECONDITION: index required` in Cloud Firestore | Composite indexes not deployed or still building | Run `firebase deploy --only firestore:indexes` and wait ~1–2 min for build completion |
@@ -254,7 +269,7 @@ npx tsx scripts/migrate-from-postgres.ts --input path/to/postgres-export.json
 
 ## 11. Roadmap
 
-- [ ] Optional Google OAuth sign-in on borrower portal
+- [x] Google OAuth sign-in (`Continue with Google` / `Sign up with Google`) across borrower & staff portals
 - [ ] Email verification enforcement toggle for production borrowers
 - [ ] Scheduled Firestore backup/export automation
 - [ ] Expanded WCAG & multilingual i18n coverage audit
