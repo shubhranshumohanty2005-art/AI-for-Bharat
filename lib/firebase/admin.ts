@@ -27,8 +27,22 @@ declare global {
   var __creditsetuAdminDb: Firestore | undefined;
 }
 
+let serverEmulatorWarned = false;
+
+export function isVercelRuntime(): boolean {
+  const raw = process.env.VERCEL?.trim();
+  return (
+    raw === "1" ||
+    raw === "true" ||
+    Boolean(process.env.VERCEL_ENV?.trim())
+  );
+}
+
 export function isEmulatorMode(): boolean {
   if (process.env.USE_FIREBASE_EMULATOR === "false") {
+    return false;
+  }
+  if (isVercelRuntime() || process.env.NODE_ENV === "production") {
     return false;
   }
   return (
@@ -39,7 +53,19 @@ export function isEmulatorMode(): boolean {
 }
 
 function configureEmulatorEnvIfNeeded(): void {
-  if (process.env.USE_FIREBASE_EMULATOR === "false") {
+  if (!isEmulatorMode()) {
+    if (
+      (isVercelRuntime() || process.env.NODE_ENV === "production") &&
+      (process.env.USE_FIREBASE_EMULATOR === "true" ||
+        process.env.FIRESTORE_EMULATOR_HOST ||
+        process.env.FIREBASE_AUTH_EMULATOR_HOST) &&
+      !serverEmulatorWarned
+    ) {
+      serverEmulatorWarned = true;
+      console.warn(
+        "[Firebase Admin] Emulator flags/hosts ignored in production or Vercel runtime."
+      );
+    }
     delete process.env.FIREBASE_AUTH_EMULATOR_HOST;
     delete process.env.FIRESTORE_EMULATOR_HOST;
     return;
@@ -83,6 +109,40 @@ function resolveExistingFilePath(rawPath: string | undefined): string | null {
   return fs.existsSync(resolved) ? resolved : null;
 }
 
+function normalizePrivateKey(rawKey: string): string {
+  let key = rawKey.trim();
+  if (
+    (key.startsWith('"') && key.endsWith('"')) ||
+    (key.startsWith("'") && key.endsWith("'"))
+  ) {
+    key = key.slice(1, -1);
+  }
+  return key.replace(/\\n/g, "\n");
+}
+
+function parseServiceAccountJsonString(rawJson: string, sourceLabel: string): ServiceAccount {
+  let text = rawJson.trim();
+  if (!text.startsWith("{")) {
+    text = Buffer.from(text, "base64").toString("utf8");
+  }
+  const parsed = JSON.parse(text) as RawServiceAccountJson;
+  const projectId = parsed.project_id ?? parsed.projectId;
+  const clientEmail = parsed.client_email ?? parsed.clientEmail;
+  const privateKey = parsed.private_key ?? parsed.privateKey;
+
+  if (!projectId || !clientEmail || !privateKey) {
+    throw new Error(
+      `Invalid Firebase service account JSON (${sourceLabel}): missing project_id, client_email, or private_key`
+    );
+  }
+
+  return {
+    projectId,
+    clientEmail,
+    privateKey: normalizePrivateKey(privateKey),
+  };
+}
+
 function loadServiceAccountFromDisk(): ServiceAccount | null {
   const filePath =
     resolveExistingFilePath(process.env.FIREBASE_SERVICE_ACCOUNT_PATH) ??
@@ -91,22 +151,19 @@ function loadServiceAccountFromDisk(): ServiceAccount | null {
   if (!filePath) return null;
 
   const raw = fs.readFileSync(filePath, "utf8");
-  const parsed = JSON.parse(raw) as RawServiceAccountJson;
-  const projectId = parsed.project_id ?? parsed.projectId;
-  const clientEmail = parsed.client_email ?? parsed.clientEmail;
-  const privateKey = parsed.private_key ?? parsed.privateKey;
+  return parseServiceAccountJsonString(raw, filePath);
+}
 
-  if (!projectId || !clientEmail || !privateKey) {
-    throw new Error(
-      `Invalid Firebase service account JSON at ${filePath}: missing project_id, client_email, or private_key`
-    );
+function loadServiceAccountFromJsonEnv(): ServiceAccount | null {
+  const b64 = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64?.trim();
+  if (b64) {
+    return parseServiceAccountJsonString(b64, "FIREBASE_SERVICE_ACCOUNT_BASE64");
   }
-
-  return {
-    projectId,
-    clientEmail,
-    privateKey: privateKey.replace(/\\n/g, "\n"),
-  };
+  const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (rawJson) {
+    return parseServiceAccountJsonString(rawJson, "FIREBASE_SERVICE_ACCOUNT_JSON");
+  }
+  return null;
 }
 
 function loadInlineServiceAccount(): ServiceAccount | null {
@@ -121,25 +178,71 @@ function loadInlineServiceAccount(): ServiceAccount | null {
   return {
     projectId,
     clientEmail,
-    privateKey: privateKey.replace(/\\n/g, "\n"),
+    privateKey: normalizePrivateKey(privateKey),
   };
 }
 
 function resolveServiceAccount(): ServiceAccount | null {
-  return loadServiceAccountFromDisk() ?? loadInlineServiceAccount();
+  return (
+    loadServiceAccountFromDisk() ??
+    loadServiceAccountFromJsonEnv() ??
+    loadInlineServiceAccount()
+  );
+}
+
+export function getMissingProductionEnvVars(): string[] {
+  const missing: string[] = [];
+  const requiredPublic = [
+    "NEXT_PUBLIC_FIREBASE_API_KEY",
+    "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+    "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
+    "NEXT_PUBLIC_FIREBASE_APP_ID",
+  ] as const;
+
+  for (const name of requiredPublic) {
+    if (!process.env[name]?.trim()) {
+      missing.push(name);
+    }
+  }
+
+  let hasValidServiceAccount = false;
+  try {
+    hasValidServiceAccount = resolveServiceAccount() !== null;
+  } catch {
+    if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64?.trim()) {
+      missing.push("FIREBASE_SERVICE_ACCOUNT_BASE64");
+    } else if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) {
+      missing.push("FIREBASE_SERVICE_ACCOUNT_JSON");
+    } else {
+      missing.push("FIREBASE_SERVICE_ACCOUNT_PATH");
+    }
+    return missing;
+  }
+
+  if (!hasValidServiceAccount) {
+    if (!process.env.FIREBASE_ADMIN_PROJECT_ID?.trim()) {
+      missing.push("FIREBASE_ADMIN_PROJECT_ID");
+    }
+    if (!process.env.FIREBASE_ADMIN_CLIENT_EMAIL?.trim()) {
+      missing.push("FIREBASE_ADMIN_CLIENT_EMAIL");
+    }
+    if (!process.env.FIREBASE_ADMIN_PRIVATE_KEY?.trim()) {
+      missing.push("FIREBASE_ADMIN_PRIVATE_KEY");
+    }
+  }
+
+  return missing;
 }
 
 export function isFirebaseAdminConfigured(): boolean {
   if (isEmulatorMode()) {
     return true;
   }
-  return Boolean(
-    resolveExistingFilePath(process.env.FIREBASE_SERVICE_ACCOUNT_PATH) ||
-      resolveExistingFilePath(process.env.GOOGLE_APPLICATION_CREDENTIALS) ||
-      (process.env.FIREBASE_ADMIN_PROJECT_ID?.trim() &&
-        process.env.FIREBASE_ADMIN_CLIENT_EMAIL?.trim() &&
-        process.env.FIREBASE_ADMIN_PRIVATE_KEY?.trim())
-  );
+  try {
+    return resolveServiceAccount() !== null;
+  } catch {
+    return false;
+  }
 }
 
 export function getFirebaseAdminApp(): App {

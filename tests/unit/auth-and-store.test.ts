@@ -42,6 +42,7 @@ import {
   queryAuditEventsFromStore,
   saveIdempotencyRecord,
 } from "@/lib/db/store";
+import { GET as getHealth } from "@/app/api/health/route";
 import { POST as postProfile, PATCH as patchProfile } from "@/app/api/auth/profile/route";
 import { GET as getAdminOverview } from "@/app/api/admin/overview/route";
 import { POST as postConsent } from "@/app/api/consent/route";
@@ -49,8 +50,17 @@ import { POST as postConsentWithdraw } from "@/app/api/consent/withdraw/route";
 import { POST as postProfileBuild } from "@/app/api/profile/build/route";
 import { POST as postReferrals } from "@/app/api/referrals/route";
 import { POST as postOfficerDecision } from "@/app/api/officer/decision/route";
-import { formatFirebaseAuthError } from "@/lib/firebase/client";
+import {
+  formatFirebaseAuthError,
+  shouldUseClientEmulators,
+} from "@/lib/firebase/client";
+import {
+  getFirebaseAdminApp,
+  getMissingProductionEnvVars,
+  isEmulatorMode,
+} from "@/lib/firebase/admin";
 import { resolveOfficerSession } from "@/app/officer/_lib/auth";
+import { checkAndSanitizeProdEnv } from "../../scripts/check-prod-env.mjs";
 import {
   createTestIdToken,
   getSeededBearerToken,
@@ -578,5 +588,172 @@ describe("Firestore Repository & Transactional Operations", () => {
         ["officer", "admin"]
       )
     ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+  });
+
+  it("enforces strict production/Vercel emulator guards on client and server and fails fast in /api/health", async () => {
+    // 1. Client guard: honored ONLY on localhost/127.0.0.1 in non-production with flag==="true"
+    expect(
+      shouldUseClientEmulators({
+        flag: "true",
+        nodeEnv: "development",
+        hostname: "localhost",
+      })
+    ).toBe(true);
+    expect(
+      shouldUseClientEmulators({
+        flag: "true",
+        nodeEnv: "development",
+        hostname: "127.0.0.1",
+      })
+    ).toBe(true);
+    expect(
+      shouldUseClientEmulators({
+        flag: "true",
+        nodeEnv: "development",
+        hostname: "ai-for-bharat-two.vercel.app",
+      })
+    ).toBe(false);
+    expect(
+      shouldUseClientEmulators({
+        flag: "true",
+        nodeEnv: "production",
+        hostname: "localhost",
+      })
+    ).toBe(false);
+    expect(
+      shouldUseClientEmulators({
+        flag: "false",
+        nodeEnv: "development",
+        hostname: "localhost",
+      })
+    ).toBe(false);
+
+    // 2. Server guard: honors emulator only when VERCEL is unset & NODE_ENV!=="production"
+    vi.stubEnv("NODE_ENV", "development");
+    delete process.env.VERCEL;
+    delete process.env.VERCEL_ENV;
+    process.env.USE_FIREBASE_EMULATOR = "true";
+    expect(isEmulatorMode()).toBe(true);
+
+    // When VERCEL=1 is set, emulator mode is impossible and host env vars are stripped
+    process.env.VERCEL = "1";
+    process.env.VERCEL_ENV = "production";
+    process.env.FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:9099";
+    process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080";
+    expect(isEmulatorMode()).toBe(false);
+    getFirebaseAdminApp();
+    expect(process.env.FIREBASE_AUTH_EMULATOR_HOST).toBeUndefined();
+    expect(process.env.FIRESTORE_EMULATOR_HOST).toBeUndefined();
+
+    // Even without VERCEL, NODE_ENV==="production" blocks emulator mode
+    delete process.env.VERCEL;
+    delete process.env.VERCEL_ENV;
+    vi.stubEnv("NODE_ENV", "production");
+    expect(isEmulatorMode()).toBe(false);
+    vi.unstubAllEnvs();
+
+    // 3. /api/health reports missing var names (never values) and emulator:false on Vercel
+    process.env.VERCEL = "1";
+    process.env.VERCEL_ENV = "production";
+    process.env.VERCEL_GIT_COMMIT_SHA = "abc1234deadbeef";
+    delete process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+    delete process.env.NEXT_PUBLIC_FIREBASE_APP_ID;
+    expect(getMissingProductionEnvVars()).toEqual(
+      expect.arrayContaining([
+        "NEXT_PUBLIC_FIREBASE_API_KEY",
+        "NEXT_PUBLIC_FIREBASE_APP_ID",
+      ])
+    );
+
+    const missingHealthRes = await getHealth();
+    const missingJson = (await missingHealthRes.json()) as {
+      ok: boolean;
+      env: string;
+      emulator: boolean;
+      missingEnv: string[];
+      commit: string | null;
+      db: { ok: boolean };
+      auth: { ok: boolean };
+    };
+    expect(missingJson.ok).toBe(false);
+    expect(missingJson.env).toBe("production");
+    expect(missingJson.emulator).toBe(false);
+    expect(missingJson.commit).toBe("abc1234deadbeef");
+    expect(missingJson.missingEnv).toContain("NEXT_PUBLIC_FIREBASE_API_KEY");
+    expect(missingJson.missingEnv).toContain("NEXT_PUBLIC_FIREBASE_APP_ID");
+    expect(missingJson.db.ok).toBe(false);
+    expect(missingJson.auth.ok).toBe(false);
+
+    // 4. /api/health passes when all Vercel production keys are present
+    process.env.NEXT_PUBLIC_FIREBASE_API_KEY = "test-api-key";
+    process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN = "ai-for-bharat-8dee3.firebaseapp.com";
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "ai-for-bharat-8dee3";
+    process.env.NEXT_PUBLIC_FIREBASE_APP_ID = "1:641959013915:web:test";
+    const okHealthRes = await getHealth();
+    const okJson = (await okHealthRes.json()) as {
+      ok: boolean;
+      env: string;
+      emulator: boolean;
+      authDomain: string | null;
+      projectId: string;
+      missingEnv: string[];
+      db: { ok: boolean };
+      auth: { ok: boolean };
+    };
+    expect(okJson.ok).toBe(true);
+    expect(okJson.env).toBe("production");
+    expect(okJson.emulator).toBe(false);
+    expect(okJson.authDomain).toBe("ai-for-bharat-8dee3.firebaseapp.com");
+    expect(okJson.projectId).toBe("ai-for-bharat-8dee3");
+    expect(okJson.missingEnv).toEqual([]);
+    expect(okJson.db.ok).toBe(true);
+    expect(okJson.auth.ok).toBe(true);
+  });
+
+  it("prebuild guard warns & strips leaked emulator vars on Vercel but fails when required Firebase Web keys are missing", () => {
+    const silentLogger = {
+      log: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    };
+
+    // 1. Leaked emulator vars on VERCEL=1 with valid web keys -> warns, strips, passes!
+    const envWithLeaks: Record<string, string | undefined> = {
+      VERCEL: "1",
+      USE_FIREBASE_EMULATOR: "true",
+      NEXT_PUBLIC_USE_FIREBASE_EMULATOR: "true",
+      FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+      FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
+      NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+      NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
+      NEXT_PUBLIC_FIREBASE_API_KEY: "test-api-key",
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "ai-for-bharat-8dee3.firebaseapp.com",
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: "ai-for-bharat-8dee3",
+      NEXT_PUBLIC_FIREBASE_APP_ID: "1:641959013915:web:test",
+    };
+    const warnPass = checkAndSanitizeProdEnv(envWithLeaks, silentLogger);
+    expect(warnPass.ok).toBe(true);
+    expect(warnPass.strippedVars).toEqual([
+      "USE_FIREBASE_EMULATOR",
+      "NEXT_PUBLIC_USE_FIREBASE_EMULATOR",
+      "FIREBASE_AUTH_EMULATOR_HOST",
+      "FIRESTORE_EMULATOR_HOST",
+      "NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST",
+      "NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST",
+    ]);
+    expect(envWithLeaks.NEXT_PUBLIC_USE_FIREBASE_EMULATOR).toBeUndefined();
+    expect(envWithLeaks.USE_FIREBASE_EMULATOR).toBeUndefined();
+    expect(silentLogger.warn).toHaveBeenCalled();
+
+    // 2. Missing NEXT_PUBLIC_FIREBASE_API_KEY on VERCEL=1 -> fails!
+    const envMissingKey: Record<string, string | undefined> = {
+      VERCEL: "1",
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "ai-for-bharat-8dee3.firebaseapp.com",
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: "ai-for-bharat-8dee3",
+      NEXT_PUBLIC_FIREBASE_APP_ID: "1:641959013915:web:test",
+    };
+    const failRes = checkAndSanitizeProdEnv(envMissingKey, silentLogger);
+    expect(failRes.ok).toBe(false);
+    expect(failRes.errors.join("\n")).toContain("NEXT_PUBLIC_FIREBASE_API_KEY");
   });
 });
