@@ -5,7 +5,7 @@ All routes validate input with Zod and return JSON. Errors follow `ApiError`:
 { "code": "ERROR_CODE", "message_key": "errors.error_code", "details": {} }
 ```
 Mutating routes accept an `Idempotency-Key` header (UUID) and replay identical responses on duplicate submissions (F9).
-Authentication uses Firebase ID tokens (`Authorization: Bearer <token>`) or `DEMO_MODE=true` demo session headers/cookies (`x-demo-user`, `x-demo-role`).
+Authentication uses Firebase ID tokens (`Authorization: Bearer <token>`). Legacy `DEMO_MODE` headers/cookies are rejected with `401 UNAUTHORIZED`.
 
 ---
 

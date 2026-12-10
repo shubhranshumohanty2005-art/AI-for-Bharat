@@ -107,7 +107,7 @@ All sensitive domain collections are written **server-side only** via `firebase-
 ```bat
 run.bat
 ```
-`run.bat` verifies Node/Java/Firebase CLI, installs dependencies if needed, creates `.env.local` in emulator mode if absent, boots Firebase Emulators (`9099` / `8080` / `4000`), runs `npm run seed`, and starts `npm run dev`.
+`run.bat` verifies Node/Java/Firebase CLI, installs dependencies if needed, creates `.env.local` in emulator mode if absent, boots Firebase Emulators (`9099` / `8080` / `4000`), runs `npm run seed:test`, and starts `npm run dev`.
 
 ### Option B — Manual Local Emulator Commands
 ```bash
@@ -121,17 +121,17 @@ USE_FIREBASE_EMULATOR=true
 NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true
 FIREBASE_PROJECT_ID=ai-for-bharat-8dee3
 NEXT_PUBLIC_FIREBASE_PROJECT_ID=ai-for-bharat-8dee3
-NEXT_PUBLIC_FIREBASE_API_KEY=demo-api-key
+NEXT_PUBLIC_FIREBASE_API_KEY=emulator-local-api-key
 NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=ai-for-bharat-8dee3.firebaseapp.com
-NEXT_PUBLIC_FIREBASE_APP_ID=1:641959013915:web:demo
+NEXT_PUBLIC_FIREBASE_APP_ID=1:641959013915:web:emulator
 ```
-Start Emulators, seed synthetic demo data, and launch Next.js:
+Start Emulators, seed local emulator test fixtures, and launch Next.js:
 ```bash
 # Terminal 1
 npm run emulators:start
 
 # Terminal 2
-npm run seed
+npm run seed:test
 npm run dev
 ```
 Or run both together:
@@ -146,7 +146,7 @@ Open [http://localhost:3000](http://localhost:3000) (Landing), [http://localhost
 
 | Variable | Scope | Default / Example | Purpose |
 |---|---|---|---|
-| `NEXT_PUBLIC_FIREBASE_API_KEY` | Client | `AIzaSy...` / `demo-api-key` | Firebase Web App API key |
+| `NEXT_PUBLIC_FIREBASE_API_KEY` | Client | `AIzaSy...` | Firebase Web App API key |
 | `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | Client | `ai-for-bharat-8dee3.firebaseapp.com` | Firebase Auth domain |
 | `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | Client | `ai-for-bharat-8dee3` | Firebase project ID |
 | `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | Client (Opt) | `ai-for-bharat-8dee3.firebasestorage.app` | Firebase storage bucket |
@@ -176,23 +176,24 @@ Open [http://localhost:3000](http://localhost:3000) (Landing), [http://localhost
 
 ---
 
-## 6. Seeded Demo Credentials (Synthetic)
+## 6. Staff Accounts & Access Provisioning
 
-Run `npm run seed` (or `npm run seed:reset`) to provision these accounts in Firebase Auth (with custom `role` claims) and Cloud Firestore:
+Demo mode and hardcoded staff logins are completely removed. Staff accounts (`officer` and `admin`) cannot be created via public self-signup and are provisioned exclusively by an administrator using Firebase Admin SDK:
 
-| Role | Email | Password | UID | Portal Route |
-|---|---|---|---|---|
-| **Borrower (`en` / `gig-rider`)** | `arjun@creditsetu.demo` | `CreditSetu@2026` | `user-demo-1` | `/login` → `/dashboard` |
-| **Borrower (`hi` / `small-farmer`)** | `lakshmi@creditsetu.demo` | `CreditSetu@2026` | `user-demo-2` | `/login` → `/dashboard` |
-| **Borrower (`or` / `inconsistent-data`)** | `meera@creditsetu.demo` | `CreditSetu@2026` | `user-demo-3` | `/login` → `/dashboard` |
-| **Credit Officer** | `officer1@creditsetu.demo` | `CreditSetu@2026` | `officer-demo-1` | `/officer/login` → `/officer/dashboard` |
-| **Credit Officer 2** | `officer2@creditsetu.demo` | `CreditSetu@2026` | `officer-demo-2` | `/officer/login` → `/officer/dashboard` |
-| **Compliance Admin** | `admin@creditsetu.demo` | `CreditSetu@2026` | `admin-demo-1` | `/officer/login` → `/admin/dashboard` |
-
-Manage roles manually via CLI:
 ```bash
-npm run set-role -- --email officer1@creditsetu.demo --role officer
+# Provision a new live staff account (generates a 24-char cryptographic password)
+npm run create-staff -- --email officer@your-org.com --role officer --name "Credit Officer"
+npm run create-staff -- --email admin@your-org.com --role admin --name "Compliance Admin"
+
+# Rotate a staff password and revoke existing refresh tokens
+npm run create-staff -- --email officer@your-org.com --role officer --name "Credit Officer" --rotate
 ```
+
+Notes:
+- `scripts/create-staff.ts` sets `emailVerified: true`, assigns the Firebase Auth custom `role` claim, creates/updates `users/{uid}`, and writes a masked audit entry to `audit_log`.
+- Staff endpoints enforce `email_verified === true`, explicit `role` custom claim (`officer` / `admin`), per-IP/user rate limits (`rate_limits`), and a 12-hour `auth_time` freshness check on admin-only mutations.
+- Assign or change an existing user's role with `npm run set-role -- --email <user-email> --role <user|officer|admin>`.
+- For local **emulator-only** E2E testing, run `npm run seed:test` (uses neutral `@example.test` accounts from `tests/fixtures/emulator-seed.ts` and refuses to run outside `127.0.0.1`/`localhost`). For live environments, `npm run seed:prod` seeds only CSC reference helpers (`helpers`) with zero user accounts.
 
 ---
 
@@ -203,13 +204,15 @@ npm run set-role -- --email officer1@creditsetu.demo --role officer
 | `npm run dev` | Start Next.js development server (`http://localhost:3000`) |
 | `npm run build` / `npm run start` | Build and serve production Next.js app |
 | `npm run emulators:start` | Start Firebase Auth (`9099`), Firestore (`8080`), and UI (`4000`) emulators |
-| `npm run seed` / `npm run seed:reset` | Idempotently seed or reset Firebase Auth + all 10 Firestore collections |
+| `npm run seed:prod` | Seed non-PII CSC reference helpers (`helpers`) into Firestore (zero fake users) |
+| `npm run seed:test` / `npm run seed:reset` | Emulator-only test fixtures (`@example.test`) for Auth + Firestore |
 | `npm run dev:all` | Start Firebase Emulators + Next.js dev server concurrently |
+| `npm run create-staff` | Provision or rotate verified `officer`/`admin` accounts (`scripts/create-staff.ts`) |
 | `npm run set-role` | Assign Firebase custom `role` claim & update `users/{uid}` |
 | `npm run lint` / `npm run typecheck` | Run ESLint and strict TypeScript checks |
-| `npm run test` | Run Vitest unit & integration suite (`102` tests) |
-| `npm run test:rules` | Run `@firebase/rules-unit-testing` security rules suite (`10` tests in emulator) |
-| `npm run test:e2e` | Run Playwright mobile-chromium E2E suite (`4` specs) |
+| `npm run test` | Run Vitest unit & integration suite |
+| `npm run test:rules` | Run `@firebase/rules-unit-testing` security rules suite (in emulator) |
+| `npm run test:e2e` | Run Playwright mobile-chromium E2E suite |
 
 ---
 
