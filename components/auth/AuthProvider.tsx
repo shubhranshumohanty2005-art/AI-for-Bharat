@@ -284,7 +284,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               fullName: result.user.displayName?.trim() || null,
               mobile: "",
               preferredLang,
-              userCategory: "gig_worker",
+              userCategory: null,
             }),
           });
           if (res.ok) {

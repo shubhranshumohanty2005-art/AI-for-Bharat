@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Scheduled Firestore automated backup/export pipeline.
 
+## [1.1.1] - 2026-12-10
+
+### Fixed
+
+- Production Firebase emulator leak that broke login, registration, and Google sign-in on Vercel (`ERR_CONNECTION_REFUSED` to `127.0.0.1:9099` when emulator env flags leaked into Vercel build/runtime).
+
+### Added
+
+- Production & Vercel emulator guards (`shouldUseClientEmulators()` in `lib/firebase/client.ts` and `isEmulatorMode()` / `isVercelRuntime()` in `lib/firebase/admin.ts` stripping `FIREBASE_AUTH_EMULATOR_HOST` and `FIRESTORE_EMULATOR_HOST`).
+- Build-time `next.config.ts` `env` override forcing `NEXT_PUBLIC_USE_FIREBASE_EMULATOR="false"` and clearing emulator hosts on Vercel builds, plus `scripts/check-prod-env.mjs` `prebuild` sanitization guard.
+- Detailed `/api/health` diagnostics (`ok`, `env`, `emulator`, `authDomain`, `projectId`, `commit`, `missingEnv`, `db.ok`, `auth.ok`).
+
 ## [1.1.0] - 2026-12-10
 
 ### Added

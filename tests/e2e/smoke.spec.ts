@@ -277,6 +277,7 @@ test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () =>
     ).toBeVisible({ timeout: 15_000 });
 
     await page.locator("#complete-mobile").fill("9876504321");
+    await page.locator("#complete-category").selectOption("vendor");
     await page
       .getByRole("button", { name: /Save & Continue to Dashboard/i })
       .click();

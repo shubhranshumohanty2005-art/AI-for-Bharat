@@ -20,11 +20,13 @@ const CATEGORIES: readonly BorrowerCategory[] = [
   "other",
 ];
 
-function normalizeCategory(raw: string | null | undefined): BorrowerCategory {
+function normalizeCategory(
+  raw: string | null | undefined
+): BorrowerCategory | "" {
   if (raw && (CATEGORIES as readonly string[]).includes(raw)) {
     return raw as BorrowerCategory;
   }
-  return "gig_worker";
+  return "";
 }
 
 export function CompleteProfileCard({
@@ -40,7 +42,7 @@ export function CompleteProfileCard({
   const [preferredLang, setPreferredLang] = useState<Lang>(
     profile?.preferredLang ?? lang
   );
-  const [category, setCategory] = useState<BorrowerCategory>(
+  const [category, setCategory] = useState<BorrowerCategory | "">(
     normalizeCategory(profile?.userCategory)
   );
   const [mobile, setMobile] = useState<string>(profile?.mobile ?? "");
@@ -55,6 +57,10 @@ export function CompleteProfileCard({
     const digits = mobile.replace(/\D/g, "");
     if (digits.length !== 10) {
       setError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    if (!category) {
+      setError(copy.auth.completeProfileCategoryError);
       return;
     }
 
@@ -198,10 +204,14 @@ export function CompleteProfileCard({
               </label>
               <select
                 id="complete-category"
+                required
                 value={category}
-                onChange={(e) => setCategory(e.target.value as BorrowerCategory)}
+                onChange={(e) => setCategory(e.target.value as BorrowerCategory | "")}
                 className="mt-1 min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-white px-3.5 py-2 text-sm font-bold text-brand-ink"
               >
+                <option value="" disabled>
+                  {copy.auth.completeProfileSelectCategory}
+                </option>
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>
                     {copy.auth.categories[c]}
