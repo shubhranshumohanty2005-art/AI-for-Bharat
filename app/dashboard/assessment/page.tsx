@@ -49,7 +49,7 @@ export default function AssessmentPage() {
       "CREDITSETU LITE — ILLUSTRATIVE CASH-FLOW READINESS REPORT",
       "===========================================================",
       "DISCLAIMER: Based on SYNTHETIC DATA. NOT a real CIBIL score or lender approval.",
-      `Applicant (Demo): ${session?.fullName ?? "Borrower"} (${profile.personaRef})`,
+      `Applicant: ${session?.fullName ?? "Borrower"} (${profile.personaRef})`,
       `Assessment Date: ${new Date(profile.builtAt).toLocaleString()}`,
       `Data Sufficient: ${profile.dataSufficient ? "Yes" : "No (Routed to Human Officer)"}`,
       `Sources Consented: ${profile.sourcesUsed.join(", ")}`,

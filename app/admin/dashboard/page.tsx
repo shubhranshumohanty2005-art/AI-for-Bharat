@@ -501,8 +501,8 @@ export default function AdminDashboardPage() {
             <span>AI Provider Fallback Chain Status</span>
           </div>
           <p className="mt-2 text-sm text-brand-ink-muted">
-            Groq Configured: <strong>{health?.ai.groqConfigured ? "Yes" : "Fallback / Demo"}</strong> ·{" "}
-            NVIDIA NIM Configured: <strong>{health?.ai.nvidiaConfigured ? "Yes" : "Fallback / Demo"}</strong> ·{" "}
+            Groq Configured: <strong>{health?.ai.groqConfigured ? "Yes" : "Fallback Template"}</strong> ·{" "}
+            NVIDIA NIM Configured: <strong>{health?.ai.nvidiaConfigured ? "Yes" : "Fallback Template"}</strong> ·{" "}
             Deterministic Template Engine: <strong>Always Active</strong>
           </p>
         </div>

@@ -3,7 +3,7 @@ setlocal enabledelayedexpansion
 title CreditSetu Lite — Firebase Auth + Firestore Launcher
 
 echo ============================================================
-echo   CreditSetu Lite v1.0.0 — Local Emulator + App Launcher
+echo   CreditSetu Lite v1.2.0 — Local Emulator + App Launcher
 echo ============================================================
 echo.
 
@@ -52,9 +52,9 @@ if not exist ".env.local" (
     >> ".env.local" echo NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true
     >> ".env.local" echo FIREBASE_PROJECT_ID=ai-for-bharat-8dee3
     >> ".env.local" echo NEXT_PUBLIC_FIREBASE_PROJECT_ID=ai-for-bharat-8dee3
-    >> ".env.local" echo NEXT_PUBLIC_FIREBASE_API_KEY=demo-api-key
+    >> ".env.local" echo NEXT_PUBLIC_FIREBASE_API_KEY=emulator-local-api-key
     >> ".env.local" echo NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=ai-for-bharat-8dee3.firebaseapp.com
-    >> ".env.local" echo NEXT_PUBLIC_FIREBASE_APP_ID=1:641959013915:web:demo
+    >> ".env.local" echo NEXT_PUBLIC_FIREBASE_APP_ID=1:641959013915:web:emulator
     >> ".env.local" echo FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
     >> ".env.local" echo FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
     >> ".env.local" echo NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
@@ -78,8 +78,8 @@ if errorlevel 1 (
   echo [WARN] Firestore Emulator did not respond within 45s; continuing anyway...
 )
 
-echo [INFO] Seeding Firebase Auth users, custom claims, and Firestore collections...
-call npm run seed
+echo [INFO] Seeding local emulator test fixtures (users, claims, Firestore collections)...
+call npm run seed:test
 
 echo.
 echo [INFO] Starting Next.js dev server at http://localhost:3000 ...

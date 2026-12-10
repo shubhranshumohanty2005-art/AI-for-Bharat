@@ -76,7 +76,7 @@ export interface UserJourneyApi {
   endAssist?: (input: { helperId: string; caseId?: string }) => Promise<void>;
 }
 
-export const DEMO_LENDERS: readonly { id: string; name: string }[] = [
+export const PARTNER_LENDERS: readonly { id: string; name: string }[] = [
   { id: "lender-gramin-odisha", name: "Odisha Gramya Bank — Cuttack SME Desk" },
   { id: "lender-sbi-mudra", name: "SBI Micro-Enterprise Mudra Cell" },
   { id: "lender-svanidhi-ulb", name: "PM SVANidhi ULB Partner Desk" },

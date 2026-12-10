@@ -43,7 +43,6 @@ export interface UiLocaleExtras {
     otpLabel: string;
     otpHint: string;
     verifyAndContinue: string;
-    quickDemoLogin: string;
     loggedInAs: string;
     continueToConsent: string;
     invalidPhone: string;
@@ -153,7 +152,7 @@ const UI_EXTRAS: Record<Lang, UiLocaleExtras> = {
         "Please enter a Helper ID (min 3 characters), centre code, and tick the consent box.",
     },
     welcome: {
-      choosePersona: "2. Choose a synthetic borrower profile (8 personas)",
+      choosePersona: "2. Choose a cash-flow reference profile (8 profiles)",
       f5DrillTag: "F5 Drill: Insufficient / contradictory data",
       simulateAiLabel: "Dev Failure Drill (AI Fallback Simulation)",
       simulateOptions: {
@@ -162,14 +161,13 @@ const UI_EXTRAS: Record<Lang, UiLocaleExtras> = {
         nvidia_fail: "Simulate NVIDIA Fail (nvidia_fail)",
         both_fail: "Simulate Both AI Fail (both_fail -> Template)",
       },
-      phoneLoginTitle: "3. Phone & OTP Sign-In (Demo Mode)",
+      phoneLoginTitle: "3. Email & Password Sign-In",
       phoneLabel: "10-digit Mobile Number",
       phonePlaceholder: "9876543210",
       sendOtp: "Send OTP",
       otpLabel: "Enter 6-digit OTP",
       otpHint: "Sign in with your Firebase Email & Password",
       verifyAndContinue: "Verify & Continue",
-      quickDemoLogin: "Quick Demo Sign-In (Skip OTP)",
       loggedInAs: "Signed in",
       continueToConsent: "Continue to Data Consent",
       invalidPhone: "Please enter a valid 10-digit mobile number.",
@@ -283,7 +281,7 @@ const UI_EXTRAS: Record<Lang, UiLocaleExtras> = {
         "कृपया सहायक आईडी (कम से कम 3 अक्षर), केंद्र कोड दर्ज करें और सहमति बॉक्स चुनें।",
     },
     welcome: {
-      choosePersona: "2. सिंथेटिक प्रोफ़ाइल चुनें (8 डेमो प्रोफ़ाइल)",
+      choosePersona: "2. कैश-फ़्लो संदर्भ प्रोफ़ाइल चुनें (8 प्रोफ़ाइल)",
       f5DrillTag: "F5 परीक्षण: अधूरा / विरोधाभासी डेटा",
       simulateAiLabel: "डेव विफलता परीक्षण (AI फ़ॉलबैक)",
       simulateOptions: {
@@ -292,14 +290,13 @@ const UI_EXTRAS: Record<Lang, UiLocaleExtras> = {
         nvidia_fail: "NVIDIA विफलता (nvidia_fail)",
         both_fail: "दोनों AI विफल (both_fail -> टेम्पलेट)",
       },
-      phoneLoginTitle: "3. फ़ोन और OTP साइन-इन (डेमो मोड)",
+      phoneLoginTitle: "3. ईमेल और पासवर्ड साइन-इन",
       phoneLabel: "10 अंकों का मोबाइल नंबर",
       phonePlaceholder: "9876543210",
       sendOtp: "OTP भेजें",
       otpLabel: "6 अंकों का OTP दर्ज करें",
       otpHint: "अपने Firebase ईमेल और पासवर्ड से साइन इन करें",
       verifyAndContinue: "सत्यापित करें और आगे बढ़ें",
-      quickDemoLogin: "त्वरित डेमो साइन-इन (OTP छोड़ें)",
       loggedInAs: "साइन इन",
       continueToConsent: "डेटा सहमति पर जाएं",
       invalidPhone: "कृपया सही 10 अंकों का मोबाइल नंबर दर्ज करें।",
@@ -413,7 +410,7 @@ const UI_EXTRAS: Record<Lang, UiLocaleExtras> = {
         "ଦୟାକରି ସହାୟକ ଆଇଡି (ଅତିକମରେ ୩ ଅକ୍ଷର), କେନ୍ଦ୍ର କୋଡ୍ ଦିଅନ୍ତୁ ଏବଂ ସମ୍ମତି ବାକ୍ସ ଟିକ୍ କରନ୍ତୁ।",
     },
     welcome: {
-      choosePersona: "୨. କୃତ୍ରିମ ପ୍ରୋଫାଇଲ୍ ବାଛନ୍ତୁ (୮ ଡେମୋ ପ୍ରୋଫାଇଲ୍)",
+      choosePersona: "୨. କ୍ୟାସ୍-ଫ୍ଲୋ ସନ୍ଦର୍ଭ ପ୍ରୋଫାଇଲ୍ ବାଛନ୍ତୁ (୮ ପ୍ରୋଫାଇଲ୍)",
       f5DrillTag: "F5 ପରୀକ୍ଷା: ଅପର୍ଯ୍ୟାପ୍ତ / ବିରୋଧାଭାସୀ ତଥ୍ୟ",
       simulateAiLabel: "ଡେଭ୍ ବିଫଳତା ପରୀକ୍ଷା (AI ଫଲବ୍ୟାକ୍)",
       simulateOptions: {
@@ -422,14 +419,13 @@ const UI_EXTRAS: Record<Lang, UiLocaleExtras> = {
         nvidia_fail: "NVIDIA ବିଫଳ (nvidia_fail)",
         both_fail: "ଉଭୟ AI ବିଫଳ (both_fail -> ଟେମ୍ପଲେଟ୍)",
       },
-      phoneLoginTitle: "୩. ଫୋନ୍ ଓ OTP ସାଇନ୍-ଇନ୍ (ଡେମୋ ମୋଡ୍)",
+      phoneLoginTitle: "୩. ଇମେଲ୍ ଓ ପାସୱାର୍ଡ ସାଇନ୍-ଇନ୍",
       phoneLabel: "୧୦ ଅଙ୍କ ବିଶିଷ୍ଟ ମୋବାଇଲ୍ ନମ୍ବର",
       phonePlaceholder: "9876543210",
       sendOtp: "OTP ପଠାନ୍ତୁ",
       otpLabel: "୬ ଅଙ୍କ ବିଶିଷ୍ଟ OTP ଦିଅନ୍ତୁ",
       otpHint: "ଆପଣଙ୍କ Firebase ଇମେଲ୍ ଓ ପାସୱାର୍ଡ ସହିତ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ",
       verifyAndContinue: "ଯାଞ୍ଚ କରି ଆଗକୁ ବଢ଼ନ୍ତୁ",
-      quickDemoLogin: "ତ୍ୱରିତ ଡେମୋ ସାଇନ୍-ଇନ୍ (OTP ଛାଡ଼ନ୍ତୁ)",
       loggedInAs: "ସାଇନ୍ ଇନ୍",
       continueToConsent: "ତଥ୍ୟ ସମ୍ମତିକୁ ଯାଆନ୍ତୁ",
       invalidPhone: "ଦୟାକରି ସଠିକ୍ ୧୦ ଅଙ୍କ ମୋବାଇଲ୍ ନମ୍ବର ଦିଅନ୍ତୁ।",

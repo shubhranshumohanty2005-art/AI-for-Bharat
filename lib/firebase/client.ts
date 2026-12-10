@@ -95,7 +95,7 @@ export function getFirebaseApp(): FirebaseApp {
 
   if (shouldUseClientEmulators()) {
     return initializeApp({
-      apiKey: firebaseConfig.apiKey || "demo-emulator-api-key",
+      apiKey: firebaseConfig.apiKey || "emulator-local-api-key",
       authDomain:
         firebaseConfig.authDomain || "ai-for-bharat-8dee3.firebaseapp.com",
       projectId: firebaseConfig.projectId || "ai-for-bharat-8dee3",

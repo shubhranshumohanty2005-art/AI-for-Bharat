@@ -360,18 +360,18 @@ describe("Officer & Admin Firebase-protected API behavior", () => {
   it("blocks x-demo-user / unauthenticated access and enforces officer/admin roles", async () => {
     const legacyQueue = await getOfficerQueue(
       makeAuthReq("http://localhost/api/officer/queue", {
-        extraHeaders: { "x-demo-user": "officer-demo-1", "x-demo-role": "officer" },
+        extraHeaders: { "x-demo-user": "officer-test-1", "x-demo-role": "officer" },
       })
     );
     expect(legacyQueue.status).toBe(401);
 
     const borrowerQueue = await getOfficerQueue(
-      makeAuthReq("http://localhost/api/officer/queue", { user: "user-demo-1" })
+      makeAuthReq("http://localhost/api/officer/queue", { user: "user-test-1" })
     );
     expect(borrowerQueue.status).toBe(403);
 
     const officerAudit = await getAdminAudit(
-      makeAuthReq("http://localhost/api/admin/audit", { user: "officer-demo-1" })
+      makeAuthReq("http://localhost/api/admin/audit", { user: "officer-test-1" })
     );
     expect(officerAudit.status).toBe(403);
   });
@@ -379,7 +379,7 @@ describe("Officer & Admin Firebase-protected API behavior", () => {
   it("blocks officer decision when consent is WITHDRAWN", async () => {
     const cRes = await postConsent(
       makeAuthReq("http://localhost/api/consent", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: {
           scopes: ["upi_summary"],
           purpose: "Officer consent guard check",
@@ -395,14 +395,14 @@ describe("Officer & Admin Firebase-protected API behavior", () => {
 
     await postConsentWithdraw(
       makeAuthReq("http://localhost/api/consent/withdraw", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { consentId: consent.id, caseId },
       })
     );
 
     const decisionRes = await postOfficerDecision(
       makeAuthReq("http://localhost/api/officer/decision", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
         body: {
           caseId,
           decision: "APPROVED",
@@ -417,7 +417,7 @@ describe("Officer & Admin Firebase-protected API behavior", () => {
   it("updates case status and appends audit event on valid decision", async () => {
     const queueBeforeRes = await getOfficerQueue(
       makeAuthReq("http://localhost/api/officer/queue?filter=pending&sort=priority", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
       })
     );
     expect(queueBeforeRes.status).toBe(200);
@@ -428,7 +428,7 @@ describe("Officer & Admin Firebase-protected API behavior", () => {
 
     const decRes = await postOfficerDecision(
       makeAuthReq("http://localhost/api/officer/decision", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
         body: {
           caseId: SEEDED_PENDING_CASE_ID,
           decision: "INFO_REQUESTED",
@@ -443,7 +443,7 @@ describe("Officer & Admin Firebase-protected API behavior", () => {
     const auditRes = await getAdminAudit(
       makeAuthReq(
         `http://localhost/api/admin/audit?caseId=${SEEDED_PENDING_CASE_ID}&action=OFFICER_INFO_REQUESTED`,
-        { user: "admin-demo-1" }
+        { user: "admin-test-1" }
       )
     );
     expect(auditRes.status).toBe(200);
@@ -456,7 +456,7 @@ describe("Officer & Admin Firebase-protected API behavior", () => {
     for (let i = 0; i < 3; i += 1) {
       await postConsent(
         makeAuthReq("http://localhost/api/consent", {
-          user: "user-demo-1",
+          user: "user-test-1",
           body: {
             scopes: ["upi_summary"],
             purpose: `Pagination audit check ${i}`,
@@ -469,7 +469,7 @@ describe("Officer & Admin Firebase-protected API behavior", () => {
 
     const page1Res = await getAdminAudit(
       makeAuthReq("http://localhost/api/admin/audit?page=1&limit=5", {
-        user: "admin-demo-1",
+        user: "admin-test-1",
       })
     );
     expect(page1Res.status).toBe(200);
@@ -484,7 +484,7 @@ describe("Officer & Admin Firebase-protected API behavior", () => {
 
     const page2Res = await getAdminAudit(
       makeAuthReq("http://localhost/api/admin/audit?page=2&limit=5", {
-        user: "admin-demo-1",
+        user: "admin-test-1",
       })
     );
     const page2 = (await page2Res.json()) as {

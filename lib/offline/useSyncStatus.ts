@@ -101,8 +101,6 @@ export function useSyncStatus(): UseSyncStatusResult {
         const baseFetch = options?.fetchImpl ?? globalThis.fetch;
         const fetchWithFreshAuth: typeof fetch = async (input, init) => {
           const mergedHeaders = toHeaderRecord(init?.headers);
-          delete mergedHeaders["x-demo-user"];
-          delete mergedHeaders["x-demo-role"];
           if (freshAuthHeaders.Authorization) {
             mergedHeaders["Authorization"] = freshAuthHeaders.Authorization;
           }
@@ -142,8 +140,6 @@ export function useSyncStatus(): UseSyncStatusResult {
         ...authHeaders,
         ...(headers ?? {}),
       };
-      delete mergedHeaders["x-demo-user"];
-      delete mergedHeaders["x-demo-role"];
 
       const item = await queueEnqueue(url, method, body, mergedHeaders, options);
       await refreshCounts();

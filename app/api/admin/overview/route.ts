@@ -77,9 +77,13 @@ export async function GET(req: Request) {
   }
 }
 
+const ADMIN_REAUTH_MAX_AGE_SECONDS = 12 * 3600;
+
 export async function PATCH(req: Request) {
   try {
-    const session = await requireAuth(req, ["admin"]);
+    const session = await requireAuth(req, ["admin"], {
+      maxAuthAgeSeconds: ADMIN_REAUTH_MAX_AGE_SECONDS,
+    });
     await enforceRateLimit(req, session, "PATCH:/api/admin/overview");
 
     const parsed = await parseJsonBody(req, UserStatusPatchSchema);

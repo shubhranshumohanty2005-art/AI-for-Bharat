@@ -70,13 +70,14 @@ export interface UserProfile {
   5. On `/officer/login`, Google users lacking an `officer` or `admin` custom claim are immediately signed out with the role-rejection error.
 - **Borrower Login (`/login`):**
   1. Email + Password sign-in via `signInWithEmailAndPassword(auth, email, password)`.
-  2. Quick Demo Login tab signs into real seeded Firebase Auth demo accounts (using `signInWithEmailAndPassword` against seeded accounts in Emulator/Firebase Auth — zero fake cookie/header bypasses!).
+  2. Google Sign-In (`Continue with Google`).
   3. Forgot Password flow via `sendPasswordResetEmail(auth, email)`.
   4. `AuthProvider` listens to `onAuthStateChanged(auth, ...)`, fetches `getIdTokenResult()` + `GET /api/auth/profile`, hydrates `BorrowerContext`.
-- **Officer & Admin Login (`/officer/login` or inline `<OfficerLoginCard />`):**
-  1. `signInWithEmailAndPassword(auth, email, password)` via Firebase Auth.
-  2. Reads `tokenResult.claims.role`. Rejects with clear role error if user lacks `"officer"` or `"admin"` claim.
-  3. Quick Demo Officer / Demo Admin buttons sign into real seeded Firebase Auth accounts (`officer1@creditsetu.demo` / `admin@creditsetu.demo`).
+- **Officer & Admin Login (`/officer/login`):**
+  1. `signInWithEmailAndPassword(auth, email, password)` or role-gated Google Sign-In via Firebase Auth.
+  2. Requires `emailVerified === true` and `tokenResult.claims.role` in `["officer", "admin"]`. Rejects with clear role error if lacking claim or unverified.
+  3. Records a rate-limited, masked `STAFF_LOGIN` event via `POST /api/auth/staff-event`.
+  4. Admin-only mutations (`PATCH /api/admin/overview`) additionally require `auth_time` within 12 hours (`REAUTH_REQUIRED` 401 if stale).
 - **Sign Out:** Calls `signOut(auth)` and clears client React state + local UI preferences.
 
 ## 6. Error Response Shapes (Unchanged `ApiError` Contract)

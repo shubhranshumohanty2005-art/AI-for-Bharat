@@ -1,0 +1,14 @@
+.staff-credentials*
+.env*
+!.env.example
+*service-account*.json
+*firebase-adminsdk*.json
+.browser-profile/
+.next/
+test-results/
+playwright-report/
+coverage/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+vercel-env-checklist.txt

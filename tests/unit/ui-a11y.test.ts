@@ -13,8 +13,8 @@ vi.mock("firebase/app", () => ({
 
 vi.mock("firebase/auth", () => {
   const mockUser = {
-    uid: "user-demo-1",
-    email: "ramesh@creditsetu.demo",
+    uid: "user-test-1",
+    email: "test-user@example.test",
     displayName: "Ramesh Nayak",
     getIdToken: async () => "mock-client-id-token",
     getIdTokenResult: async () => ({ claims: { role: "user" } }),
@@ -67,7 +67,7 @@ import {
   type Consent,
   type SchemeMatch,
 } from "@/lib/contracts";
-import { createSeedDataset } from "@/lib/db/seed-data";
+import { createTestSeedDataset } from "../fixtures/emulator-seed";
 import { formatSmsSummary, getUiExtras, t } from "@/lib/i18n/ui";
 import { buildProfileFromPersona } from "@/lib/scoring/engine";
 import { AppShell } from "@/components/user/AppShell";
@@ -199,7 +199,7 @@ describe("CreditSetu Lite real i18n, personas, and SMS invariants", () => {
     expect(PERSONAS.some((p) => p.ref === "inconsistent-data")).toBe(true);
 
     for (const persona of PERSONAS) {
-      const profile = buildProfileFromPersona("user-demo-1", persona.ref, [
+      const profile = buildProfileFromPersona("user-test-1", persona.ref, [
         "upi_summary",
         "ledger",
         "bill_payments",
@@ -320,7 +320,7 @@ describe("Accessibility, touch targets, and core screen invariants", () => {
   });
 
   it("renders CheckItScreen with speed toggle, jargon explainers, and human officer escalation notice", () => {
-    const profile = buildProfileFromPersona("user-demo-3", "inconsistent-data", [
+    const profile = buildProfileFromPersona("user-test-3", "inconsistent-data", [
       "upi_summary",
     ]);
     const exp = buildTemplateExplanation(profile, "en", "Why did I not get a loan?");
@@ -348,7 +348,7 @@ describe("Accessibility, touch targets, and core screen invariants", () => {
   });
 
   it("renders ResultScreen with radial gauge, synthetic disclaimer, partial-source notice, schemes, and SMS copy", () => {
-    const profile = buildProfileFromPersona("user-demo-1", "veg-vendor", [
+    const profile = buildProfileFromPersona("user-test-1", "veg-vendor", [
       "upi_summary",
       "bill_payments",
     ]);
@@ -391,7 +391,7 @@ describe("Accessibility, touch targets, and core screen invariants", () => {
   });
 
   it("renders TimelineView with officer written reason when decided", () => {
-    const seed = createSeedDataset();
+    const seed = createTestSeedDataset();
     const approvedCase = seed.cases.find((c) => c.status === "APPROVED")!;
     const approvedRef = seed.referrals.find((r) => r.caseId === approvedCase.id)!;
     const summary: CaseSummary = {
@@ -519,18 +519,22 @@ describe("Accessibility, touch targets, and core screen invariants", () => {
 
     const el = render(h(UserJourneyApp, { api: testApi }));
 
-    // Verify all 8 personas are rendered on WelcomeScreen
-    expect(el.textContent).toContain("Demo Drill Applicant (Synthetic)");
+    // Verify all 8 personas are rendered on WelcomeScreen and no demo button remains
+    expect(el.textContent).toContain("Short-Tenure Drill Applicant (Synthetic)");
     expect(el.textContent).toContain("Ramesh Nayak (Synthetic)");
+    expect(el.textContent).not.toMatch(/Quick Demo|Demo User/i);
 
-    const continueOrDemoBtn = Array.from(el.querySelectorAll("button")).find((b) =>
-      /Quick Demo Sign-In|Demo Borrower|Continue to Consent/i.test(
-        b.textContent ?? ""
-      )
-    );
+    const emailInput = el.querySelector("#welcome-email-input") as HTMLInputElement;
+    const pwInput = el.querySelector("#welcome-password-input") as HTMLInputElement;
+    expect(emailInput).not.toBeNull();
+    expect(pwInput).not.toBeNull();
+    setInputValue(emailInput, "test-user@example.test");
+    setInputValue(pwInput, "CreditSetuTest#2026");
+
+    const signInForm = emailInput.closest("form");
     await act(async () => {
-      continueOrDemoBtn?.dispatchEvent(
-        new MouseEvent("click", { bubbles: true })
+      signInForm?.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true })
       );
     });
 

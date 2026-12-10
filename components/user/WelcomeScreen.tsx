@@ -20,10 +20,6 @@ import {
 } from "firebase/auth";
 import { PERSONA_SUMMARIES } from "@/data/personaSummaries";
 import { LANGS, type Lang, type SimulateFailureMode } from "@/lib/contracts";
-import {
-  DEMO_BORROWER_PASSWORD,
-  getDemoEmailForPersona,
-} from "@/lib/api/borrowerSession";
 import { type AssistedSessionState } from "@/lib/api/userClient";
 import {
   formatFirebaseAuthError,
@@ -145,24 +141,6 @@ export function WelcomeScreen({
     }
   };
 
-  const handleQuickDemoLogin = async () => {
-    setAuthError(null);
-    setResetMessage(null);
-    setLoading(true);
-    const demoEmail = getDemoEmailForPersona(selectedPersonaId);
-    try {
-      const uid = await signInWithFirebase(demoEmail, DEMO_BORROWER_PASSWORD);
-      onAuthenticate(uid, demoEmail);
-      onContinue();
-    } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : "Demo Firebase sign-in failed."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm">
@@ -241,7 +219,7 @@ export function WelcomeScreen({
         </div>
       </section>
 
-      {/* 2. All 8 Synthetic Demo Personas */}
+      {/* 2. All 8 Cash-Flow Reference Profiles */}
       <section
         aria-labelledby="persona-select-heading"
         className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm"
@@ -327,7 +305,7 @@ export function WelcomeScreen({
         )}
       </section>
 
-      {/* 3. Firebase Email/Password & Quick Demo Sign-In */}
+      {/* 3. Firebase Email/Password Sign-In */}
       <section
         aria-labelledby="firebase-login-heading"
         className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm"
@@ -451,28 +429,6 @@ export function WelcomeScreen({
                 {resetMessage}
               </p>
             )}
-
-            <div className="border-t border-brand-blue/15 pt-3">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => void handleQuickDemoLogin()}
-                className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-saffron px-5 py-3 text-base font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-brand-surface disabled:opacity-60"
-              >
-                {loading ? (
-                  <Loader2 className="h-5 w-5 shrink-0 animate-spin" aria-hidden="true" />
-                ) : (
-                  <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
-                )}
-                <span>{ui.welcome.quickDemoLogin}</span>
-              </button>
-              <p className="mt-1.5 text-center text-xs text-brand-ink-muted">
-                Signs into seeded Firebase Auth account:{" "}
-                <code className="rounded bg-brand-cream px-1 py-0.5 font-mono">
-                  {getDemoEmailForPersona(selectedPersonaId)}
-                </code>
-              </p>
-            </div>
           </div>
         )}
       </section>

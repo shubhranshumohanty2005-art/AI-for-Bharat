@@ -76,7 +76,7 @@ export const PERSONA_SUMMARIES: readonly PersonaSummary[] = [
   },
   {
     ref: "inconsistent-data",
-    name: "Demo Drill Applicant (Synthetic)",
+    name: "Short-Tenure Drill Applicant (Synthetic)",
     occupation: "Unverified Micro-Trader",
     location: "Patna, Bihar",
     monthsInActivity: 2,

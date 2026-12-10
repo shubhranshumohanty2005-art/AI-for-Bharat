@@ -1,6 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { Role } from "@/lib/contracts";
-import { createSeedDataset, DEMO_USERS_BY_ID } from "@/lib/db/seed-data";
+import {
+  createTestSeedDataset,
+  TEST_ADMIN_EMAIL,
+  TEST_OFFICER_2_EMAIL,
+  TEST_OFFICER_EMAIL,
+  TEST_USER_2_EMAIL,
+  TEST_USER_3_EMAIL,
+  TEST_USER_EMAIL,
+  TEST_USERS_BY_ID,
+} from "../../fixtures/emulator-seed";
 
 export interface MockUserRecord {
   uid: string;
@@ -17,6 +26,7 @@ interface TokenPayload {
   signInProvider?: string;
   emailVerified?: boolean;
   includeRoleClaim?: boolean;
+  authTime?: number;
   errorCode?: string;
 }
 
@@ -252,12 +262,12 @@ interface MockState {
 }
 
 const SEED_EMAIL_MAP: Record<string, string> = {
-  "user-demo-1": "ramesh@creditsetu.demo",
-  "user-demo-2": "lakshmi@creditsetu.demo",
-  "user-demo-3": "meera@creditsetu.demo",
-  "officer-demo-1": "officer1@creditsetu.demo",
-  "officer-demo-2": "officer2@creditsetu.demo",
-  "admin-demo-1": "admin@creditsetu.demo",
+  "user-test-1": TEST_USER_EMAIL,
+  "user-test-2": TEST_USER_2_EMAIL,
+  "user-test-3": TEST_USER_3_EMAIL,
+  "officer-test-1": TEST_OFFICER_EMAIL,
+  "officer-test-2": TEST_OFFICER_2_EMAIL,
+  "admin-test-1": TEST_ADMIN_EMAIL,
 };
 
 function getMockState(): MockState {
@@ -295,10 +305,10 @@ function seedMockState(state: MockState): void {
   state.authUsers.clear();
   state.tokens.clear();
 
-  const seed = createSeedDataset();
+  const seed = createTestSeedDataset();
   const userCol = getCollectionMap(state, "users");
   for (const u of seed.users) {
-    const email = SEED_EMAIL_MAP[u.id] ?? `${u.id}@creditsetu.demo`;
+    const email = SEED_EMAIL_MAP[u.id] ?? `${u.id}@example.test`;
     const now = MockTimestamp.now();
     userCol.set(u.id, {
       id: u.id,
@@ -370,7 +380,7 @@ function seedMockState(state: MockState): void {
   for (const r of seed.referrals) {
     referralsCol.set(r.id, {
       ...r,
-      userId: caseUserMap.get(r.caseId) ?? "user-demo-1",
+      userId: caseUserMap.get(r.caseId) ?? "user-test-1",
       decidedAt: toTs(r.decidedAt ?? null),
       createdAt: toTs(r.createdAt),
     });
@@ -832,7 +842,7 @@ export function createFirebaseAdminAuthMock(): Record<string, unknown> {
           payload = {
             uid,
             role,
-            email: user?.email ?? `${uid}@creditsetu.demo`,
+            email: user?.email ?? `${uid}@example.test`,
             includeRoleClaim: rawRole !== "noclaim",
           };
         }
@@ -852,14 +862,14 @@ export function createFirebaseAdminAuthMock(): Record<string, unknown> {
       const decoded: Record<string, unknown> = {
         uid: payload.uid,
         sub: payload.uid,
-        email: payload.email ?? `${payload.uid}@creditsetu.demo`,
+        email: payload.email ?? `${payload.uid}@example.test`,
         ...(payload.name ? { name: payload.name } : {}),
         email_verified: payload.emailVerified ?? true,
         aud: "ai-for-bharat-8dee3",
         iss: "https://securetoken.google.com/ai-for-bharat-8dee3",
         iat: nowSec,
         exp: nowSec + 3600,
-        auth_time: nowSec,
+        auth_time: payload.authTime ?? nowSec,
         firebase: {
           identities: {},
           sign_in_provider: payload.signInProvider ?? "password",
@@ -912,7 +922,7 @@ export function createFirebaseAdminAuthMock(): Record<string, unknown> {
       const state = getMockState();
       const existing = state.authUsers.get(uid) ?? {
         uid,
-        email: `${uid}@creditsetu.demo`,
+        email: `${uid}@example.test`,
         displayName: uid,
         customClaims: {},
       };
@@ -974,7 +984,7 @@ async function mintEmulatorToken(uid: string, role?: Role): Promise<string> {
   );
   const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";
   const res = await fetch(
-    `http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key`,
+    `http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=emulator-local-api-key`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -1001,13 +1011,13 @@ async function resetAndSeedEmulatorFirestore(): Promise<void> {
   const { getFirestore, Timestamp } = await import("firebase-admin/firestore");
   const app = getApps()[0] ?? initializeApp({ projectId });
   const db = getFirestore(app);
-  const seed = createSeedDataset();
+  const seed = createTestSeedDataset();
   const batch = db.batch();
 
   for (const u of seed.users) {
     batch.set(db.collection("users").doc(u.id), {
       ...u,
-      email: SEED_EMAIL_MAP[u.id] ?? `${u.id}@creditsetu.demo`,
+      email: SEED_EMAIL_MAP[u.id] ?? `${u.id}@example.test`,
       createdAt: Timestamp.now(),
       updatedAt: Timestamp.now(),
     });
@@ -1049,7 +1059,7 @@ async function resetAndSeedEmulatorFirestore(): Promise<void> {
   for (const r of seed.referrals) {
     batch.set(db.collection("referrals").doc(r.id), {
       ...r,
-      userId: caseUserMap.get(r.caseId) ?? "user-demo-1",
+      userId: caseUserMap.get(r.caseId) ?? "user-test-1",
       decidedAt: r.decidedAt ? Timestamp.fromDate(new Date(r.decidedAt)) : null,
       createdAt: Timestamp.fromDate(new Date(r.createdAt)),
     });
@@ -1083,6 +1093,7 @@ export function createTestIdToken(
     signInProvider?: string;
     emailVerified?: boolean;
     includeRoleClaim?: boolean;
+    authTime?: number;
     errorCode?: string;
   } = {}
 ): string {
@@ -1103,22 +1114,22 @@ export function createTestIdToken(
     signInProvider: options.signInProvider,
     emailVerified: options.emailVerified,
     includeRoleClaim: options.includeRoleClaim,
+    authTime: options.authTime,
     errorCode: options.errorCode,
   });
   return token;
 }
 
-export function getSeededBearerToken(uid: keyof typeof DEMO_USERS_BY_ID | string): string {
-  const seedUser = DEMO_USERS_BY_ID[uid];
+export function getSeededBearerToken(uid: keyof typeof TEST_USERS_BY_ID | string): string {
+  const seedUser = TEST_USERS_BY_ID[uid];
   const role: Role = seedUser?.role ?? "user";
   return createTestIdToken(uid, role, {
-    email: SEED_EMAIL_MAP[uid] ?? `${uid}@creditsetu.demo`,
+    email: SEED_EMAIL_MAP[uid] ?? `${uid}@example.test`,
   });
 }
 
 export function setupFirebaseTestEnv(): void {
   delete process.env.DATABASE_URL;
-  delete process.env.DEMO_MODE;
   process.env.APP_ENV = "test";
   process.env.FIREBASE_PROJECT_ID =
     process.env.FIREBASE_PROJECT_ID ?? "ai-for-bharat-8dee3";

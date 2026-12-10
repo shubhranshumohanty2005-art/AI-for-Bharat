@@ -247,7 +247,7 @@ export default function SchemesPage() {
             <p className="text-sm text-brand-ink">{selectedScheme.summary}</p>
             <div className="rounded-control bg-brand-cream p-3 text-xs space-y-1.5">
               <p><strong>Intended Beneficiaries:</strong> {selectedScheme.beneficiaries}</p>
-              <p><strong>Criteria (Demo Rules):</strong> {selectedScheme.eligibilityCriteria.join("; ")}</p>
+              <p><strong>Criteria (Scheme Rules):</strong> {selectedScheme.eligibilityCriteria.join("; ")}</p>
               <p><strong>Documents Typically Needed:</strong> {selectedScheme.requiredInfo}</p>
               <p><strong>Process:</strong> {selectedScheme.process}</p>
             </div>

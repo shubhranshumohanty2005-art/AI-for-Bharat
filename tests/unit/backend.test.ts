@@ -108,7 +108,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     // 1. Create consent + case
     const consentRes = await postConsent(
       makeReq("http://localhost/api/consent", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: {
           scopes: ["upi_summary", "bill_payments"],
           purpose: "Micro-enterprise working capital check",
@@ -132,7 +132,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     // 2. Build profile
     const profileRes = await postProfileBuild(
       makeReq("http://localhost/api/profile/build", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, consentId, personaRef: "kirana-lakshmi" },
       })
     );
@@ -148,7 +148,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     // 3. Withdraw consent
     const withdrawRes = await postConsentWithdraw(
       makeReq("http://localhost/api/consent/withdraw", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { consentId, caseId, reason: "No longer seeking credit" },
       })
     );
@@ -166,7 +166,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     // 4. Case now WITHDRAWN and profile deleted
     const caseRes = await getCaseById(
-      makeReq(`http://localhost/api/cases/${caseId}`, { user: "user-demo-1" }),
+      makeReq(`http://localhost/api/cases/${caseId}`, { user: "user-test-1" }),
       { params: Promise.resolve({ id: caseId }) }
     );
     expect(caseRes.status).toBe(200);
@@ -181,7 +181,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     // 5. Subsequent calls on withdrawn consent return 403 CONSENT_WITHDRAWN
     const rebuildRes = await postProfileBuild(
       makeReq("http://localhost/api/profile/build", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, consentId, personaRef: "kirana-lakshmi" },
       })
     );
@@ -190,7 +190,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     const explainRes = await postExplain(
       makeReq("http://localhost/api/explain", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, lang: "en" },
       })
     );
@@ -199,7 +199,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     const refRes = await postReferrals(
       makeReq("http://localhost/api/referrals", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, lenderRef: "GRAMIN-MFI-01" },
       })
     );
@@ -209,7 +209,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     // 6. Duplicate withdraw returns 409 CONSENT_ALREADY_WITHDRAWN
     const dupWithdraw = await postConsentWithdraw(
       makeReq("http://localhost/api/consent/withdraw", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { consentId },
       })
     );
@@ -221,7 +221,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     // 7. Officer decision on withdrawn case returns 409 CONSENT_WITHDRAWN
     const offRes = await postOfficerDecision(
       makeReq("http://localhost/api/officer/decision", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
         body: {
           caseId,
           decision: "APPROVED",
@@ -235,7 +235,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     // 8. CONSENT_WITHDRAWN audit event exists
     const auditRes = await getAdminAudit(
       makeReq("http://localhost/api/admin/audit?action=CONSENT_WITHDRAWN", {
-        user: "admin-demo-1",
+        user: "admin-test-1",
       })
     );
     expect(auditRes.status).toBe(200);
@@ -248,13 +248,13 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
   it("F9: Idempotency-Key deduplicates mutations and replays original status & body", async () => {
     const key = "123e4567-e89b-12d3-a456-426614174000";
     const beforeRes = await getCases(
-      makeReq("http://localhost/api/cases", { user: "user-demo-1" })
+      makeReq("http://localhost/api/cases", { user: "user-test-1" })
     );
     const beforeCount = ((await beforeRes.json()) as { cases: unknown[] }).cases.length;
 
     const first = await postConsent(
       makeReq("http://localhost/api/consent", {
-        user: "user-demo-1",
+        user: "user-test-1",
         idempotencyKey: key,
         body: {
           scopes: ["upi_summary"],
@@ -268,7 +268,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     const second = await postConsent(
       makeReq("http://localhost/api/consent", {
-        user: "user-demo-1",
+        user: "user-test-1",
         idempotencyKey: key,
         body: {
           scopes: ["upi_summary"],
@@ -283,7 +283,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     expect(secondBody).toEqual(firstBody);
 
     const afterRes = await getCases(
-      makeReq("http://localhost/api/cases", { user: "user-demo-1" })
+      makeReq("http://localhost/api/cases", { user: "user-test-1" })
     );
     const afterCount = ((await afterRes.json()) as { cases: unknown[] }).cases.length;
     expect(afterCount).toBe(beforeCount + 1);
@@ -293,7 +293,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     // Role spoofing via x-demo-role header on a user Firebase token is ignored -> 403
     const spoofRes = await getOfficerQueue(
       makeReq("http://localhost/api/officer/queue", {
-        user: "user-demo-1",
+        user: "user-test-1",
         extraHeaders: { "x-demo-role": "officer" },
       })
     );
@@ -302,7 +302,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     // Legacy x-demo-user header without Bearer token is rejected -> 401
     const legacyHeaderRes = await getCases(
       makeReq("http://localhost/api/cases", {
-        extraHeaders: { "x-demo-user": "user-demo-1", "x-demo-role": "user" },
+        extraHeaders: { "x-demo-user": "user-test-1", "x-demo-role": "user" },
       })
     );
     expect(legacyHeaderRes.status).toBe(401);
@@ -311,7 +311,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     const legacyCookieRes = await getCases(
       makeReq("http://localhost/api/cases", {
         cookie: `creditsetu_demo_session=${encodeURIComponent(
-          JSON.stringify({ userId: "user-demo-1", role: "user" })
+          JSON.stringify({ userId: "user-test-1", role: "user" })
         )}`,
       })
     );
@@ -326,10 +326,10 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     );
     expect(invalidRes.status).toBe(401);
 
-    // IDOR: user-demo-1 reading user-demo-2's case -> 403
+    // IDOR: user-test-1 reading user-test-2's case -> 403
     const idorRes = await getCaseById(
       makeReq(`http://localhost/api/cases/${SEEDED_USER2_CASE_ID}`, {
-        user: "user-demo-1",
+        user: "user-test-1",
       }),
       { params: Promise.resolve({ id: SEEDED_USER2_CASE_ID }) }
     );
@@ -337,30 +337,30 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     // User cannot access officer queue or admin audit
     const userQueueRes = await getOfficerQueue(
-      makeReq("http://localhost/api/officer/queue", { user: "user-demo-1" })
+      makeReq("http://localhost/api/officer/queue", { user: "user-test-1" })
     );
     expect(userQueueRes.status).toBe(403);
 
     const userAuditRes = await getAdminAudit(
-      makeReq("http://localhost/api/admin/audit", { user: "user-demo-1" })
+      makeReq("http://localhost/api/admin/audit", { user: "user-test-1" })
     );
     expect(userAuditRes.status).toBe(403);
 
     // Officer cannot access /api/cases or /api/admin/audit
     const offCasesRes = await getCases(
-      makeReq("http://localhost/api/cases", { user: "officer-demo-1" })
+      makeReq("http://localhost/api/cases", { user: "officer-test-1" })
     );
     expect(offCasesRes.status).toBe(403);
 
     const offAuditRes = await getAdminAudit(
-      makeReq("http://localhost/api/admin/audit", { user: "officer-demo-1" })
+      makeReq("http://localhost/api/admin/audit", { user: "officer-test-1" })
     );
     expect(offAuditRes.status).toBe(403);
 
     // Admin cannot make officer decisions
     const adminDecisionRes = await postOfficerDecision(
       makeReq("http://localhost/api/officer/decision", {
-        user: "admin-demo-1",
+        user: "admin-test-1",
         body: {
           caseId: SEEDED_USER2_CASE_ID,
           decision: "APPROVED",
@@ -374,7 +374,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
   it("Officer decision validates min 15 char reason and detects SLA breach (F8)", async () => {
     const shortRes = await postOfficerDecision(
       makeReq("http://localhost/api/officer/decision", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
         body: {
           caseId: SEEDED_USER2_CASE_ID,
           decision: "APPROVED",
@@ -387,7 +387,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     const queueRes = await getOfficerQueue(
       makeReq("http://localhost/api/officer/queue?filter=sla_overdue&sort=priority", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
       })
     );
     expect(queueRes.status).toBe(200);
@@ -402,7 +402,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     const decisionRes = await postOfficerDecision(
       makeReq("http://localhost/api/officer/decision", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
         body: {
           caseId: SEEDED_OVERDUE_CASE_ID,
           decision: "APPROVED",
@@ -422,7 +422,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     const auditRes = await getAdminAudit(
       makeReq(`http://localhost/api/admin/audit?caseId=${SEEDED_OVERDUE_CASE_ID}`, {
-        user: "admin-demo-1",
+        user: "admin-test-1",
       })
     );
     const auditJson = (await auditRes.json()) as {
@@ -436,7 +436,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
   it("Auto-routes low-confidence / insufficient-data explanations to NEEDS_OFFICER", async () => {
     const consentRes = await postConsent(
       makeReq("http://localhost/api/consent", {
-        user: "user-demo-3",
+        user: "user-test-3",
         body: {
           scopes: ["upi_summary"],
           purpose: "Thin file credit readiness",
@@ -452,14 +452,14 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     await postProfileBuild(
       makeReq("http://localhost/api/profile/build", {
-        user: "user-demo-3",
+        user: "user-test-3",
         body: { caseId, consentId: consent.id, personaRef: "thin-file-meera" },
       })
     );
 
     const explainRes = await postExplain(
       makeReq("http://localhost/api/explain", {
-        user: "user-demo-3",
+        user: "user-test-3",
         body: { caseId, lang: "or", simulate: "both_fail" },
       })
     );
@@ -475,7 +475,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     const auditRes = await getAdminAudit(
       makeReq(`http://localhost/api/admin/audit?caseId=${caseId}&action=LOW_CONFIDENCE_ESCALATION`, {
-        user: "admin-demo-1",
+        user: "admin-test-1",
       })
     );
     const auditJson = (await auditRes.json()) as { events: unknown[] };
@@ -488,7 +488,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     for (let i = 0; i < 3; i++) {
       const okRes = await getCases(
         makeReq("http://localhost/api/cases", {
-          user: "user-demo-1",
+          user: "user-test-1",
           ip: "10.10.0.55",
         })
       );
@@ -497,7 +497,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     const blockedRes = await getCases(
       makeReq("http://localhost/api/cases", {
-        user: "user-demo-1",
+        user: "user-test-1",
         ip: "10.10.0.55",
       })
     );
@@ -507,7 +507,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     process.env.RATE_LIMIT_PER_MIN = "30";
     const auditRes = await getAdminAudit(
       makeReq("http://localhost/api/admin/audit?action=RATE_LIMITED", {
-        user: "admin-demo-1",
+        user: "admin-test-1",
         ip: "10.10.0.99",
       })
     );
@@ -549,7 +549,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
   it("Supports assist mode, transcribe, referral creation, and health endpoint", async () => {
     const assistStart = await postAssistStart(
       makeReq("http://localhost/api/assist/start", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: {
           helperId: "CSC-OD-104",
           centreCode: "OD-CTC-104",
@@ -563,7 +563,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     const assistEnd = await postAssistEnd(
       makeReq("http://localhost/api/assist/end", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { helperId: "CSC-OD-104" },
       })
     );
@@ -572,7 +572,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
 
     const transcribeRes = await postTranscribe(
       makeReq("http://localhost/api/transcribe", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { textFallback: "Need kirana stock loan", lang: "en" },
       })
     );
@@ -592,7 +592,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
       new Request("http://localhost/api/transcribe", {
         method: "POST",
         headers: {
-          authorization: `Bearer ${getSeededBearerToken("user-demo-1")}`,
+          authorization: `Bearer ${getSeededBearerToken("user-test-1")}`,
         },
         body: form,
       })
@@ -605,7 +605,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     // Happy-path referral creation
     const cRes = await postConsent(
       makeReq("http://localhost/api/consent", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: {
           scopes: ["upi_summary", "bill_payments"],
           purpose: "Happy path referral test",
@@ -617,7 +617,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     const cJson = (await cRes.json()) as { consent: { id: string }; caseId: string };
     await postProfileBuild(
       makeReq("http://localhost/api/profile/build", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: {
           caseId: cJson.caseId,
           consentId: cJson.consent.id,
@@ -627,7 +627,7 @@ describe("CreditSetu Lite Backend APIs (Firebase Auth + Firestore)", () => {
     );
     const refRes = await postReferrals(
       makeReq("http://localhost/api/referrals", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId: cJson.caseId, lenderRef: "SAHAYOG-NBFC-02" },
       })
     );

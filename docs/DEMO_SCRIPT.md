@@ -1,11 +1,11 @@
-# 3-Minute Live Demo Script (`DEMO_SCRIPT.md`)
+# 3-Minute Live Walkthrough Script (`DEMO_SCRIPT.md`)
 
 > **Total Runtime**: **2 min 50 sec** (strictly `≤ 3:00`).  
 > **Setup Before Recording / Live Pitch**:
-> - Start app with `DEMO_MODE=true` (`npm run dev` or deployed Vercel URL).
+> - Start app against Firebase Emulators (`npm run emulators:start` + `npm run seed:test`) or the deployed Vercel production URL.
 > - Open two browser tabs side-by-side (or mobile viewport `390x844` + desktop viewport):
->   - **Tab 1 (Borrower / CSC Helper)**: `/`
->   - **Tab 2 (Officer / Admin Console)**: `/officer` (signed in with `officer@creditsetu.demo` / `demo-officer-2026`, switchable to `admin@creditsetu.demo`)
+>   - **Tab 1 (Borrower / CSC Helper)**: `/login`
+>   - **Tab 2 (Officer / Admin Console)**: `/officer/login` (signed in with a provisioned `officer` or `admin` account via `npm run create-staff`, or `test-officer@example.test` on local emulator)
 
 ---
 
@@ -36,7 +36,7 @@
 - **Screen**: Cash-Flow Profile & AI Explanation (`/journey`).
 - **Action**:
   1. Tap **Build Profile** (`POST /api/profile/build`): highlight the deterministic `0–100` readiness score, `ScoreBand` (`BUILDING`), 5 weighted factor bars (`income_stability`, `inflow_outflow_ratio`, `savings_regularity`, `bill_consistency`, `txn_diversity`), and illustrative *"May be eligible"* scheme cards (e.g., PM-SVANidhi).
-  2. Trigger **Failure Drill F1 / F2**: append `?simulate=groq_fail` (or select **Simulate Groq Down** in Demo Controls) and call **Explain in Odia** (`POST /api/explain`).
+  2. Trigger **Failure Drill F1 / F2**: append `?simulate=groq_fail` (or select **AI Fallback Simulation Mode** in Settings) and call **Explain in Odia** (`POST /api/explain`).
   3. Show the **Model Tier badge** switch seamlessly from Groq → **NVIDIA NIM** (`tier: "nvidia"`), and optionally click **Simulate Both AI Down** (`?simulate=both_fail`) to show **Tier 3 Deterministic Template** (`tier: "template"`) still delivering empathetic Odia reasons, 3 concrete next steps, and the mandatory disclaimer.
 - **Narration**: *"Scoring is 100% deterministic—never hallucinated by an LLM—and all PII is tokenized (`<USER_1>`, `<ACCT_1>`) before leaving our server. Watch what happens when Groq goes down: our circuit breaker fails over to NVIDIA NIM, and even if both APIs fail, deterministic Odia templates keep Lakshmi served."*
 
@@ -58,10 +58,10 @@
   1. Switch to **Tab 2 (`/officer`)**. Show Lakshmi's case in the priority queue (`NEEDS_OFFICER`, `slaDueAt` countdown, masked user ref, deterministic sub-scores, and AI tier badge).
   2. Enter a mandatory written officer reason (`≥ 15` chars): *"Verified 8 months steady UPI inflows and 13/18 utility bills; eligible for PM-SVANidhi ₹15,000 working-capital tranche."*
   3. Click **Approve** (`POST /api/officer/decision` → `APPROVED`).
-  4. Switch to **`/officer/audit`** (`GET /api/admin/audit` as `admin@creditsetu.demo`): show the chronological append-only trail (`ASSIST_STARTED` → `CONSENT_GIVEN` → `CONNECTOR_CALL` → `PROFILE_BUILT` → `AI_EXPLANATION` → `REFERRAL_CREATED` → `OFFICER_APPROVED`) with masked `actorRef` and zero raw PII.
+  4. Switch to **`/officer/audit`** (`GET /api/admin/audit` as provisioned `admin` user): show the chronological append-only trail (`ASSIST_STARTED` → `CONSENT_GIVEN` → `CONNECTOR_CALL` → `PROFILE_BUILT` → `AI_EXPLANATION` → `REFERRAL_CREATED` → `OFFICER_APPROVED`) with masked `actorRef` and zero raw PII.
 - **Narration**: *"AI never approves or rejects credit. Every referral lands in a human officer's SLA queue. Here, the officer approves with a mandatory written reason, and the entire journey is sealed in an append-only, PII-masked Postgres audit log. That is CreditSetu Lite."*
 
 ---
 
 ## Backup Cue (If Mic / Live API Is Unavailable on Stage)
-- Keep `DEMO_MODE=true` active and use the built-in Odia/Hindi quick-phrase chip (`provider: "fallback"`) + `?simulate=both_fail` to complete the entire 2m50s flow **100% offline/locally** with deterministic fidelity.
+- Use the built-in Odia/Hindi quick-phrase chip (`provider: "fallback"`) + `?simulate=both_fail` to complete the flow with deterministic templates when upstream AI providers are unreachable.

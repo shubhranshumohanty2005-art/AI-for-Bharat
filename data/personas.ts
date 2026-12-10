@@ -473,7 +473,7 @@ export const PERSONAS: readonly PersonaFixture[] = [
   },
   {
     ref: "inconsistent-data",
-    name: "Demo Drill Applicant (Synthetic)",
+    name: "Short-Tenure Drill Applicant (Synthetic)",
     occupation: "Unverified Micro-Trader",
     location: "Patna, Bihar",
     category: "unverified",

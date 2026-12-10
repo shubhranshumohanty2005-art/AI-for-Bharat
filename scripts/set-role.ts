@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ROLES, type Role } from "@/lib/contracts";
 import { maskActorRef } from "@/lib/audit/sanitize";
-import { ensureUser, updateUserProfile } from "@/lib/db/store";
+import { appendAuditEvent, ensureUser, updateUserProfile } from "@/lib/db/store";
 import { getAdminAuth } from "@/lib/firebase/admin";
 
 const USAGE = [
@@ -133,6 +133,20 @@ export async function assignUserRole(options: SetRoleOptions): Promise<{
   await updateUserProfile(userRecord.uid, {
     role: options.role,
     email,
+  });
+
+  await appendAuditEvent({
+    actorType: "admin",
+    actorRef: maskActorRef(userRecord.uid),
+    role: options.role,
+    action: "STAFF_ROLE_UPDATED",
+    modelTier: "none",
+    outputSummary: `Role updated to ${options.role}`,
+    metadata: {
+      previousRole:
+        typeof existingClaims.role === "string" ? existingClaims.role : null,
+      newRole: options.role,
+    },
   });
 
   return {

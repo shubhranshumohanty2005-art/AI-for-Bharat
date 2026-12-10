@@ -138,7 +138,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
   it("F1 & F2 & F7: Groq -> NVIDIA -> Template circuit breaker, JSON repair, and daily AI cap audit", async () => {
     const cRes = await postConsent(
       makeReq("http://localhost/api/consent", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: {
           scopes: ["upi_summary", "ledger", "bill_payments"],
           purpose: "AI fallback drill",
@@ -153,7 +153,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     };
     await postProfileBuild(
       makeReq("http://localhost/api/profile/build", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, consentId: consent.id, personaRef: "gig-rider" },
       })
     );
@@ -173,7 +173,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
 
     const repairRes = await postExplain(
       makeReq("http://localhost/api/explain", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, lang: "en" },
       })
     );
@@ -195,7 +195,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
 
     const nvidiaRes = await postExplain(
       makeReq("http://localhost/api/explain?simulate=groq_fail", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, lang: "en" },
       })
     );
@@ -222,7 +222,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     for (let i = 0; i < 3; i += 1) {
       await postExplain(
         makeReq("http://localhost/api/explain", {
-          user: "user-demo-1",
+          user: "user-test-1",
           body: { caseId, lang: "en" },
         })
       );
@@ -245,13 +245,13 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     ) as typeof fetch;
     await postExplain(
       makeReq("http://localhost/api/explain", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, lang: "en" },
       })
     );
     const capRes = await postExplain(
       makeReq("http://localhost/api/explain", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, lang: "hi" },
       })
     );
@@ -264,7 +264,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     const auditCap = await getAdminAudit(
       makeReq(
         `http://localhost/api/admin/audit?caseId=${caseId}&action=DAILY_AI_CAP_REACHED`,
-        { user: "admin-demo-1" }
+        { user: "admin-test-1" }
       )
     );
     const auditCapJson = (await auditCap.json()) as { events: unknown[] };
@@ -274,7 +274,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
   it("F4: Prompt injection & guardrail block write GUARDRAIL_BLOCK audit and mask PII", async () => {
     const cRes = await postConsent(
       makeReq("http://localhost/api/consent", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: {
           scopes: ["upi_summary", "ledger", "bill_payments"],
           purpose: "Guardrail drill",
@@ -289,7 +289,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     };
     await postProfileBuild(
       makeReq("http://localhost/api/profile/build", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, consentId: consent.id, personaRef: "gig-rider" },
       })
     );
@@ -320,7 +320,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
 
     const res = await postExplain(
       makeReq("http://localhost/api/explain", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: {
           caseId,
           lang: "en",
@@ -343,7 +343,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     const guardAudit = await getAdminAudit(
       makeReq(
         `http://localhost/api/admin/audit?caseId=${caseId}&action=GUARDRAIL_BLOCK`,
-        { user: "admin-demo-1" }
+        { user: "admin-test-1" }
       )
     );
     const guardJson = (await guardAudit.json()) as { events: unknown[] };
@@ -353,7 +353,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
   it("F5 & F6: Insufficient/contradictory data escalates cleanly and STT falls back gracefully", async () => {
     const cRes = await postConsent(
       makeReq("http://localhost/api/consent", {
-        user: "user-demo-3",
+        user: "user-test-3",
         body: {
           scopes: ["upi_summary", "ledger"],
           purpose: "F5 inconsistent data drill",
@@ -369,7 +369,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
 
     const pRes = await postProfileBuild(
       makeReq("http://localhost/api/profile/build", {
-        user: "user-demo-3",
+        user: "user-test-3",
         body: { caseId, consentId: consent.id, personaRef: "inconsistent-data" },
       })
     );
@@ -391,7 +391,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
 
     const eRes = await postExplain(
       makeReq("http://localhost/api/explain", {
-        user: "user-demo-3",
+        user: "user-test-3",
         body: { caseId, lang: "or" },
       })
     );
@@ -405,7 +405,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
 
     const sttRes = await postTranscribe(
       makeReq("http://localhost/api/transcribe", {
-        user: "user-demo-3",
+        user: "user-test-3",
         body: { textFallback: "ମୋତେ ଋଣ ଦରକାର", lang: "or" },
       })
     );
@@ -423,7 +423,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
   it("F3 & F9 & F10: Offline queue sync/dedupe, idempotent replay, session expiry, and mid-journey withdrawal", async () => {
     const cRes = await postConsent(
       makeReq("http://localhost/api/consent", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: {
           scopes: ["upi_summary", "bill_payments"],
           purpose: "Offline queue and idempotency drill",
@@ -438,12 +438,12 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     };
     await postProfileBuild(
       makeReq("http://localhost/api/profile/build", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, consentId: consent.id, personaRef: "veg-vendor" },
       })
     );
 
-    const bearer = getSeededBearerToken("user-demo-1");
+    const bearer = getSeededBearerToken("user-test-1");
     const m1 = await enqueue(
       "/api/referrals",
       "POST",
@@ -470,7 +470,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
 
     const replayRes = await postReferrals(
       makeReq("http://localhost/api/referrals", {
-        user: "user-demo-1",
+        user: "user-test-1",
         token: bearer,
         idempotencyKey: m1.idempotencyKey,
         body: { caseId, lenderRef: "SBI Micro-Enterprise Mudra Cell" },
@@ -487,14 +487,14 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
 
     const wRes = await postConsentWithdraw(
       makeReq("http://localhost/api/consent/withdraw", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { consentId: consent.id, caseId },
       })
     );
     expect(wRes.status).toBe(200);
     const afterWithdraw = await postExplain(
       makeReq("http://localhost/api/explain", {
-        user: "user-demo-1",
+        user: "user-test-1",
         body: { caseId, lang: "en" },
       })
     );
@@ -507,7 +507,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
   it("F8: Officer SLA overdue detection and SLA_BREACH audit event", async () => {
     const queueRes = await getOfficerQueue(
       makeReq("http://localhost/api/officer/queue?filter=sla_overdue", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
       })
     );
     expect(queueRes.status).toBe(200);
@@ -518,7 +518,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
 
     const decRes = await postOfficerDecision(
       makeReq("http://localhost/api/officer/decision", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
         body: {
           caseId: SEEDED_OVERDUE_CASE_ID,
           decision: "REJECTED",
@@ -530,7 +530,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     const auditRes = await getAdminAudit(
       makeReq(
         `http://localhost/api/admin/audit?caseId=${SEEDED_OVERDUE_CASE_ID}`,
-        { user: "admin-demo-1" }
+        { user: "admin-test-1" }
       )
     );
     const auditJson = (await auditRes.json()) as {
@@ -544,14 +544,14 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     expect(
       (
         await getOfficerQueue(
-          makeReq("http://localhost/api/officer/queue", { user: "user-demo-1" })
+          makeReq("http://localhost/api/officer/queue", { user: "user-test-1" })
         )
       ).status
     ).toBe(403);
     expect(
       (
         await getAdminAudit(
-          makeReq("http://localhost/api/admin/audit", { user: "user-demo-1" })
+          makeReq("http://localhost/api/admin/audit", { user: "user-test-1" })
         )
       ).status
     ).toBe(403);
@@ -559,7 +559,7 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
       (
         await getCaseById(
           makeReq(`http://localhost/api/cases/${SEEDED_USER2_CASE_ID}`, {
-            user: "user-demo-1",
+            user: "user-test-1",
           }),
           { params: Promise.resolve({ id: SEEDED_USER2_CASE_ID }) }
         )
@@ -570,19 +570,19 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
     const ip = "10.99.0.1";
     await getOfficerQueue(
       makeReq("http://localhost/api/officer/queue", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
         ip,
       })
     );
     await getOfficerQueue(
       makeReq("http://localhost/api/officer/queue", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
         ip,
       })
     );
     const limited = await getOfficerQueue(
       makeReq("http://localhost/api/officer/queue", {
-        user: "officer-demo-1",
+        user: "officer-test-1",
         ip,
       })
     );

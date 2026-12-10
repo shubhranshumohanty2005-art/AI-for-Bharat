@@ -75,7 +75,6 @@ export interface RedesignCopy {
     loginHeading: string;
     loginSubtitle: string;
     mobileTab: string;
-    demoTab: string;
     countryCode: string;
     mobileLabel: string;
     mobilePlaceholder: string;
@@ -83,10 +82,6 @@ export interface RedesignCopy {
     otpLabel: string;
     otpHint: string;
     verifyContinue: string;
-    demoHeading: string;
-    demoLabel: string;
-    demoPersonaLabel: string;
-    demoLoginBtn: string;
     assistedPrompt: string;
     assistedBtn: string;
     registerLinkPrompt: string;
@@ -283,7 +278,7 @@ const EN: RedesignCopy = {
     officerLogin: "Officer Portal",
   },
   hero: {
-    badge: "AI for Bharat · Synthetic Cash-Flow Demo",
+    badge: "AI for Bharat · Cash-Flow Readiness Platform",
     title: "Your Financial Future Starts Here.",
     subtitle:
       "Don't have a CIBIL score? Don't worry. Understand your credit profile, build your financial readiness and discover better borrowing opportunities with AI assistance.",
@@ -374,7 +369,7 @@ const EN: RedesignCopy = {
   },
   finalCta: {
     heading: "Start Building Your Financial Future Today.",
-    subtitle: "Explore the interactive demo with synthetic personas in under 2 minutes.",
+    subtitle: "Complete your consent-driven cash-flow readiness assessment in under 2 minutes.",
     button: "Get Started for Free",
   },
   footer: {
@@ -399,7 +394,6 @@ const EN: RedesignCopy = {
     loginHeading: "Welcome Back!",
     loginSubtitle: "Access your financial readiness dashboard.",
     mobileTab: "Mobile OTP Login",
-    demoTab: "Demo User (DEMO MODE)",
     countryCode: "+91",
     mobileLabel: "Mobile Number",
     mobilePlaceholder: "9876543210",
@@ -407,10 +401,6 @@ const EN: RedesignCopy = {
     otpLabel: "Enter 6-digit OTP",
     otpHint: "Sign in using your registered Firebase email & password",
     verifyContinue: "Verify & Continue",
-    demoHeading: "Preconfigured Synthetic User Account",
-    demoLabel: "DEMO MODE",
-    demoPersonaLabel: "Choose Synthetic Persona",
-    demoLoginBtn: "Continue with Demo User",
     assistedPrompt: "Need Help? Continue with an Assistant.",
     assistedBtn: "Enter Assisted Mode (CSC / Family)",
     registerLinkPrompt: "New to CreditSetu Lite?",
@@ -418,7 +408,7 @@ const EN: RedesignCopy = {
     officerSeparateNote: "Are you a bank/NBFC credit officer or compliance admin?",
     officerLinkText: "Go to Separate Officer Login",
     registerHeading: "Start Your Financial Journey.",
-    registerSubtitle: "Create your synthetic borrower profile in 30 seconds.",
+    registerSubtitle: "Create your borrower profile in 30 seconds.",
     fullNameLabel: "Full Name",
     fullNamePlaceholder: "e.g., Abhishek Mohanty",
     preferredLangLabel: "Preferred Language",
@@ -588,7 +578,7 @@ const EN: RedesignCopy = {
       heading: "Loan & Government Scheme Finder",
       subtitle: "Explore PM SVANidhi-style, Mudra-style, SHG-linkage, small business, and farmer assistance rules.",
       allCategories: "All Categories",
-      disclaimer: "Demo eligibility rules use synthetic data and indicate 'may be eligible' only — official sanction depends on partner bank & government verification.",
+      disclaimer: "Eligibility rules indicate 'may be eligible' only — official sanction depends on partner bank & government verification.",
       eligibilityCriteria: "Criteria Met",
       missingCriteria: "Criteria Still Needed",
       requiredDocs: "Typical Information Needed",
@@ -630,14 +620,14 @@ const EN: RedesignCopy = {
     settings: {
       heading: "Settings & Accessibility",
       personalInfo: "Borrower Profile",
-      personaSwitch: "Switch Synthetic Persona (Demo)",
+      personaSwitch: "Select Cash-Flow Reference Profile",
       accessibility: "Accessibility & Voice",
       speechSpeed: "Default Speech Speed",
       highContrast: "Extra High-Contrast Text",
       notifications: "Enable Application Status Alerts",
       assistedTitle: "Assisted Mode (CSC / Family Helper)",
-      devFailSim: "Dev Failure Drill Simulation",
-      resetAccount: "Reset Local Demo Data",
+      devFailSim: "AI Fallback Simulation Mode",
+      resetAccount: "Reset Local Preferences",
       logoutBtn: "Logout",
     },
   },
@@ -657,7 +647,7 @@ const HI: RedesignCopy = {
     officerLogin: "अधिकारी पोर्टल",
   },
   hero: {
-    badge: "AI फॉर भारत · सिंथेटिक कैश-फ़्लो डेमो",
+    badge: "AI फॉर भारत · कैश-फ़्लो तैयारी प्लेटफ़ॉर्म",
     title: "आपका आर्थिक भविष्य यहीं से शुरू होता है।",
     subtitle:
       "CIBIL स्कोर नहीं है? चिंता न करें। अपनी सहमति से अपना क्रेडिट प्रोफ़ाइल समझें, वित्तीय तैयारी बढ़ाएँ और AI सहायता से बेहतर ऋण विकल्प खोजें।",
@@ -721,7 +711,7 @@ const HI: RedesignCopy = {
   },
   finalCta: {
     heading: "आज ही अपना आर्थिक भविष्य बनाना शुरू करें।",
-    subtitle: "सिंथेटिक डेटा के साथ 2 मिनट में पूरा डेमो देखें।",
+    subtitle: "सहमति-आधारित कैश-फ़्लो मूल्यांकन 2 मिनट से कम समय में पूरा करें।",
     button: "मुफ़्त में शुरू करें",
   },
   auth: {
@@ -731,11 +721,9 @@ const HI: RedesignCopy = {
     loginHeading: "वापसी पर स्वागत है!",
     loginSubtitle: "अपने वित्तीय तैयारी डैशबोर्ड तक पहुँचें।",
     mobileTab: "मोबाइल OTP लॉगिन",
-    demoTab: "डेमो उपयोगकर्ता (DEMO MODE)",
     mobileLabel: "मोबाइल नंबर",
     sendOtp: "OTP भेजें",
     verifyContinue: "सत्यापित करें और आगे बढ़ें",
-    demoLoginBtn: "डेमो उपयोगकर्ता से आगे बढ़ें",
     assistedPrompt: "मदद चाहिए? सहायक के साथ जारी रखें।",
     assistedBtn: "सहायक मोड खोलें (CSC / परिवार)",
     registerLinkText: "नया खाता बनाएँ",
@@ -798,7 +786,7 @@ const OR: RedesignCopy = {
     officerLogin: "ଅଧିକାରୀ ପୋର୍ଟାଲ୍",
   },
   hero: {
-    badge: "AI ଫର୍ ଭାରତ · ସିନ୍ଥେଟିକ୍ କ୍ୟାସ୍-ଫ୍ଲୋ ଡେମୋ",
+    badge: "AI ଫର୍ ଭାରତ · କ୍ୟାସ୍-ଫ୍ଲୋ ପ୍ରସ୍ତୁତି ପ୍ଲାଟଫର୍ମ",
     title: "ଆପଣଙ୍କ ଆର୍ଥିକ ଭବିଷ୍ୟତ ଏଠାରୁ ଆରମ୍ଭ ହୁଏ।",
     subtitle:
       "CIBIL ସ୍କୋର ନାହିଁ କି? ଚିନ୍ତା କରନ୍ତୁ ନାହିଁ। ଆପଣଙ୍କ ସମ୍ମତି ସହିତ କ୍ରେଡିଟ୍ ପ୍ରୋଫାଇଲ୍ ବୁଝନ୍ତୁ, ଆର୍ଥିକ ପ୍ରସ୍ତୁତି ଗଢ଼ନ୍ତୁ ଏବଂ AI ସହାୟତାରେ ଉତ୍ତମ ଋଣ ସୁଯୋଗ ଖୋଜନ୍ତୁ।",
@@ -862,7 +850,7 @@ const OR: RedesignCopy = {
   },
   finalCta: {
     heading: "ଆଜିହିଁ ଆପଣଙ୍କ ଆର୍ଥିକ ଭବିଷ୍ୟତ ଗଢ଼ିବା ଆରମ୍ଭ କରନ୍ତୁ।",
-    subtitle: "ସିନ୍ଥେଟିକ୍ ତଥ୍ୟ ସହିତ 2 ମିନିଟରେ ସମ୍ପୂର୍ଣ୍ଣ ଡେମୋ ଦେଖନ୍ତୁ।",
+    subtitle: "ସମ୍ମତି-ଆଧାରିତ କ୍ୟାସ୍-ଫ୍ଲୋ ମୂଲ୍ୟାଙ୍କନ 2 ମିନିଟରୁ କମ୍ ସମୟରେ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ।",
     button: "ମାଗଣାରେ ଆରମ୍ଭ କରନ୍ତୁ",
   },
   auth: {
@@ -872,11 +860,9 @@ const OR: RedesignCopy = {
     loginHeading: "ସ୍ୱାଗତ!",
     loginSubtitle: "ଆପଣଙ୍କ ଆର୍ଥିକ ପ୍ରସ୍ତୁତି ଡ୍ୟାସବୋର୍ଡ ଖୋଲନ୍ତୁ।",
     mobileTab: "ମୋବାଇଲ୍ OTP ଲଗଇନ୍",
-    demoTab: "ଡେମୋ ବ୍ୟବହାରକାରୀ (DEMO MODE)",
     mobileLabel: "ମୋବାଇଲ୍ ନମ୍ବର",
     sendOtp: "OTP ପଠାନ୍ତୁ",
     verifyContinue: "ଯାଞ୍ଚ କରନ୍ତୁ ଓ ଆଗକୁ ବଢ଼ନ୍ତୁ",
-    demoLoginBtn: "ଡେମୋ ବ୍ୟବହାରକାରୀଙ୍କ ସହିତ ଆଗକୁ ବଢ଼ନ୍ତୁ",
     assistedPrompt: "ସାହାଯ୍ୟ ଦରକାର କି? ସହାୟକଙ୍କ ସହିତ ଜାରି ରଖନ୍ତୁ।",
     assistedBtn: "ସହାୟକ ମୋଡ୍ (CSC / ପରିବାର)",
     registerLinkText: "ନୂଆ ଖାତା ଖୋଲନ୍ତୁ",

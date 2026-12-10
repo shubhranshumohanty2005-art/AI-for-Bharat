@@ -52,4 +52,4 @@
 
 ### 2.4 Removed Variables
 - `DATABASE_URL` (Neon Postgres removed)
-- `DEMO_MODE` (Fake auth & in-memory DB bypass removed; seeded demo accounts live in real Firebase Auth + Firestore)
+- `DEMO_MODE` (Completely removed; production uses real Firebase Auth + Firestore and emulator tests use `USE_FIREBASE_EMULATOR=true` with `tests/fixtures/emulator-seed.ts`)
