@@ -6,6 +6,8 @@ import {
   ChevronDown,
   ChevronUp,
   Lightbulb,
+  Loader2,
+  RefreshCw,
   ShieldAlert,
   Square,
 } from "lucide-react";
@@ -40,15 +42,16 @@ const PLAN_STAGES = [
 ] as const;
 
 export default function RecommendationsPage() {
-  const { lang, session, explanation } = useBorrower();
+  const { lang, session, explanation, casesLoading, casesError, refreshCases } =
+    useBorrower();
   const copy = getRedesignCopy(lang).dashboard.recommendations;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [doneTasks, setDoneTasks] = useState<string[]>([]);
 
-  const storageKey = `creditsetu_plan90_${session?.userId ?? "demo"}`;
+  const storageKey = session ? `creditsetu_plan90_${session.userId}` : null;
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !storageKey) return;
     try {
       const raw = window.localStorage.getItem(storageKey);
       if (raw) setDoneTasks(JSON.parse(raw) as string[]);
@@ -60,7 +63,7 @@ export default function RecommendationsPage() {
   function toggleTask(id: string) {
     setDoneTasks((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      if (typeof window !== "undefined") {
+      if (typeof window !== "undefined" && storageKey) {
         window.localStorage.setItem(storageKey, JSON.stringify(next));
       }
       return next;
@@ -82,6 +85,33 @@ export default function RecommendationsPage() {
 
   return (
     <div className="space-y-6">
+      {casesLoading && (
+        <div
+          aria-busy="true"
+          className="flex items-center gap-2 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-xs font-bold text-brand-blue"
+        >
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>Loading personalized recommendations...</span>
+        </div>
+      )}
+
+      {casesError && !casesLoading && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger bg-status-danger-bg px-4 py-3 text-sm font-bold text-status-danger"
+        >
+          <span>Unable to sync recommendations ({casesError}).</span>
+          <button
+            type="button"
+            onClick={() => void refreshCases()}
+            className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-white px-3 py-1 text-xs font-extrabold text-status-danger"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      )}
+
       <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
         <h1 className="text-2xl font-black text-brand-blue">{copy.heading}</h1>
         <p className="mt-1 text-sm text-brand-ink-muted">{copy.subtitle}</p>

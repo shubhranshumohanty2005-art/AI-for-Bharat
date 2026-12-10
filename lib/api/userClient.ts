@@ -11,6 +11,7 @@ import type {
   SchemeMatch,
   SimulateFailureMode,
 } from "@/lib/contracts";
+import { getCurrentIdToken } from "@/lib/firebase/client";
 
 function makeIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -81,42 +82,19 @@ export const DEMO_LENDERS: readonly { id: string; name: string }[] = [
   { id: "lender-svanidhi-ulb", name: "PM SVANidhi ULB Partner Desk" },
 ];
 
-const DEMO_USER_STORAGE_KEY = "creditsetu_demo_user_id_v1";
 const ASSISTED_STORAGE_KEY = "creditsetu_assisted_session_v1";
 
-export function mapPersonaToDemoUserId(personaRef: string): string {
-  switch (personaRef) {
-    case "small-farmer":
-    case "tailor-shopkeeper":
-      return "user-demo-2";
-    case "inconsistent-data":
-    case "college-student":
-      return "user-demo-3";
-    default:
-      return "user-demo-1";
+/**
+ * Returns Authorization header with the current Firebase ID token, or an empty
+ * object when no user is signed in.
+ */
+export async function getAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getCurrentIdToken();
+  if (!token) {
+    return {};
   }
-}
-
-export function getActiveDemoUserId(): string {
-  if (typeof window === "undefined") return "user-demo-1";
-  const saved = window.localStorage.getItem(DEMO_USER_STORAGE_KEY)?.trim();
-  return saved || "user-demo-1";
-}
-
-export function setActiveDemoUserId(userId: string): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(DEMO_USER_STORAGE_KEY, userId);
-  if (typeof document !== "undefined") {
-    const payload = encodeURIComponent(JSON.stringify({ userId, role: "user" }));
-    document.cookie = `creditsetu_demo_session=${payload}; path=/; max-age=86400; SameSite=Lax`;
-  }
-}
-
-export function getUserAuthHeaders(userId?: string): Record<string, string> {
-  const effectiveUser = userId ?? getActiveDemoUserId();
   return {
-    "x-demo-user": effectiveUser,
-    "x-demo-role": "user",
+    Authorization: `Bearer ${token}`,
   };
 }
 
@@ -177,15 +155,15 @@ async function parseError(res: Response): Promise<UserApiError> {
 async function apiRequest<T>(
   url: string,
   options: {
-    method?: "GET" | "POST";
+    method?: "GET" | "POST" | "PATCH";
     body?: unknown;
-    userId?: string;
     idempotent?: boolean;
   } = {}
 ): Promise<T> {
+  const authHeaders = await getAuthHeaders();
   const headers: Record<string, string> = {
     Accept: "application/json",
-    ...getUserAuthHeaders(options.userId),
+    ...authHeaders,
   };
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -210,15 +188,12 @@ async function apiRequest<T>(
 
 export const realUserClient: UserJourneyApi = {
   async createConsent(input) {
-    const userId = input.userId || getActiveDemoUserId();
-    setActiveDemoUserId(userId);
     const data = await apiRequest<{
       consent: Consent;
       caseId: string;
       synthetic: true;
     }>("/api/consent", {
       method: "POST",
-      userId,
       idempotent: true,
       body: {
         scopes: input.scopes,
@@ -234,7 +209,6 @@ export const realUserClient: UserJourneyApi = {
   },
 
   async buildProfileAndExplain(input) {
-    const userId = input.consent.userId || getActiveDemoUserId();
     const built = await apiRequest<{
       profile: CashflowProfile;
       schemes: SchemeMatch[];
@@ -242,7 +216,6 @@ export const realUserClient: UserJourneyApi = {
       caseStatus: string;
     }>("/api/profile/build", {
       method: "POST",
-      userId,
       idempotent: true,
       body: {
         caseId: input.caseId,
@@ -257,7 +230,6 @@ export const realUserClient: UserJourneyApi = {
       escalated: boolean;
     }>("/api/explain", {
       method: "POST",
-      userId,
       idempotent: true,
       body: {
         caseId: input.caseId,
@@ -272,7 +244,6 @@ export const realUserClient: UserJourneyApi = {
       consent: Consent | null;
     }>(`/api/cases/${encodeURIComponent(input.caseId)}`, {
       method: "GET",
-      userId,
     });
 
     const hydratedCase: CaseSummary = {
@@ -290,13 +261,11 @@ export const realUserClient: UserJourneyApi = {
   },
 
   async submitReferral({ caseSummary, lenderRef }) {
-    const userId = caseSummary.userId || getActiveDemoUserId();
     const created = await apiRequest<{
       referral: Referral;
       caseStatus: string;
     }>("/api/referrals", {
       method: "POST",
-      userId,
       idempotent: true,
       body: {
         caseId: caseSummary.id,
@@ -309,7 +278,6 @@ export const realUserClient: UserJourneyApi = {
       consent: Consent | null;
     }>(`/api/cases/${encodeURIComponent(caseSummary.id)}`, {
       method: "GET",
-      userId,
     });
 
     return {
@@ -322,13 +290,11 @@ export const realUserClient: UserJourneyApi = {
   },
 
   async withdrawConsent({ consentId, caseId }) {
-    const userId = getActiveDemoUserId();
     const res = await apiRequest<{
       withdrawn: boolean;
       consentId: string;
     }>("/api/consent/withdraw", {
       method: "POST",
-      userId,
       idempotent: true,
       body: {
         consentId,
@@ -339,27 +305,22 @@ export const realUserClient: UserJourneyApi = {
   },
 
   async listCases() {
-    const userId = getActiveDemoUserId();
     const data = await apiRequest<{ cases: CaseSummary[] }>("/api/cases", {
       method: "GET",
-      userId,
     });
     return data.cases ?? [];
   },
 
   async getCase(caseId) {
-    const userId = getActiveDemoUserId();
     return apiRequest<{ case: CaseSummary; consent: Consent | null }>(
       `/api/cases/${encodeURIComponent(caseId)}`,
       {
         method: "GET",
-        userId,
       }
     );
   },
 
   async startAssist(input) {
-    const userId = getActiveDemoUserId();
     const res = await apiRequest<{
       helperId: string;
       displayLabel: string;
@@ -367,7 +328,6 @@ export const realUserClient: UserJourneyApi = {
       startedAt: string;
     }>("/api/assist/start", {
       method: "POST",
-      userId,
       idempotent: true,
       body: {
         helperId: input.helperId,
@@ -385,10 +345,8 @@ export const realUserClient: UserJourneyApi = {
   },
 
   async endAssist(input) {
-    const userId = getActiveDemoUserId();
     await apiRequest<{ assistedMode: false; endedAt: string }>("/api/assist/end", {
       method: "POST",
-      userId,
       idempotent: true,
       body: {
         helperId: input.helperId,

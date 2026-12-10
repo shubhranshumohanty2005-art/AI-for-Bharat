@@ -32,6 +32,7 @@ import {
 import { LANGS, type Lang, type SyncStatus } from "@/lib/contracts";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { getSyncLabel, getUiExtras } from "@/lib/i18n/ui";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
 
 function SyncBadge({
@@ -77,6 +78,7 @@ function SyncBadge({
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const auth = useAuth();
   const {
     ready,
     session,
@@ -89,6 +91,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     toggleOfflineSimulation,
     retrySync,
     notifications,
+    casesError,
+    refreshCases,
     error,
     clearError,
     logout,
@@ -112,7 +116,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     { href: "/dashboard/settings", label: copy.dashboard.sidebar.settings, icon: Settings },
   ];
 
-  if (!ready || !session) {
+  if (auth.loading || !ready || !auth.user || !session) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-blue">
         <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm">
@@ -195,7 +199,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </Link>
           <button
             type="button"
-            onClick={logout}
+            onClick={() => void logout()}
             className="flex min-h-touch w-full items-center gap-3 rounded-control bg-white/10 px-3.5 py-2.5 text-sm font-bold text-white hover:bg-red-600/80"
           >
             <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -332,6 +336,22 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+          {casesError && (
+            <div
+              role="alert"
+              className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger bg-status-danger-bg px-4 py-3 text-sm font-bold text-status-danger"
+            >
+              <span>Unable to sync your cases: {casesError}</span>
+              <button
+                type="button"
+                onClick={() => void refreshCases()}
+                className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-white px-3 py-1 text-xs font-extrabold text-status-danger hover:bg-red-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Retry
+              </button>
+            </div>
+          )}
           {error && (
             <div
               role="alert"

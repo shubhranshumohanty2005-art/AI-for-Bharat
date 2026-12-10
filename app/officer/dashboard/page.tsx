@@ -12,18 +12,19 @@ import {
   FolderKanban,
   HelpCircle,
   Inbox,
+  Loader2,
+  LogOut,
   RefreshCw,
   Search,
+  ShieldAlert,
   XCircle,
 } from "lucide-react";
 import type { CaseSummary } from "@/lib/contracts";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { fetchOfficerQueue, OfficerApiError } from "../_lib/api";
+import type { OfficerSession } from "../_lib/auth";
 import {
-  clearOfficerSession,
-  loadOfficerSession,
-  type OfficerSession,
-} from "../_lib/auth";
-import {
+  ensureMaskedRef,
   filterAndSortQueue,
   formatBandLabel,
   formatShortDateTime,
@@ -56,12 +57,26 @@ const QUICK_FILTERS: ReadonlyArray<{
 ];
 
 export default function OfficerDashboardPage() {
-  const [session, setSession] = useState<OfficerSession | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const auth = useAuth();
+  const effectiveRole = auth.role ?? auth.profile?.role ?? null;
+
+  const session: OfficerSession | null = useMemo(() => {
+    if (!auth.user || (effectiveRole !== "officer" && effectiveRole !== "admin")) {
+      return null;
+    }
+    return {
+      userId: auth.user.uid,
+      maskedRef:
+        auth.profile?.maskedRef ??
+        ensureMaskedRef(auth.user.uid, effectiveRole === "admin" ? "ADM" : "OFF"),
+      email: auth.user.email ?? auth.profile?.email ?? "",
+      role: effectiveRole,
+      authMode: "firebase",
+    };
+  }, [auth.profile?.email, auth.profile?.maskedRef, auth.user, effectiveRole]);
 
   const [allCases, setAllCases] = useState<CaseSummary[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
-  const [usingFallback, setUsingFallback] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,20 +84,14 @@ export default function OfficerDashboardPage() {
   const [sort, setSort] = useState<QueueSort>("priority");
   const [searchQuery, setSearchQuery] = useState("");
 
-  useEffect(() => {
-    setSession(loadOfficerSession());
-    setAuthReady(true);
-  }, []);
-
   const loadDashboard = useCallback(async () => {
     if (!session) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchOfficerQueue("all", "priority", session);
+      const res = await fetchOfficerQueue("all", "priority");
       setAllCases(res.cases);
       setCounts(res.counts);
-      setUsingFallback(res.usingFallback);
     } catch (err) {
       if (
         err instanceof OfficerApiError &&
@@ -109,10 +118,10 @@ export default function OfficerDashboardPage() {
     }
   }, [session, loadDashboard]);
 
-  function handleSignOut() {
-    clearOfficerSession();
-    setSession(null);
+  async function handleSignOut() {
+    await auth.signOut();
     setAllCases([]);
+    setCounts({});
   }
 
   const kpis = useMemo(() => {
@@ -155,18 +164,53 @@ export default function OfficerDashboardPage() {
     });
   }, [allCases, activeFilter, sort, searchQuery]);
 
-  if (!authReady) {
+  if (auth.loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink">
-        <p className="text-lg font-medium text-brand-blue">
-          Loading Officer Overview...
-        </p>
+        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm">
+          <Loader2 className="h-5 w-5 animate-spin text-brand-blue" aria-hidden="true" />
+          <p className="text-lg font-medium text-brand-blue">
+            Loading Officer Overview...
+          </p>
+        </div>
       </div>
     );
   }
 
+  if (!auth.user) {
+    return <OfficerLoginCard onSignedIn={() => {}} />;
+  }
+
   if (!session) {
-    return <OfficerLoginCard onSignedIn={setSession} />;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-brand-cream px-4 text-brand-ink">
+        <div className="max-w-md space-y-4 rounded-card border border-red-300 bg-brand-surface p-6 text-center shadow-sm">
+          <ShieldAlert className="mx-auto h-10 w-10 text-status-danger" aria-hidden="true" />
+          <h1 className="text-xl font-bold text-brand-blue">
+            Officer or Admin Role Required
+          </h1>
+          <p className="text-sm text-brand-ink-muted">
+            Your current account has role <code>{effectiveRole ?? "user"}</code>. Please sign in with an Officer or Compliance Admin account.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-bold text-white hover:bg-brand-blue-dark"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              Sign Out &amp; Switch Account
+            </button>
+            <Link
+              href="/dashboard"
+              className="inline-flex min-h-touch items-center rounded-control border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-brand-blue hover:bg-brand-muted"
+            >
+              Borrower Dashboard
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const kpiCards: ReadonlyArray<{
@@ -241,9 +285,8 @@ export default function OfficerDashboardPage() {
     <OfficerShell
       session={session}
       activeNav="overview"
-      usingFallback={usingFallback}
-      onSignOut={handleSignOut}
-      onSwitchSession={setSession}
+      usingFallback={false}
+      onSignOut={() => void handleSignOut()}
     >
       <section aria-labelledby="officer-overview-heading" className="space-y-6">
         {/* Top Header */}
