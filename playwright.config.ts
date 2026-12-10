@@ -26,6 +26,7 @@ export default defineConfig({
     timeout: 120000,
     env: {
       APP_ENV: "test",
+      RATE_LIMIT_PER_MIN: "300",
       USE_FIREBASE_EMULATOR: "true",
       FIREBASE_PROJECT_ID: "ai-for-bharat-8dee3",
       FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
