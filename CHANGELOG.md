@@ -7,14 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Scheduled Firestore automated backup/export pipeline.
+
+## [1.1.0] - 2026-12-10
+
 ### Added
 
 - End-to-end **Google Sign-In** (`GoogleAuthProvider`) on `/login`, `/register`, and `/officer/login` with trilingual UI (`en` / `hi` / `or`), `signInWithPopup` + `signInWithRedirect` / `getRedirectResult` fallback, and automatic `linkWithCredential` prompt on `auth/account-exists-with-different-credential`.
 - Idempotent `POST /api/auth/profile` deriving UID/email/provider (`authProvider`, `providers[]`, `emailVerified`) strictly from verified ID tokens and forcing `role: "user"` server-side.
 - Lightweight `CompleteProfileCard` onboarding step in `DashboardShell` prompting new Google borrowers for 10-digit mobile number, language, and category (`PATCH /api/auth/profile`).
 - Strict `officer` / `admin` role enforcement for Google logins on `/officer/login` and updated CSP + `/__/auth/:path*` rewrites in `next.config.ts`.
-
-- Scheduled Firestore automated backup/export pipeline.
 
 ## [1.0.0] - 2026-12-10
 
