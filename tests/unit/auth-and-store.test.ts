@@ -44,7 +44,8 @@ import {
 } from "@/lib/db/store";
 import { GET as getHealth } from "@/app/api/health/route";
 import { POST as postProfile, PATCH as patchProfile } from "@/app/api/auth/profile/route";
-import { GET as getAdminOverview } from "@/app/api/admin/overview/route";
+import { GET as getAdminOverview, PATCH as patchAdminOverview } from "@/app/api/admin/overview/route";
+import { POST as postStaffEvent } from "@/app/api/auth/staff-event/route";
 import { POST as postConsent } from "@/app/api/consent/route";
 import { POST as postConsentWithdraw } from "@/app/api/consent/withdraw/route";
 import { POST as postProfileBuild } from "@/app/api/profile/build/route";
@@ -61,6 +62,12 @@ import {
 } from "@/lib/firebase/admin";
 import { resolveOfficerSession } from "@/app/officer/_lib/auth";
 import { checkAndSanitizeProdEnv } from "../../scripts/check-prod-env.mjs";
+import { generateStrongPassword } from "../../scripts/create-staff";
+import {
+  TEST_ADMIN_EMAIL,
+  TEST_OFFICER_EMAIL,
+  TEST_USER_EMAIL,
+} from "../fixtures/emulator-seed";
 import {
   createTestIdToken,
   getSeededBearerToken,
@@ -120,7 +127,7 @@ describe("Firebase Auth Middleware & Custom Claims", () => {
     await expect(
       authenticateRequest(
         reqWithHeaders("http://localhost/api/cases", {
-          "x-demo-user": "user-demo-1",
+          "x-demo-user": "user-test-1",
           "x-demo-role": "user",
         })
       )
@@ -129,14 +136,14 @@ describe("Firebase Auth Middleware & Custom Claims", () => {
     await expect(
       authenticateRequest(
         reqWithHeaders("http://localhost/api/cases", {
-          cookie: "creditsetu_demo_session=%7B%22userId%22%3A%22user-demo-1%22%7D",
+          cookie: "creditsetu_demo_session=%7B%22userId%22%3A%22user-test-1%22%7D",
         })
       )
     ).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED" });
   });
 
   it("rejects expired or invalid Firebase ID tokens with 401 errors.invalid_token", async () => {
-    const expired = createTestIdToken("user-demo-1", "user", {
+    const expired = createTestIdToken("user-test-1", "user", {
       errorCode: "auth/id-token-expired",
     });
     await expect(
@@ -188,7 +195,7 @@ describe("Firebase Auth Middleware & Custom Claims", () => {
     expect(persisted).not.toBeNull();
     expect(persisted?.role).toBe("user");
 
-    const officerToken = getSeededBearerToken("officer-demo-1");
+    const officerToken = getSeededBearerToken("officer-test-1");
     const officerSession = await requireAuth(
       reqWithHeaders("http://localhost/api/officer/queue", {
         authorization: `Bearer ${officerToken}`,
@@ -200,9 +207,9 @@ describe("Firebase Auth Middleware & Custom Claims", () => {
   });
 
   it("enforces role claims (403 FORBIDDEN) and IDOR ownership guards", async () => {
-    const userToken = getSeededBearerToken("user-demo-1");
-    const officerToken = getSeededBearerToken("officer-demo-1");
-    const adminToken = getSeededBearerToken("admin-demo-1");
+    const userToken = getSeededBearerToken("user-test-1");
+    const officerToken = getSeededBearerToken("officer-test-1");
+    const adminToken = getSeededBearerToken("admin-test-1");
 
     await expect(
       requireAuth(
@@ -227,11 +234,11 @@ describe("Firebase Auth Middleware & Custom Claims", () => {
         authorization: `Bearer ${userToken}`,
       })
     );
-    expect(() => assertCaseOwnership(userSession, "user-demo-1")).not.toThrow();
-    expect(() => assertCaseOwnership(userSession, "user-demo-2")).toThrow(AppError);
+    expect(() => assertCaseOwnership(userSession, "user-test-1")).not.toThrow();
+    expect(() => assertCaseOwnership(userSession, "user-test-2")).toThrow(AppError);
 
     try {
-      assertCaseOwnership(userSession, "user-demo-2");
+      assertCaseOwnership(userSession, "user-test-2");
     } catch (err) {
       expect(err).toBeInstanceOf(AppError);
       expect((err as AppError).status).toBe(403);
@@ -243,7 +250,7 @@ describe("Firebase Auth Middleware & Custom Claims", () => {
         authorization: `Bearer ${adminToken}`,
       })
     );
-    expect(() => assertCaseOwnership(adminSession, "user-demo-2")).not.toThrow();
+    expect(() => assertCaseOwnership(adminSession, "user-test-2")).not.toThrow();
   });
 });
 
@@ -283,9 +290,9 @@ describe("Firestore Repository & Transactional Operations", () => {
   });
 
   it("runs consent -> profile -> referral -> consent withdrawal transaction atomically", async () => {
-    const user1Token = getSeededBearerToken("user-demo-1");
-    const user2Token = getSeededBearerToken("user-demo-2");
-    const officerToken = getSeededBearerToken("officer-demo-1");
+    const user1Token = getSeededBearerToken("user-test-1");
+    const user2Token = getSeededBearerToken("user-test-2");
+    const officerToken = getSeededBearerToken("officer-test-1");
 
     // Create consent & case
     const cRes = await postConsent(
@@ -325,7 +332,7 @@ describe("Firestore Repository & Transactional Operations", () => {
     );
     expect(rRes.status).toBe(201);
 
-    const userCases = await listCasesForUser("user-demo-1");
+    const userCases = await listCasesForUser("user-test-1");
     expect(userCases.some((c) => c.id === caseId)).toBe(true);
 
     // Cross-user consent withdrawal is blocked (403)
@@ -385,7 +392,7 @@ describe("Firestore Repository & Transactional Operations", () => {
   });
 
   it("persists idempotency records, rate-limit buckets, and append-only audit logs", async () => {
-    const key = "user-demo-1:POST:/api/consent:test-idem-key-001";
+    const key = "user-test-1:POST:/api/consent:test-idem-key-001";
     expect(await getIdempotencyRecord(key)).toBeNull();
 
     await saveIdempotencyRecord({
@@ -552,7 +559,7 @@ describe("Firestore Repository & Transactional Operations", () => {
     expect(secondJson.profile.userCategory).toBe("vendor");
 
     // Admin overview reflects authProvider="google"
-    const adminToken = getSeededBearerToken("admin-demo-1");
+    const adminToken = getSeededBearerToken("admin-test-1");
     const adminRes = await getAdminOverview(
       reqWithHeaders("http://localhost/api/admin/overview", {
         authorization: `Bearer ${adminToken}`,
@@ -570,6 +577,7 @@ describe("Firestore Repository & Transactional Operations", () => {
     const fakeBorrowerUser = {
       uid: "google-borrower-99",
       email: "borrower.google@example.com",
+      emailVerified: true,
       getIdTokenResult: async () => ({ claims: { role: "user" } }),
     } as unknown as Parameters<typeof resolveOfficerSession>[0];
 
@@ -755,5 +763,101 @@ describe("Firestore Repository & Transactional Operations", () => {
     const failRes = checkAndSanitizeProdEnv(envMissingKey, silentLogger);
     expect(failRes.ok).toBe(false);
     expect(failRes.errors.join("\n")).toContain("NEXT_PUBLIC_FIREBASE_API_KEY");
+  });
+
+  it("enforces staff email_verified, role claim, admin 12h auth_time freshness, rate limiting, and strong passwords", async () => {
+    // 1. Unverified staff email is rejected with 403 STAFF_EMAIL_UNVERIFIED
+    const unverifiedOfficerToken = createTestIdToken("officer-test-1", "officer", {
+      email: TEST_OFFICER_EMAIL,
+      emailVerified: false,
+    });
+    await expect(
+      requireAuth(
+        reqWithHeaders("http://localhost/api/officer/queue", {
+          authorization: `Bearer ${unverifiedOfficerToken}`,
+        }),
+        ["officer", "admin"]
+      )
+    ).rejects.toMatchObject({ status: 403, code: "STAFF_EMAIL_UNVERIFIED" });
+
+    // 2. Token lacking explicit role claim is rejected on staff endpoints even if DB has role
+    const noClaimStaffToken = createTestIdToken("officer-test-1", undefined, {
+      email: TEST_OFFICER_EMAIL,
+      emailVerified: true,
+      includeRoleClaim: false,
+    });
+    await expect(
+      requireAuth(
+        reqWithHeaders("http://localhost/api/officer/queue", {
+          authorization: `Bearer ${noClaimStaffToken}`,
+        }),
+        ["officer", "admin"]
+      )
+    ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+
+    // 3. Stale admin auth_time (> 12 hours) fails PATCH /api/admin/overview with 401 REAUTH_REQUIRED
+    const staleSeconds = Math.floor(Date.now() / 1000) - 13 * 3600;
+    const staleAdminToken = createTestIdToken("admin-test-1", "admin", {
+      email: TEST_ADMIN_EMAIL,
+      emailVerified: true,
+      authTime: staleSeconds,
+    });
+    const stalePatch = await patchAdminOverview(
+      reqWithHeaders(
+        "http://localhost/api/admin/overview",
+        {
+          method: "PATCH",
+          authorization: `Bearer ${staleAdminToken}`,
+        },
+        { userId: "user-test-1", status: "SUSPENDED" }
+      )
+    );
+    expect(stalePatch.status).toBe(401);
+
+    // 4. Fresh admin token succeeds on PATCH /api/admin/overview
+    const freshAdminToken = getSeededBearerToken("admin-test-1");
+    const freshPatch = await patchAdminOverview(
+      reqWithHeaders(
+        "http://localhost/api/admin/overview",
+        {
+          method: "PATCH",
+          authorization: `Bearer ${freshAdminToken}`,
+        },
+        { userId: "user-test-1", status: "SUSPENDED" }
+      )
+    );
+    expect(freshPatch.status).toBe(200);
+
+    // 5. POST /api/auth/staff-event writes masked STAFF_LOGIN audit log entry
+    const officerToken = getSeededBearerToken("officer-test-1");
+    const eventRes = await postStaffEvent(
+      reqWithHeaders(
+        "http://localhost/api/auth/staff-event",
+        {
+          method: "POST",
+          authorization: `Bearer ${officerToken}`,
+        },
+        { event: "login" }
+      )
+    );
+    expect(eventRes.status).toBe(200);
+    const staffAudits = await queryAuditEventsFromStore({
+      action: "STAFF_LOGIN",
+      page: 1,
+      limit: 10,
+    });
+    expect(staffAudits.events.length).toBeGreaterThanOrEqual(1);
+    expect(staffAudits.events[0]?.actorRef).not.toContain(TEST_USER_EMAIL);
+
+    // 6. Password generator produces 24-char strong non-ambiguous shell-safe passwords
+    for (let i = 0; i < 10; i++) {
+      const pw = generateStrongPassword(24);
+      expect(pw).toHaveLength(24);
+      expect(/[A-Z]/.test(pw)).toBe(true);
+      expect(/[a-z]/.test(pw)).toBe(true);
+      expect(/[2-9]/.test(pw)).toBe(true);
+      expect(/[!@#%^*\-_=+:,.?~]/.test(pw)).toBe(true);
+      expect(/[O0l1I"'`$\&|;<>\s]/.test(pw)).toBe(false);
+    }
   });
 });

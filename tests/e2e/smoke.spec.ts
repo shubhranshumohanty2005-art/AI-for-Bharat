@@ -1,4 +1,10 @@
 import { expect, test } from "@playwright/test";
+import {
+  TEST_ADMIN_EMAIL,
+  TEST_FIXTURE_PASSWORD,
+  TEST_OFFICER_EMAIL,
+  TEST_USER_EMAIL,
+} from "../fixtures/emulator-seed";
 
 test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () => {
   test("borrower signs in via Firebase Auth /login, grants consent, runs assessment & AI explainer, and withdraws consent", async ({
@@ -10,17 +16,12 @@ test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () =>
     await page.goto("/");
     await expect(page.getByText(/SYNTHETIC DATA/i).first()).toBeVisible();
 
-    // 2. Borrower Firebase Auth login via /login seeded demo account tab
-    await page.goto("/login?tab=demo");
-    const demoTab = page.getByRole("button", { name: /Demo|Quick Demo/i }).first();
-    if (await demoTab.isVisible().catch(() => false)) {
-      await demoTab.click();
-    }
-
-    const demoLoginBtn = page.getByRole("button", {
-      name: /Demo|Quick Demo|Continue|Sign In/i,
-    });
-    await demoLoginBtn.last().click();
+    // 2. Borrower Firebase Auth login via /login (no demo controls present)
+    await page.goto("/login");
+    await expect(page.getByRole("button", { name: /Demo User|Quick Demo/i })).toHaveCount(0);
+    await page.locator("#login-email").fill(TEST_USER_EMAIL);
+    await page.locator("#login-password").fill(TEST_FIXTURE_PASSWORD);
+    await page.locator('button[type="submit"]').click();
 
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
 
@@ -74,11 +75,10 @@ test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () =>
   }) => {
     test.setTimeout(90_000);
 
-    await page.goto("/login?tab=demo");
-    await page
-      .getByRole("button", { name: /Demo|Quick Demo|Continue|Sign In/i })
-      .last()
-      .click();
+    await page.goto("/login");
+    await page.locator("#login-email").fill(TEST_USER_EMAIL);
+    await page.locator("#login-password").fill(TEST_FIXTURE_PASSWORD);
+    await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
 
     await page.goto("/dashboard/consent");
@@ -126,9 +126,12 @@ test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () =>
   }) => {
     test.setTimeout(90_000);
 
-    // 1. Sign in as seeded Demo Officer via Firebase Auth on /officer/login
+    // 1. Sign in as Officer via Firebase Auth email+password on /officer/login (zero quick-demo buttons)
     await page.goto("/officer/login");
-    await page.getByRole("button", { name: /Demo Officer/i }).click();
+    await expect(page.getByRole("button", { name: /Quick Demo/i })).toHaveCount(0);
+    await page.locator("#officer-email").fill(TEST_OFFICER_EMAIL);
+    await page.locator("#officer-password").fill(TEST_FIXTURE_PASSWORD);
+    await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/\/officer\/(dashboard|queue)/, {
       timeout: 15_000,
     });
@@ -170,13 +173,15 @@ test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () =>
       timeout: 15_000,
     });
 
-    // 4. Sign in as seeded Demo Admin on /officer/login and inspect Audit Log
+    // 4. Sign in as Admin on /officer/login and inspect Audit Log
     await page.goto("/officer/login");
     const signOutBtn = page.getByRole("button", { name: /Sign Out/i });
     if (await signOutBtn.isVisible().catch(() => false)) {
       await signOutBtn.click();
     }
-    await page.getByRole("button", { name: /Demo Admin/i }).click();
+    await page.locator("#officer-email").fill(TEST_ADMIN_EMAIL);
+    await page.locator("#officer-password").fill(TEST_FIXTURE_PASSWORD);
+    await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/\/(admin\/dashboard|officer\/audit)/, {
       timeout: 15_000,
     });
@@ -191,7 +196,7 @@ test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () =>
     page,
   }) => {
     test.setTimeout(90_000);
-    const uniqueEmail = `qa-user-${Date.now()}@creditsetu.demo`;
+    const uniqueEmail = `qa-user-${Date.now()}@example.test`;
 
     // 1. Register new borrower via Firebase Auth + Firestore profile
     await page.goto("/register");
