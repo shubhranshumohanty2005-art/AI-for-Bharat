@@ -1,0 +1,63 @@
+# Changelog
+
+All notable changes to **CreditSetu Lite** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+- Optional Google OAuth social sign-in on borrower portal.
+- Scheduled Firestore automated backup/export pipeline.
+
+## [1.0.0] - 2026-12-10
+
+First stable release of **AI-for-Bharat / CreditSetu Lite** migrated end-to-end from Neon PostgreSQL / Drizzle ORM and `DEMO_MODE` bypasses to **Firebase Authentication** and **Cloud Firestore**.
+
+### Added
+
+- **Firebase Authentication (`firebase` v11 modular client + `firebase-admin` v13 server):**
+  - Root `AuthProvider` (`components/auth/AuthProvider.tsx`) with `onAuthStateChanged`, `onIdTokenChanged`, `getIdToken`, password reset (`sendPasswordResetEmail`), and `GET/POST/PATCH /api/auth/profile`.
+  - Custom `role` claim enforcement (`user | officer | admin`) on `/dashboard/*`, `/officer/*`, `/admin/*`, and all protected API routes.
+  - CLI role management script (`scripts/set-role.ts` / `npm run set-role`) updating both Firebase Auth custom claims and `users/{uid}.role`.
+- **Cloud Firestore Data Layer (`lib/firebase/admin.ts`, `lib/db/firestore.ts`, `lib/db/store.ts`):**
+  - Complete persistence across 10 collections: `users`, `helpers`, `consents`, `profiles`, `cases`, `referrals`, `officer_actions`, `audit_log`, `idempotency_keys`, `rate_limits`.
+  - Read-before-write Firestore transactions for consent creation, atomic consent withdrawal cascade, profile computation, referral submission, officer decisions, and rate-limit buckets.
+  - Denormalized `cases.maskedUserRef`, `referrals.userId`, and `audit_log.actorRefLower` fields plus 7 composite indexes (`firestore.indexes.json`).
+- **Firebase Infra & Emulator Suite:**
+  - `firebase.json` and `.firebaserc` configuring Auth (`127.0.0.1:9099`), Firestore (`127.0.0.1:8080`), and Emulator UI (`127.0.0.1:4000`).
+  - `firestore.rules` enforcing deny-by-default access, owner/staff scoping, role self-escalation prevention, and append-only `audit_log`.
+- **Seeding, Migration & Developer Tooling:**
+  - Idempotent `scripts/seed.ts` (`npm run seed`, `npm run seed:reset`) creating 6 Firebase Auth demo accounts with custom claims and relationally consistent domain records across all 10 Firestore collections.
+  - `scripts/migrate-from-postgres.ts` with `--dry-run` support for migrating legacy PostgreSQL dumps to Cloud Firestore.
+  - Windows one-click launcher (`run.bat`) and unified `npm run dev:all` script.
+  - Vercel production deployment configuration and updated `next.config.ts` CSP directives for Firebase Auth/Firestore and emulators.
+- **Verification & Automated Test Suites:**
+  - `tests/rules/firestore.rules.test.ts` (`npm run test:rules`) verifying security rules against the Firestore Emulator (`10/10` passing).
+  - `tests/unit/auth-and-store.test.ts` and `tests/unit/helpers/firebaseTestMock.ts` (`102/102` Vitest unit tests passing).
+  - Updated Playwright mobile-chromium E2E suite (`tests/e2e/smoke.spec.ts`, `4/4` passing against Auth + Firestore Emulators).
+
+### Changed
+
+- Migrated borrower (`/login`, `/register`, `/dashboard/*`) and staff (`/officer/login`, `/officer/*`, `/admin/*`) flows to attach live `Authorization: Bearer <idToken>` headers on every API call and offline queue sync flush.
+- Updated `GET /api/admin/overview` (plus added `PATCH`) to read and persist real Firestore `users` status instead of static `DEMO_USERS_BY_ID`.
+- Updated `README.md`, `.env.example`, `.gitignore`, `playwright.config.ts`, and `.github/workflows/ci.yml` for Firebase Auth + Firestore.
+
+### Removed
+
+- Neon PostgreSQL (`@neondatabase/serverless`), Drizzle ORM (`drizzle-orm`, `drizzle-kit`), `drizzle.config.ts`, `db/schema.ts`, `db/migrations/0000_init.sql`, `db/seed.ts`, and `lib/db/client.ts`.
+- `DEMO_MODE` auth bypasses, `x-demo-user` / `x-demo-role` headers, `creditsetu_demo_session` cookies, hardcoded `123456` OTP checks, and `app/officer/_lib/mockFallback.ts`.
+
+### Security
+
+- Enforced strict server-side `verifyIdToken` authentication on all protected API endpoints; legacy demo headers/cookies now return `401 UNAUTHORIZED`.
+- Added in-transaction consent/case `WITHDRAWN` checks (`StoreStateError`) in `saveProfileAndUpdateCase`, `saveExplanationAndUpdateCase`, and `createReferralAndUpdateCase` to prevent TOCTOU resurrection after consent withdrawal.
+- Added portal role guards on `/dashboard/*` (borrower-only) and `/officer/cases/[id]` (officer-only).
+
+### Fixed
+
+- Fixed `recordOfficerDecision` to clear `needsHuman` on `APPROVED` / `REJECTED` decisions so resolved cases exit the `needs_human` queue.
+- Fixed cross-consent `caseId` check in `withdrawConsentTransaction` so withdrawing consent `C1` cannot close a case belonging to consent `C2`.
+- Fixed `OfficerLoginCard` inline error persistence when a non-privileged borrower attempts to sign into staff portals.
+- Fixed `/dashboard/schemes` empty-search state and `/dashboard/settings` hardcoded fallback string.
+- Fixed gRPC proxy tunneling (`NO_PROXY=127.0.0.1,localhost`) when connecting Admin SDK to local Firebase Emulators.
