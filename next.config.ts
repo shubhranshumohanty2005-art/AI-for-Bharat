@@ -21,11 +21,12 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://accounts.google.com https://www.gstatic.com http://127.0.0.1:9099 http://localhost:9099",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
+      "img-src 'self' data: blob: https://*.googleusercontent.com https://www.gstatic.com",
       "font-src 'self' data:",
-      "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080 http://localhost:9099 http://localhost:8080 https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api.groq.com https://integrate.api.nvidia.com",
+      "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080 http://localhost:9099 http://localhost:8080 https://*.googleapis.com https://*.firebaseio.com https://accounts.google.com https://apis.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api.groq.com https://integrate.api.nvidia.com",
+      "frame-src 'self' https://*.firebaseapp.com https://*.google.com http://127.0.0.1:9099 http://localhost:9099",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -36,6 +37,16 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  async rewrites() {
+    const projectId =
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "ai-for-bharat-8dee3";
+    return [
+      {
+        source: "/__/auth/:path*",
+        destination: `https://${projectId}.firebaseapp.com/__/auth/:path*`,
+      },
+    ];
+  },
   async headers() {
     return [
       {

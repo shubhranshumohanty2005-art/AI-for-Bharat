@@ -8,7 +8,22 @@ export interface AuthSession {
   role: Role;
   maskedRef: string;
   email: string | null;
+  tokenName?: string | null;
+  signInProvider?: string | null;
+  authProvider?: string | null;
+  emailVerified?: boolean;
   authMode: "firebase";
+}
+
+export interface AuthenticateOptions {
+  skipEnsureUser?: boolean;
+}
+
+function normalizeAuthProvider(signInProvider: string | null): string {
+  if (signInProvider === "google.com") return "google";
+  if (signInProvider === "password") return "password";
+  if (signInProvider && signInProvider.length > 0) return signInProvider;
+  return "password";
 }
 
 export class AppError extends Error {
@@ -47,7 +62,10 @@ function isValidRole(value: unknown): value is Role {
  * Verifies the Firebase Bearer ID token, resolves the user's canonical role,
  * ensures a corresponding `users/{uid}` document exists, and returns AuthSession.
  */
-export async function authenticateRequest(req: Request): Promise<AuthSession> {
+export async function authenticateRequest(
+  req: Request,
+  options?: AuthenticateOptions
+): Promise<AuthSession> {
   const authHeader = req.headers.get("authorization");
   if (!authHeader || !authHeader.toLowerCase().startsWith("bearer ")) {
     throw new AppError(401, "UNAUTHORIZED", "errors.unauthorized");
@@ -83,29 +101,52 @@ export async function authenticateRequest(req: Request): Promise<AuthSession> {
   }
 
   const email = typeof decoded.email === "string" ? decoded.email : null;
+  const tokenName =
+    typeof decoded.name === "string" && decoded.name.trim().length > 0
+      ? decoded.name.trim()
+      : null;
+  const rawProvider = (
+    decoded.firebase as { sign_in_provider?: unknown } | undefined
+  )?.sign_in_provider;
+  const signInProvider =
+    typeof rawProvider === "string" && rawProvider.length > 0
+      ? rawProvider
+      : null;
+  const authProvider = normalizeAuthProvider(signInProvider);
+  const emailVerified = decoded.email_verified === true;
   const maskedRef = maskActorRef(decoded.uid);
 
-  const ensured = await ensureUser({
-    id: decoded.uid,
-    role,
-    maskedRef,
-    email,
-  });
+  const ensured = options?.skipEnsureUser
+    ? null
+    : await ensureUser({
+        id: decoded.uid,
+        role,
+        maskedRef,
+        email,
+        authProvider,
+        providers: signInProvider ? [signInProvider] : undefined,
+        emailVerified,
+      });
 
   return {
     userId: decoded.uid,
     role,
     maskedRef: ensured?.maskedRef ?? maskedRef,
     email,
+    tokenName,
+    signInProvider,
+    authProvider,
+    emailVerified,
     authMode: "firebase",
   };
 }
 
 export async function requireAuth(
   req: Request,
-  allowedRoles?: readonly Role[]
+  allowedRoles?: readonly Role[],
+  options?: AuthenticateOptions
 ): Promise<AuthSession> {
-  const session = await authenticateRequest(req);
+  const session = await authenticateRequest(req, options);
   if (allowedRoles && !allowedRoles.includes(session.role)) {
     throw new AppError(403, "FORBIDDEN", "errors.forbidden", {
       requiredRoles: allowedRoles,

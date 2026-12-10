@@ -56,6 +56,8 @@ interface AdminOverviewData {
     preferredLang: string;
     personaRef: string | null;
     status: string;
+    authProvider?: string;
+    providers?: string[];
   }>;
   officers: Array<{
     id: string;
@@ -408,7 +410,8 @@ export default function AdminDashboardPage() {
                       <div>
                         <p className="font-bold text-brand-blue">{u.maskedRef}</p>
                         <p className="text-brand-ink-muted">
-                          Persona: {u.personaRef ?? "none"} · Lang: {u.preferredLang.toUpperCase()}
+                          Persona: {u.personaRef ?? "none"} · Lang: {u.preferredLang.toUpperCase()} · Auth:{" "}
+                          {u.authProvider === "google" ? "Google" : "Email"}
                         </p>
                       </div>
                       <button

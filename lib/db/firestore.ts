@@ -148,6 +148,15 @@ export function docToSeedUser(id: string, data: DocumentData): SeedUser {
     mobile: (data.mobile as string | null | undefined) ?? null,
     userCategory: (data.userCategory as string | null | undefined) ?? null,
     email: (data.email as string | null | undefined) ?? null,
+    authProvider:
+      typeof data.authProvider === "string" && data.authProvider
+        ? data.authProvider
+        : undefined,
+    providers: Array.isArray(data.providers)
+      ? data.providers.filter((v): v is string => typeof v === "string")
+      : undefined,
+    emailVerified:
+      typeof data.emailVerified === "boolean" ? data.emailVerified : undefined,
     status: data.status === "SUSPENDED" ? "SUSPENDED" : "ACTIVE",
     createdAt: timestampToIso(data.createdAt as TimestampValue),
     updatedAt: timestampToIso(data.updatedAt as TimestampValue),

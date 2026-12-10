@@ -33,6 +33,7 @@ import { LANGS, type Lang, type SyncStatus } from "@/lib/contracts";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { getSyncLabel, getUiExtras } from "@/lib/i18n/ui";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { CompleteProfileCard } from "@/components/auth/CompleteProfileCard";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
 
 function SyncBadge({
@@ -154,6 +155,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </div>
+    );
+  }
+
+  if (auth.needsProfileCompletion) {
+    return (
+      <CompleteProfileCard
+        lang={lang}
+        onLangChange={setLang}
+        onSignOut={() => void logout()}
+      />
     );
   }
 

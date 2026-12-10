@@ -103,6 +103,15 @@ export interface RedesignCopy {
     createAccountBtn: string;
     alreadyAccountPrompt: string;
     loginHereText: string;
+    continueWithGoogle: string;
+    signUpWithGoogle: string;
+    signingInWithGoogle: string;
+    orDivider: string;
+    linkGoogleBanner: string;
+    completeProfileTitle: string;
+    completeProfileSubtitle: string;
+    completeProfileSaveBtn: string;
+    completeProfileSaving: string;
   };
   dashboard: {
     sidebar: {
@@ -423,6 +432,17 @@ const EN: RedesignCopy = {
     createAccountBtn: "Create Account",
     alreadyAccountPrompt: "Already registered?",
     loginHereText: "Sign in here",
+    continueWithGoogle: "Continue with Google",
+    signUpWithGoogle: "Sign up with Google",
+    signingInWithGoogle: "Connecting to Google...",
+    orDivider: "or",
+    linkGoogleBanner:
+      "Sign in with your email and password below to finish linking your Google account.",
+    completeProfileTitle: "Complete your borrower profile",
+    completeProfileSubtitle:
+      "Add your 10-digit mobile number, language, and livelihood category once to unlock your dashboard.",
+    completeProfileSaveBtn: "Save & Continue to Dashboard",
+    completeProfileSaving: "Saving profile...",
   },
   dashboard: {
     sidebar: {
@@ -721,6 +741,17 @@ const HI: RedesignCopy = {
     preferredLangLabel: "पसंदीदा भाषा",
     categoryLabel: "उपयोगकर्ता श्रेणी",
     createAccountBtn: "खाता बनाएँ",
+    continueWithGoogle: "Google से जारी रखें",
+    signUpWithGoogle: "Google से साइन अप करें",
+    signingInWithGoogle: "Google से जुड़ रहा है...",
+    orDivider: "या",
+    linkGoogleBanner:
+      "अपने Google खाते को लिंक करने के लिए नीचे अपने ईमेल और पासवर्ड से साइन इन करें।",
+    completeProfileTitle: "अपना उधारकर्ता प्रोफ़ाइल पूरा करें",
+    completeProfileSubtitle:
+      "डैशबोर्ड खोलने के लिए अपना 10 अंकों का मोबाइल नंबर, भाषा और श्रेणी जोड़ें।",
+    completeProfileSaveBtn: "सहेजें और डैशबोर्ड पर जाएं",
+    completeProfileSaving: "प्रोफ़ाइल सहेजा जा रहा है...",
   },
   dashboard: {
     ...EN.dashboard,
@@ -849,6 +880,17 @@ const OR: RedesignCopy = {
     preferredLangLabel: "ପସନ୍ଦର ଭାଷା",
     categoryLabel: "ବ୍ୟବହାରକାରୀ ବର୍ଗ",
     createAccountBtn: "ଖାତା ତିଆରି କରନ୍ତୁ",
+    continueWithGoogle: "Google ସହିତ ଜାରି ରଖନ୍ତୁ",
+    signUpWithGoogle: "Google ସହିତ ସାଇନ୍ ଅପ୍ କରନ୍ତୁ",
+    signingInWithGoogle: "Google ସହିତ ଯୋଡ଼ାଯାଉଛି...",
+    orDivider: "କିମ୍ବା",
+    linkGoogleBanner:
+      "ଆପଣଙ୍କ Google ଖାତା ଲିଙ୍କ୍ କରିବାକୁ ତଳେ ଆପଣଙ୍କ ଇମେଲ୍ ଓ ପାସୱାର୍ଡ ସହିତ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।",
+    completeProfileTitle: "ଆପଣଙ୍କ ଋଣଗ୍ରହୀତା ପ୍ରୋଫାଇଲ୍ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ",
+    completeProfileSubtitle:
+      "ଡ୍ୟାସବୋର୍ଡ ଖୋଲିବା ପାଇଁ ଆପଣଙ୍କ ୧୦ ଅଙ୍କ ମୋବାଇଲ୍ ନମ୍ବର, ଭାଷା ଓ ବର୍ଗ ଦିଅନ୍ତୁ।",
+    completeProfileSaveBtn: "ସେଭ୍ କରି ଡ୍ୟାସବୋର୍ଡକୁ ଯାଆନ୍ତୁ",
+    completeProfileSaving: "ପ୍ରୋଫାଇଲ୍ ସେଭ୍ ହେଉଛି...",
   },
   dashboard: {
     ...EN.dashboard,
