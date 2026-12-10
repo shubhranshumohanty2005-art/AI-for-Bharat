@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Scheduled Firestore automated backup/export pipeline.
 
+## [1.2.0] - 2026-12-11
+
+### BREAKING CHANGES
+
+- Demo logins (`@creditsetu.demo` accounts, Demo User tab, Quick Demo Officer/Admin buttons, `?tab=demo`, and `DEMO_MODE`) no longer exist anywhere in code, UI, docs, or live database. Staff (`officer` / `admin`) must be provisioned via `npm run create-staff` (or Firebase Admin SDK role claims).
+
+### Removed
+
+- Demo mode controls across `/login`, `/register`, `/officer/login`, `WelcomeScreen`, `LandingPage`, `DashboardShell`, `OfficerShell`, `ResultScreen`, and trilingual i18n copy (`en` / `hi` / `or`).
+- Demo accounts and all 38 tied demo Firestore documents from the live Firebase project (`ai-for-bharat-8dee3`), plus `demoMode` from `/api/health`.
+
+### Added
+
+- `scripts/create-staff.ts` (`npm run create-staff`) with 24-character cryptographic password generation (`crypto.randomInt`), `emailVerified: true`, Firebase custom `role` claims, `--rotate` password rotation with `revokeRefreshTokens`, and masked `audit_log` events.
+- Staff security hardening: server enforcement of `email_verified === true` and explicit `role` claim on staff endpoints, 12-hour `auth_time` freshness check (`REAUTH_REQUIRED`) on admin mutations, rate-limited `POST /api/auth/staff-event` audit logging (`STAFF_LOGIN`), and `tests/unit/no-demo-mode.test.ts` CI guard.
+- Neutral emulator test fixtures under `tests/fixtures/emulator-seed.ts` (`@example.test`).
+
+### Changed
+
+- Split seeding into `npm run seed:prod` (CSC reference `helpers` only, zero user accounts) and `npm run seed:test` (emulator-only fixtures refusing to run outside `127.0.0.1` / `localhost`).
+
 ## [1.1.1] - 2026-12-10
 
 ### Fixed
