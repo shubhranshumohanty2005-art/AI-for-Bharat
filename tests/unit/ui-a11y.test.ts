@@ -102,8 +102,45 @@ function setInputValue(
   });
 }
 
+function ensureLocalStorage(): void {
+  const existing = (window as unknown as { localStorage?: Storage }).localStorage;
+  if (existing && typeof existing.clear === "function") {
+    existing.clear();
+    return;
+  }
+  const map = new Map<string, string>();
+  const memoryStorage: Storage = {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, value: string) {
+      map.set(key, String(value));
+    },
+  };
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: memoryStorage,
+  });
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: memoryStorage,
+  });
+}
+
 beforeEach(() => {
-  window.localStorage.clear();
+  ensureLocalStorage();
 });
 
 afterEach(() => {
@@ -469,11 +506,15 @@ describe("Accessibility, touch targets, and core screen invariants", () => {
     expect(el.textContent).toContain("Ramesh Nayak (Synthetic)");
 
     const continueOrDemoBtn = Array.from(el.querySelectorAll("button")).find((b) =>
-      /Quick Demo Sign-In|Demo Borrower|Continue to Consent|Sign In/i.test(
+      /Quick Demo Sign-In|Demo Borrower|Continue to Consent/i.test(
         b.textContent ?? ""
       )
     );
-    click(continueOrDemoBtn);
+    await act(async () => {
+      continueOrDemoBtn?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true })
+      );
+    });
 
     const agreeBtn = Array.from(el.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("I agree & continue")

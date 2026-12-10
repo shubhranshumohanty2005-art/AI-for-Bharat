@@ -706,6 +706,10 @@ class MockTransaction {
     return refOrQuery.get();
   }
 
+  async getAll(...refs: MockDocumentReference[]): Promise<MockDocumentSnapshot[]> {
+    return Promise.all(refs.map((ref) => ref.get()));
+  }
+
   set(
     ref: MockDocumentReference,
     data: Record<string, unknown>,
@@ -759,6 +763,10 @@ class MockFirestore {
 
   batch(): MockWriteBatch {
     return new MockWriteBatch();
+  }
+
+  async getAll(...refs: MockDocumentReference[]): Promise<MockDocumentSnapshot[]> {
+    return Promise.all(refs.map((ref) => ref.get()));
   }
 
   async runTransaction<T>(fn: (tx: MockTransaction) => Promise<T>): Promise<T> {

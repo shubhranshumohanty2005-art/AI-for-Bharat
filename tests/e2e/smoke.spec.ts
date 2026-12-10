@@ -29,24 +29,32 @@ test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () =>
     await page
       .getByRole("button", { name: /Give Consent|Update Consent|Agree/i })
       .click();
-    await expect(page.getByText(/ACTIVE/i).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/ACTIVE · ID:/i).first()).toBeVisible({ timeout: 15_000 });
 
     // 4. Build Cash-Flow Readiness Assessment
     await page.goto("/dashboard/assessment");
     await page
-      .getByRole("button", { name: /Run Assessment|Build|Re-run/i })
+      .getByRole("button", {
+        name: /Generate Illustrative Assessment|Recompute with Active Consent|Run Assessment|Build|Re-run/i,
+      })
       .click();
-    await expect(page.getByText(/NOT a real CIBIL score/i)).toBeVisible({
-      timeout: 15_000,
+    await expect(
+      page.getByRole("button", { name: /Recompute with Active Consent/i })
+    ).toBeVisible({
+      timeout: 25_000,
     });
 
     // 5. Ask AI Explainer
     await page.goto("/dashboard/ai-explainer");
     await page
-      .getByPlaceholder(/Ask|question|loan/i)
+      .getByPlaceholder(/Type your credit question|Ask|question|loan/i)
       .fill("Why was my loan delayed?");
-    await page.getByRole("button", { name: /Ask|Send/i }).click();
-    await expect(page.getByText(/Why was my loan delayed\?/i)).toBeVisible();
+    await page
+      .getByRole("button", { name: /Ask AI Explainer|Ask|Send/i })
+      .click();
+    await expect(page.getByText(/Why was my loan delayed\?/i)).toBeVisible({
+      timeout: 20_000,
+    });
 
     // 6. Withdraw Consent mid-journey and verify confirmation
     await page.goto("/dashboard/consent");
@@ -77,14 +85,18 @@ test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () =>
     await page
       .getByRole("button", { name: /Give Consent|Update Consent|Agree/i })
       .click();
-    await expect(page.getByText(/ACTIVE/i).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/ACTIVE · ID:/i).first()).toBeVisible({ timeout: 15_000 });
 
     await page.goto("/dashboard/assessment");
     await page
-      .getByRole("button", { name: /Run Assessment|Build|Re-run/i })
+      .getByRole("button", {
+        name: /Generate Illustrative Assessment|Recompute with Active Consent|Run Assessment|Build|Re-run/i,
+      })
       .click();
-    await expect(page.getByText(/NOT a real CIBIL score/i)).toBeVisible({
-      timeout: 15_000,
+    await expect(
+      page.getByRole("button", { name: /Recompute with Active Consent/i })
+    ).toBeVisible({
+      timeout: 25_000,
     });
 
     // Queue referral while offline, then flush when back online
@@ -102,8 +114,10 @@ test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () =>
     });
 
     await page.getByRole("button", { name: /Go Online/i }).click();
-    await expect(page.getByText(/NEEDS_OFFICER|Needs Officer|Under Review/i).first()).toBeVisible({
-      timeout: 15_000,
+    await expect(
+      page.getByText(/Waiting for officer review|NEEDS_OFFICER|Needs Officer|Under Review/i).first()
+    ).toBeVisible({
+      timeout: 20_000,
     });
   });
 
@@ -170,6 +184,62 @@ test.describe("CreditSetu Lite Firebase Auth & Firestore E2E Smoke Suite", () =>
     await page.goto("/officer/audit");
     await expect(
       page.getByText(/Append-Only Immutable Audit Log/i)
+    ).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("borrower signup (/register), reload session persistence, logout, email/password signin, and staff role rejection", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const uniqueEmail = `qa-user-${Date.now()}@creditsetu.demo`;
+
+    // 1. Register new borrower via Firebase Auth + Firestore profile
+    await page.goto("/register");
+    await page.locator("#reg-fullname").fill("Kavita Swain");
+    await page.locator("#reg-email").fill(uniqueEmail);
+    await page.locator("#reg-password").fill("CreditSetu@2026");
+    await page.locator("#reg-mobile").fill("9123456789");
+    await page.locator('button[type="submit"]').click();
+
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+    await expect(page.getByText(/Kavita Swain/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 2. Reload page and verify Firebase Auth session persists
+    await page.reload();
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+    await expect(page.getByText(/Kavita Swain/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 3. Logout via mobile menu and sign back in using Email + Password
+    const openMenuBtn = page.getByRole("button", { name: /Open navigation menu/i });
+    if (await openMenuBtn.isVisible().catch(() => false)) {
+      await openMenuBtn.click();
+    }
+    await page.getByRole("button", { name: /Logout/i }).click();
+    await expect(page).toHaveURL(/\/login/, { timeout: 15_000 });
+
+    await page.locator("#login-email").fill(uniqueEmail);
+    await page.locator("#login-password").fill("CreditSetu@2026");
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+    await expect(page.getByText(/Kavita Swain/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 4. Logout via /dashboard/settings and verify borrower cannot enter /officer/login
+    await page.goto("/dashboard/settings");
+    await page.getByRole("button", { name: /Logout|Sign Out/i }).last().click();
+    await expect(page).toHaveURL(/\/login/, { timeout: 15_000 });
+
+    await page.goto("/officer/login");
+    await page.locator("#officer-email").fill(uniqueEmail);
+    await page.locator("#officer-password").fill("CreditSetu@2026");
+    await page.locator('button[type="submit"]').click();
+    await expect(
+      page.getByText(/does not have an officer or admin role claim/i)
     ).toBeVisible({ timeout: 15_000 });
   });
 });

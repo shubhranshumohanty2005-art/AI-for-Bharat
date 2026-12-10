@@ -452,6 +452,21 @@ describe("Officer & Admin Firebase-protected API behavior", () => {
   });
 
   it("paginates audit events cleanly via /api/admin/audit", async () => {
+    // Generate additional audit events so total exceeds page size of 5
+    for (let i = 0; i < 3; i += 1) {
+      await postConsent(
+        makeAuthReq("http://localhost/api/consent", {
+          user: "user-demo-1",
+          body: {
+            scopes: ["upi_summary"],
+            purpose: `Pagination audit check ${i}`,
+            lang: "en",
+            personaRef: "gig-rider",
+          },
+        })
+      );
+    }
+
     const page1Res = await getAdminAudit(
       makeAuthReq("http://localhost/api/admin/audit?page=1&limit=5", {
         user: "admin-demo-1",
