@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Discussions
+    url: https://github.com/shubhranshumohanty2005-art/AI-for-Bharat/discussions
+    about: Ask questions, propose ideas, or share feedback in GitHub Discussions.
+  - name: Report a Security Vulnerability
+    url: https://github.com/shubhranshumohanty2005-art/AI-for-Bharat/security/advisories/new
+    about: Report security issues privately via GitHub Security Advisories.
