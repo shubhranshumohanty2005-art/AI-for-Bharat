@@ -110,6 +110,8 @@ export interface RedesignCopy {
     linkGoogleBanner: string;
     completeProfileTitle: string;
     completeProfileSubtitle: string;
+    completeProfileSelectCategory: string;
+    completeProfileCategoryError: string;
     completeProfileSaveBtn: string;
     completeProfileSaving: string;
   };
@@ -441,6 +443,8 @@ const EN: RedesignCopy = {
     completeProfileTitle: "Complete your borrower profile",
     completeProfileSubtitle:
       "Add your 10-digit mobile number, language, and livelihood category once to unlock your dashboard.",
+    completeProfileSelectCategory: "Select your category...",
+    completeProfileCategoryError: "Please select your user category.",
     completeProfileSaveBtn: "Save & Continue to Dashboard",
     completeProfileSaving: "Saving profile...",
   },
@@ -750,6 +754,8 @@ const HI: RedesignCopy = {
     completeProfileTitle: "अपना उधारकर्ता प्रोफ़ाइल पूरा करें",
     completeProfileSubtitle:
       "डैशबोर्ड खोलने के लिए अपना 10 अंकों का मोबाइल नंबर, भाषा और श्रेणी जोड़ें।",
+    completeProfileSelectCategory: "अपनी श्रेणी चुनें...",
+    completeProfileCategoryError: "कृपया अपनी उपयोगकर्ता श्रेणी चुनें।",
     completeProfileSaveBtn: "सहेजें और डैशबोर्ड पर जाएं",
     completeProfileSaving: "प्रोफ़ाइल सहेजा जा रहा है...",
   },
@@ -889,6 +895,8 @@ const OR: RedesignCopy = {
     completeProfileTitle: "ଆପଣଙ୍କ ଋଣଗ୍ରହୀତା ପ୍ରୋଫାଇଲ୍ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ",
     completeProfileSubtitle:
       "ଡ୍ୟାସବୋର୍ଡ ଖୋଲିବା ପାଇଁ ଆପଣଙ୍କ ୧୦ ଅଙ୍କ ମୋବାଇଲ୍ ନମ୍ବର, ଭାଷା ଓ ବର୍ଗ ଦିଅନ୍ତୁ।",
+    completeProfileSelectCategory: "ଆପଣଙ୍କ ବର୍ଗ ବାଛନ୍ତୁ...",
+    completeProfileCategoryError: "ଦୟାକରି ଆପଣଙ୍କ ବ୍ୟବହାରକାରୀ ବର୍ଗ ବାଛନ୍ତୁ।",
     completeProfileSaveBtn: "ସେଭ୍ କରି ଡ୍ୟାସବୋର୍ଡକୁ ଯାଆନ୍ତୁ",
     completeProfileSaving: "ପ୍ରୋଫାଇଲ୍ ସେଭ୍ ହେଉଛି...",
   },
