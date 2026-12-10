@@ -1,4 +1,17 @@
+import {
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  type User,
+} from "firebase/auth";
 import type { Role } from "@/lib/contracts";
+import {
+  formatFirebaseAuthError,
+  getCurrentIdToken,
+  getFirebaseAuth,
+  isFirebaseClientConfigured,
+} from "@/lib/firebase/client";
 import { ensureMaskedRef } from "./utils";
 
 export type OfficerPortalRole = Extract<Role, "officer" | "admin">;
@@ -8,100 +21,98 @@ export interface OfficerSession {
   maskedRef: string;
   email: string;
   role: OfficerPortalRole;
-  authMode: "demo" | "firebase";
-  token?: string;
+  authMode: "firebase";
 }
 
-const SESSION_STORAGE_KEY = "creditsetu_officer_session_v1";
+export const DEMO_OFFICER_EMAIL = "officer1@creditsetu.demo";
+export const DEMO_ADMIN_EMAIL = "admin@creditsetu.demo";
+export const DEMO_STAFF_PASSWORD = "CreditSetu@2026";
 
-export const DEMO_OFFICER_SESSION: OfficerSession = {
-  userId: "officer-demo-1",
-  maskedRef: "off_***d1",
-  email: "officer@creditsetu.demo",
-  role: "officer",
-  authMode: "demo",
-};
-
-export const DEMO_ADMIN_SESSION: OfficerSession = {
-  userId: "admin-demo-1",
-  maskedRef: "adm_***d1",
-  email: "admin@creditsetu.demo",
-  role: "admin",
-  authMode: "demo",
-};
-
-function setDemoCookies(session: OfficerSession | null): void {
-  if (typeof document === "undefined") return;
-  if (!session) {
-    document.cookie = "creditsetu_demo_session=; path=/; max-age=0; SameSite=Lax";
-    document.cookie = "x-demo-user=; path=/; max-age=0; SameSite=Lax";
-    document.cookie = "x-demo-role=; path=/; max-age=0; SameSite=Lax";
-    return;
-  }
-  const cookiePayload = encodeURIComponent(
-    JSON.stringify({ userId: session.userId, role: session.role })
-  );
-  document.cookie = `creditsetu_demo_session=${cookiePayload}; path=/; max-age=86400; SameSite=Lax`;
-  document.cookie = `x-demo-user=${encodeURIComponent(session.userId)}; path=/; max-age=86400; SameSite=Lax`;
-  document.cookie = `x-demo-role=${encodeURIComponent(session.role)}; path=/; max-age=86400; SameSite=Lax`;
-}
-
-export function loadOfficerSession(): OfficerSession | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as OfficerSession;
-    if (
-      parsed &&
-      typeof parsed.userId === "string" &&
-      (parsed.role === "officer" || parsed.role === "admin")
-    ) {
-      setDemoCookies(parsed);
-      return parsed;
-    }
-    return null;
-  } catch {
+/**
+ * Resolves an OfficerSession from a Firebase User's ID token custom claims.
+ * Returns null when no user is signed in or when the account lacks officer/admin role claims.
+ */
+export async function resolveOfficerSession(
+  user: User | null,
+  forceRefresh: boolean = false
+): Promise<OfficerSession | null> {
+  if (!user) return null;
+  const tokenResult = await user.getIdTokenResult(forceRefresh);
+  const claimRole = tokenResult.claims?.role;
+  if (claimRole !== "officer" && claimRole !== "admin") {
     return null;
   }
-}
 
-export function saveOfficerSession(session: OfficerSession): void {
-  if (typeof window !== "undefined") {
-    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
-  }
-  setDemoCookies(session);
-}
-
-export function clearOfficerSession(): void {
-  if (typeof window !== "undefined") {
-    window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
-  }
-  setDemoCookies(null);
-}
-
-export function buildAuthHeaders(
-  session: OfficerSession | null
-): Record<string, string> {
-  if (!session) return {};
-  if (session.authMode === "firebase" && session.token) {
-    return {
-      Authorization: `Bearer ${session.token}`,
-    };
-  }
   return {
-    "x-demo-user": session.userId,
-    "x-demo-role": session.role,
+    userId: user.uid,
+    maskedRef: ensureMaskedRef(
+      user.uid,
+      claimRole === "admin" ? "ADM" : "OFF"
+    ),
+    email: user.email ?? "",
+    role: claimRole,
+    authMode: "firebase",
   };
 }
 
 /**
- * Sign in via Firebase Auth if configured, or via DEMO_MODE credential check.
+ * Reads the active Firebase Auth user and derives an OfficerSession if authorized.
+ */
+export async function getCurrentOfficerSession(
+  forceRefresh: boolean = false
+): Promise<OfficerSession | null> {
+  if (typeof window === "undefined") return null;
+  if (!isFirebaseClientConfigured()) return null;
+  const auth = getFirebaseAuth();
+  return resolveOfficerSession(auth.currentUser, forceRefresh);
+}
+
+/**
+ * Subscribes to Firebase Auth state changes and resolves OfficerSession updates.
+ */
+export function onOfficerAuthStateChanged(
+  callback: (session: OfficerSession | null) => void
+): () => void {
+  if (typeof window === "undefined" || !isFirebaseClientConfigured()) {
+    callback(null);
+    return () => {};
+  }
+  const auth = getFirebaseAuth();
+  return onAuthStateChanged(auth, (user) => {
+    void resolveOfficerSession(user)
+      .then((session) => callback(session))
+      .catch(() => callback(null));
+  });
+}
+
+/**
+ * Dynamically retrieves a fresh Firebase ID token Authorization header for officer/admin API requests.
+ */
+export async function getOfficerAuthHeaders(
+  forceRefresh: boolean = false
+): Promise<Record<string, string>> {
+  const token = await getCurrentIdToken(forceRefresh);
+  if (!token) return {};
+  return {
+    Authorization: `Bearer ${token}`,
+  };
+}
+
+/**
+ * Async alias for getOfficerAuthHeaders() so API callers always attach a fresh Bearer token.
+ */
+export async function buildAuthHeaders(
+  _session?: OfficerSession | null
+): Promise<Record<string, string>> {
+  return getOfficerAuthHeaders();
+}
+
+/**
+ * Signs into Firebase Auth with email/password and verifies officer or admin custom role claims.
  */
 export async function loginOfficerWithCredentials(params: {
   email: string;
   password: string;
-  roleHint: OfficerPortalRole;
 }): Promise<OfficerSession> {
   const email = params.email.trim().toLowerCase();
   const password = params.password;
@@ -113,74 +124,46 @@ export async function loginOfficerWithCredentials(params: {
     throw new Error("Password must be at least 6 characters.");
   }
 
-  const firebaseApiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-  const firebaseAuthDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
-  const firebaseProjectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
-
-  if (firebaseApiKey && firebaseAuthDomain && firebaseProjectId) {
-    try {
-      const { initializeApp, getApps } = await import("firebase/app");
-      const { getAuth, signInWithEmailAndPassword } = await import(
-        "firebase/auth"
+  try {
+    const auth = getFirebaseAuth();
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    const session = await resolveOfficerSession(cred.user, true);
+    if (!session) {
+      await signOut(auth);
+      throw new Error(
+        "Access denied: this account does not have an officer or admin role claim."
       );
-      const app =
-        getApps().length > 0
-          ? getApps()[0]!
-          : initializeApp({
-              apiKey: firebaseApiKey,
-              authDomain: firebaseAuthDomain,
-              projectId: firebaseProjectId,
-              appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
-            });
-      const auth = getAuth(app);
-      const cred = await signInWithEmailAndPassword(auth, email, password);
-      const tokenResult = await cred.user.getIdTokenResult();
-      const claimRole = tokenResult.claims?.role;
-      const resolvedRole: OfficerPortalRole =
-        claimRole === "admin"
-          ? "admin"
-          : claimRole === "officer"
-          ? "officer"
-          : params.roleHint;
-
-      const session: OfficerSession = {
-        userId: cred.user.uid,
-        maskedRef: ensureMaskedRef(
-          cred.user.uid,
-          resolvedRole === "admin" ? "ADM" : "OFF"
-        ),
-        email,
-        role: resolvedRole,
-        authMode: "firebase",
-        token: tokenResult.token,
-      };
-      saveOfficerSession(session);
-      return session;
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Firebase sign-in failed.";
-      throw new Error(msg);
     }
+    return session;
+  } catch (err) {
+    throw new Error(formatFirebaseAuthError(err, "Firebase sign-in failed."));
   }
-
-  // DEMO_MODE credential login mapped to seeded demo principals
-  const inferredRole: OfficerPortalRole = email.includes("admin")
-    ? "admin"
-    : params.roleHint;
-  const userId =
-    inferredRole === "admin"
-      ? "admin-demo-1"
-      : email.includes("2")
-        ? "officer-demo-2"
-        : "officer-demo-1";
-
-  const session: OfficerSession = {
-    userId,
-    maskedRef: inferredRole === "admin" ? "adm_***d1" : userId === "officer-demo-2" ? "off_***d2" : "off_***d1",
-    email,
-    role: inferredRole,
-    authMode: "demo",
-  };
-  saveOfficerSession(session);
-  return session;
 }
+
+/**
+ * Sends a Firebase password reset email for an officer or admin account.
+ */
+export async function sendOfficerPasswordReset(email: string): Promise<void> {
+  const trimmed = email.trim().toLowerCase();
+  if (!trimmed || !trimmed.includes("@")) {
+    throw new Error("Please enter a valid work email address first.");
+  }
+  try {
+    const auth = getFirebaseAuth();
+    await sendPasswordResetEmail(auth, trimmed);
+  } catch (err) {
+    throw new Error(
+      formatFirebaseAuthError(err, "Unable to send password reset email.")
+    );
+  }
+}
+
+/**
+ * Signs out of Firebase Auth for the Officer / Admin portal.
+ */
+export async function signOutOfficer(): Promise<void> {
+  if (typeof window === "undefined" || !isFirebaseClientConfigured()) return;
+  await signOut(getFirebaseAuth());
+}
+
+export const clearOfficerSession = signOutOfficer;

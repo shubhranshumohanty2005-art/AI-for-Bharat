@@ -8,19 +8,30 @@ import {
   FlaskConical,
   Globe,
   KeyRound,
-  Phone,
-  Smartphone,
+  Loader2,
+  Lock,
+  Mail,
   User,
   UserCheck,
 } from "lucide-react";
+import {
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+} from "firebase/auth";
 import { PERSONA_SUMMARIES } from "@/data/personaSummaries";
 import { LANGS, type Lang, type SimulateFailureMode } from "@/lib/contracts";
 import {
-  mapPersonaToDemoUserId,
-  type AssistedSessionState,
-} from "@/lib/api/userClient";
+  DEMO_BORROWER_PASSWORD,
+  getDemoEmailForPersona,
+} from "@/lib/api/borrowerSession";
+import { type AssistedSessionState } from "@/lib/api/userClient";
+import {
+  formatFirebaseAuthError,
+  getFirebaseAuth,
+} from "@/lib/firebase/client";
 import { getUiExtras, t } from "@/lib/i18n/ui";
 import { AssistedModePanel } from "@/components/user/AssistedModePanel";
+import { useOptionalAuth } from "@/components/auth/AuthProvider";
 
 export interface WelcomeScreenProps {
   lang: Lang;
@@ -30,7 +41,7 @@ export interface WelcomeScreenProps {
   simulateMode?: SimulateFailureMode;
   onSimulateModeChange?: (mode: SimulateFailureMode) => void;
   authenticatedUserId: string | null;
-  onAuthenticate: (userId: string, phone: string) => void;
+  onAuthenticate: (userId: string, contact: string) => void;
   assistedSession: AssistedSessionState | null;
   onStartAssisted: (session: AssistedSessionState) => void;
   onContinue: () => void;
@@ -57,39 +68,99 @@ export function WelcomeScreen({
   onContinue,
 }: WelcomeScreenProps) {
   const ui = getUiExtras(lang);
-  const [phone, setPhone] = useState("9876543210");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState("123456");
+  const authCtx = useOptionalAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [showAssistedForm, setShowAssistedForm] = useState(false);
 
-  const handleSendOtp = (e: React.FormEvent) => {
+  async function signInWithFirebase(targetEmail: string, targetPassword: string) {
+    if (authCtx) {
+      const user = await authCtx.signIn(targetEmail, targetPassword);
+      return user.uid;
+    }
+    try {
+      const cred = await signInWithEmailAndPassword(
+        getFirebaseAuth(),
+        targetEmail.trim(),
+        targetPassword
+      );
+      return cred.user.uid;
+    } catch (err) {
+      throw new Error(formatFirebaseAuthError(err, "Firebase sign-in failed."));
+    }
+  }
+
+  const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    const digits = phone.replace(/\D/g, "");
-    if (digits.length !== 10) {
-      setAuthError(ui.welcome.invalidPhone);
+    setAuthError(null);
+    setResetMessage(null);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setAuthError("Please enter a valid email address.");
       return;
     }
-    setAuthError(null);
-    setOtpSent(true);
-  };
-
-  const handleVerifyOtp = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (otp.trim() !== "123456") {
-      setAuthError(ui.welcome.invalidOtp);
+    if (password.length < 6) {
+      setAuthError("Password must be at least 6 characters.");
       return;
     }
-    setAuthError(null);
-    const digits = phone.replace(/\D/g, "");
-    onAuthenticate(mapPersonaToDemoUserId(selectedPersonaId), digits);
-    onContinue();
+
+    setLoading(true);
+    try {
+      const uid = await signInWithFirebase(trimmedEmail, password);
+      onAuthenticate(uid, trimmedEmail);
+      onContinue();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Sign-in failed.");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleQuickDemoLogin = () => {
+  const handleForgotPassword = async () => {
     setAuthError(null);
-    onAuthenticate(mapPersonaToDemoUserId(selectedPersonaId), "9876543210");
-    onContinue();
+    setResetMessage(null);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setAuthError("Please enter your email address first to reset your password.");
+      return;
+    }
+    setResetLoading(true);
+    try {
+      if (authCtx) {
+        await authCtx.sendPasswordReset(trimmedEmail);
+      } else {
+        await sendPasswordResetEmail(getFirebaseAuth(), trimmedEmail);
+      }
+      setResetMessage(`Password reset email sent to ${trimmedEmail}.`);
+    } catch (err) {
+      setAuthError(
+        formatFirebaseAuthError(err, "Unable to send password reset email.")
+      );
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const handleQuickDemoLogin = async () => {
+    setAuthError(null);
+    setResetMessage(null);
+    setLoading(true);
+    const demoEmail = getDemoEmailForPersona(selectedPersonaId);
+    try {
+      const uid = await signInWithFirebase(demoEmail, DEMO_BORROWER_PASSWORD);
+      onAuthenticate(uid, demoEmail);
+      onContinue();
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : "Demo Firebase sign-in failed."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -256,17 +327,17 @@ export function WelcomeScreen({
         )}
       </section>
 
-      {/* 3. Demo Phone / OTP Quick Login */}
+      {/* 3. Firebase Email/Password & Quick Demo Sign-In */}
       <section
-        aria-labelledby="phone-login-heading"
+        aria-labelledby="firebase-login-heading"
         className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm"
       >
         <h2
-          id="phone-login-heading"
+          id="firebase-login-heading"
           className="flex items-center gap-2 text-lg font-extrabold text-brand-blue"
         >
-          <Smartphone className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span>{ui.welcome.phoneLoginTitle}</span>
+          <KeyRound className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>3. Sign In with Firebase Account</span>
         </h2>
 
         {authenticatedUserId ? (
@@ -288,69 +359,80 @@ export function WelcomeScreen({
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            {!otpSent ? (
-              <form onSubmit={handleSendOtp} className="space-y-3">
+            <form onSubmit={handleEmailSignIn} className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label
-                    htmlFor="demo-phone-input"
+                    htmlFor="welcome-email-input"
                     className="mb-1 block text-sm font-bold text-brand-blue"
                   >
-                    {ui.welcome.phoneLabel}
+                    Email Address
                   </label>
-                  <div className="flex flex-col gap-3 sm:flex-row">
-                    <input
-                      id="demo-phone-input"
-                      type="tel"
-                      inputMode="numeric"
-                      maxLength={10}
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder={ui.welcome.phonePlaceholder}
-                      className="min-h-touch flex-1 rounded-control border-2 border-brand-blue/30 bg-brand-cream px-4 py-2 text-base font-semibold text-brand-ink"
+                  <div className="relative">
+                    <Mail
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-ink-muted"
+                      aria-hidden="true"
                     />
-                    <button
-                      type="submit"
-                      className="inline-flex min-h-touch min-w-touch items-center justify-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-base font-bold text-brand-surface hover:bg-brand-blue-dark"
-                    >
-                      <Phone className="h-5 w-5 shrink-0" aria-hidden="true" />
-                      <span>{ui.welcome.sendOtp}</span>
-                    </button>
+                    <input
+                      id="welcome-email-input"
+                      type="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@example.com"
+                      className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream py-2 pl-9 pr-3 text-base font-semibold text-brand-ink"
+                    />
                   </div>
                 </div>
-              </form>
-            ) : (
-              <form onSubmit={handleVerifyOtp} className="space-y-3">
+
                 <div>
-                  <label
-                    htmlFor="demo-otp-input"
-                    className="mb-1 block text-sm font-bold text-brand-blue"
-                  >
-                    {ui.welcome.otpLabel}{" "}
-                    <span className="font-normal text-brand-ink-muted">
-                      ({ui.welcome.otpHint})
-                    </span>
-                  </label>
-                  <div className="flex flex-col gap-3 sm:flex-row">
-                    <input
-                      id="demo-otp-input"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value)}
-                      className="min-h-touch flex-1 rounded-control border-2 border-brand-blue/30 bg-brand-cream px-4 py-2 text-base font-bold tracking-widest text-brand-ink"
-                    />
-                    <button
-                      type="submit"
-                      className="inline-flex min-h-touch min-w-touch items-center justify-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-base font-bold text-brand-surface hover:bg-brand-blue-dark"
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="welcome-password-input"
+                      className="block text-sm font-bold text-brand-blue"
                     >
-                      <KeyRound className="h-5 w-5 shrink-0" aria-hidden="true" />
-                      <span>{ui.welcome.verifyAndContinue}</span>
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      disabled={resetLoading || loading}
+                      onClick={() => void handleForgotPassword()}
+                      className="text-xs font-extrabold text-brand-blue underline disabled:opacity-60"
+                    >
+                      {resetLoading ? "Sending..." : "Forgot Password?"}
                     </button>
                   </div>
+                  <div className="relative">
+                    <Lock
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-ink-muted"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="welcome-password-input"
+                      type="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter password"
+                      className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream py-2 pl-9 pr-3 text-base font-semibold text-brand-ink"
+                    />
+                  </div>
                 </div>
-              </form>
-            )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex min-h-touch min-w-touch w-full items-center justify-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-base font-bold text-brand-surface hover:bg-brand-blue-dark disabled:opacity-60"
+              >
+                {loading ? (
+                  <Loader2 className="h-5 w-5 shrink-0 animate-spin" aria-hidden="true" />
+                ) : (
+                  <KeyRound className="h-5 w-5 shrink-0" aria-hidden="true" />
+                )}
+                <span>Sign In &amp; Continue</span>
+              </button>
+            </form>
 
             {authError && (
               <p
@@ -361,15 +443,35 @@ export function WelcomeScreen({
               </p>
             )}
 
+            {resetMessage && (
+              <p
+                role="status"
+                className="rounded-control border border-status-success bg-status-success-bg px-3 py-2 text-sm font-bold text-status-success"
+              >
+                {resetMessage}
+              </p>
+            )}
+
             <div className="border-t border-brand-blue/15 pt-3">
               <button
                 type="button"
-                onClick={handleQuickDemoLogin}
-                className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-saffron px-5 py-3 text-base font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-brand-surface"
+                disabled={loading}
+                onClick={() => void handleQuickDemoLogin()}
+                className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-saffron px-5 py-3 text-base font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-brand-surface disabled:opacity-60"
               >
-                <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+                {loading ? (
+                  <Loader2 className="h-5 w-5 shrink-0 animate-spin" aria-hidden="true" />
+                ) : (
+                  <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+                )}
                 <span>{ui.welcome.quickDemoLogin}</span>
               </button>
+              <p className="mt-1.5 text-center text-xs text-brand-ink-muted">
+                Signs into seeded Firebase Auth account:{" "}
+                <code className="rounded bg-brand-cream px-1 py-0.5 font-mono">
+                  {getDemoEmailForPersona(selectedPersonaId)}
+                </code>
+              </p>
             </div>
           </div>
         )}
