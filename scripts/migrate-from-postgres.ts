@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Timestamp } from "firebase-admin/firestore";
 import { maskActorRef } from "@/lib/audit/sanitize";
-import { createSeedDataset } from "@/lib/db/seed-data";
+import { createTestSeedDataset } from "../tests/fixtures/emulator-seed";
 import { loadEnvFiles, writeDocsInBatches, type PendingDocWrite } from "./seed";
 
 type UnknownRow = Record<string, unknown>;
@@ -537,7 +537,7 @@ export async function runPostgresMigration(options: {
     dump = JSON.parse(rawJson) as PostgresDumpInput;
     sourceLabel = resolvedPath;
   } else {
-    const dataset = createSeedDataset();
+    const dataset = createTestSeedDataset();
     dump = {
       users: dataset.users as unknown as UnknownRow[],
       helpers: dataset.helpers as unknown as UnknownRow[],
@@ -548,7 +548,7 @@ export async function runPostgresMigration(options: {
       officer_actions: dataset.officerActions as unknown as UnknownRow[],
       audit_log: dataset.auditLogs as unknown as UnknownRow[],
     };
-    sourceLabel = "createSeedDataset()";
+    sourceLabel = "createTestSeedDataset()";
   }
 
   const transformed = transformPostgresDumpToFirestoreWrites(dump);

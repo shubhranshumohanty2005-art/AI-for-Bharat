@@ -197,7 +197,11 @@ export type AuditAction =
   | "SLA_BREACH"
   | "GUARDRAIL_BLOCK"
   | "RATE_LIMITED"
-  | "DAILY_AI_CAP_REACHED";
+  | "DAILY_AI_CAP_REACHED"
+  | "STAFF_LOGIN"
+  | "STAFF_PROVISIONED"
+  | "STAFF_ROLE_UPDATED"
+  | "STAFF_PASSWORD_ROTATED";
 
 export interface AuditEvent {
   id: string;

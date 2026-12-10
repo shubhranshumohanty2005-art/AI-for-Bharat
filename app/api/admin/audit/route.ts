@@ -25,6 +25,10 @@ const AUDIT_ACTIONS = [
   "GUARDRAIL_BLOCK",
   "RATE_LIMITED",
   "DAILY_AI_CAP_REACHED",
+  "STAFF_LOGIN",
+  "STAFF_PROVISIONED",
+  "STAFF_ROLE_UPDATED",
+  "STAFF_PASSWORD_ROTATED",
 ] as const;
 
 const AuditQuerySchema = z.object({

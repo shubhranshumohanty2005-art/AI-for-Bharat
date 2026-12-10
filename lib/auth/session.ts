@@ -12,11 +12,14 @@ export interface AuthSession {
   signInProvider?: string | null;
   authProvider?: string | null;
   emailVerified?: boolean;
+  hasRoleClaim?: boolean;
+  authTime?: number | null;
   authMode: "firebase";
 }
 
 export interface AuthenticateOptions {
   skipEnsureUser?: boolean;
+  maxAuthAgeSeconds?: number;
 }
 
 function normalizeAuthProvider(signInProvider: string | null): string {
@@ -92,8 +95,9 @@ export async function authenticateRequest(
     throw new AppError(401, "UNAUTHORIZED", "errors.invalid_token");
   }
 
+  const hasRoleClaim = isValidRole(decoded.role);
   let role: Role;
-  if (isValidRole(decoded.role)) {
+  if (hasRoleClaim && isValidRole(decoded.role)) {
     role = decoded.role;
   } else {
     const existingUser = await getUserById(decoded.uid);
@@ -114,6 +118,10 @@ export async function authenticateRequest(
       : null;
   const authProvider = normalizeAuthProvider(signInProvider);
   const emailVerified = decoded.email_verified === true;
+  const authTime =
+    typeof decoded.auth_time === "number" && Number.isFinite(decoded.auth_time)
+      ? decoded.auth_time
+      : null;
   const maskedRef = maskActorRef(decoded.uid);
 
   const ensured = options?.skipEnsureUser
@@ -137,6 +145,8 @@ export async function authenticateRequest(
     signInProvider,
     authProvider,
     emailVerified,
+    hasRoleClaim,
+    authTime,
     authMode: "firebase",
   };
 }
@@ -152,6 +162,34 @@ export async function requireAuth(
       requiredRoles: allowedRoles,
     });
   }
+
+  const staffOnlyRoute =
+    Boolean(allowedRoles) && !allowedRoles?.includes("user");
+  if (staffOnlyRoute) {
+    if (!session.hasRoleClaim) {
+      throw new AppError(403, "FORBIDDEN", "errors.forbidden", {
+        requiredRoles: allowedRoles,
+        reason: "missing_role_claim",
+      });
+    }
+    if (!session.emailVerified) {
+      throw new AppError(403, "STAFF_EMAIL_UNVERIFIED", "errors.staff_email_unverified");
+    }
+  }
+
+  if (typeof options?.maxAuthAgeSeconds === "number" && options.maxAuthAgeSeconds > 0) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      session.authTime === null ||
+      session.authTime === undefined ||
+      nowSec - session.authTime > options.maxAuthAgeSeconds
+    ) {
+      throw new AppError(401, "REAUTH_REQUIRED", "errors.reauth_required", {
+        maxAuthAgeSeconds: options.maxAuthAgeSeconds,
+      });
+    }
+  }
+
   return session;
 }
 

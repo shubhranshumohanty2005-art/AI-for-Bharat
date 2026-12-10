@@ -3,13 +3,17 @@ import { resolve } from "node:path";
 import type { Auth } from "firebase-admin/auth";
 import { Timestamp, type Firestore } from "firebase-admin/firestore";
 import { maskActorRef } from "@/lib/audit/sanitize";
-import type { AuditEvent, Lang, Role } from "@/lib/contracts";
+import type { AuditEvent } from "@/lib/contracts";
 import {
-  createSeedDataset,
+  PRODUCTION_REFERENCE_HELPERS,
   type SeedCase,
   type SeedConsent,
   type SeedReferral,
 } from "@/lib/db/seed-data";
+import {
+  TEST_AUTH_USERS,
+  createTestSeedDataset,
+} from "../tests/fixtures/emulator-seed";
 
 const ALL_COLLECTIONS = [
   "users",
@@ -26,92 +30,22 @@ const ALL_COLLECTIONS = [
 
 const BATCH_SIZE = 400;
 
-export interface SeedAuthUserSpec {
-  uid: string;
-  email: string;
-  password: string;
-  role: Role;
-  displayName: string;
-  personaRef: string | null;
-  preferredLang: Lang;
-  userCategory: string | null;
-  maskedRef: string;
-}
-
-export const SEED_AUTH_USERS: readonly SeedAuthUserSpec[] = [
-  {
-    uid: "user-demo-1",
-    email: "arjun@creditsetu.demo",
-    password: "CreditSetu@2026",
-    role: "user",
-    displayName: "Arjun Behera",
-    personaRef: "gig-rider",
-    preferredLang: "en",
-    userCategory: "gig_worker",
-    maskedRef: "usr_***d1",
-  },
-  {
-    uid: "user-demo-2",
-    email: "lakshmi@creditsetu.demo",
-    password: "CreditSetu@2026",
-    role: "user",
-    displayName: "Lakshmi Devi",
-    personaRef: "small-farmer",
-    preferredLang: "hi",
-    userCategory: "farmer",
-    maskedRef: "usr_***d2",
-  },
-  {
-    uid: "user-demo-3",
-    email: "meera@creditsetu.demo",
-    password: "CreditSetu@2026",
-    role: "user",
-    displayName: "Meera Nayak",
-    personaRef: "inconsistent-data",
-    preferredLang: "or",
-    userCategory: "other",
-    maskedRef: "usr_***d3",
-  },
-  {
-    uid: "officer-demo-1",
-    email: "officer1@creditsetu.demo",
-    password: "CreditSetu@2026",
-    role: "officer",
-    displayName: "Rohan Verma (Officer)",
-    personaRef: null,
-    preferredLang: "en",
-    userCategory: null,
-    maskedRef: "off_***d1",
-  },
-  {
-    uid: "officer-demo-2",
-    email: "officer2@creditsetu.demo",
-    password: "CreditSetu@2026",
-    role: "officer",
-    displayName: "Priya Patra (Officer)",
-    personaRef: null,
-    preferredLang: "or",
-    userCategory: null,
-    maskedRef: "off_***d2",
-  },
-  {
-    uid: "admin-demo-1",
-    email: "admin@creditsetu.demo",
-    password: "CreditSetu@2026",
-    role: "admin",
-    displayName: "Ananya Rao (Admin)",
-    personaRef: null,
-    preferredLang: "en",
-    userCategory: null,
-    maskedRef: "adm_***d1",
-  },
-] as const;
-
 /**
  * Zero-dependency `.env.local` / `.env` loader.
  * Loaded in precedence order (.env.local first, then .env) with `??=` so CLI env vars win.
  */
-export function loadEnvFiles(cwd = process.cwd()): void {
+export function loadEnvFiles(
+  cwd = process.cwd(),
+  options: { skipEmulatorVars?: boolean } = {}
+): void {
+  const EMULATOR_KEYS = new Set([
+    "USE_FIREBASE_EMULATOR",
+    "NEXT_PUBLIC_USE_FIREBASE_EMULATOR",
+    "FIREBASE_AUTH_EMULATOR_HOST",
+    "FIRESTORE_EMULATOR_HOST",
+    "NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST",
+    "NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST",
+  ]);
   const candidates = [".env.local", ".env"];
   for (const filename of candidates) {
     const filePath = resolve(cwd, filename);
@@ -130,13 +64,21 @@ export function loadEnvFiles(cwd = process.cwd()): void {
 
       const key = withoutExport.slice(0, eqIndex).trim();
       if (!key) continue;
+      if (options.skipEmulatorVars && EMULATOR_KEYS.has(key)) continue;
 
       let value = withoutExport.slice(eqIndex + 1).trim();
       const quoteChar = value[0];
-      if ((quoteChar === '"' || quoteChar === "'") && value.endsWith(quoteChar) && value.length >= 2) {
+      if (
+        (quoteChar === '"' || quoteChar === "'") &&
+        value.endsWith(quoteChar) &&
+        value.length >= 2
+      ) {
         value = value.slice(1, -1);
         if (quoteChar === '"') {
-          value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r").replace(/\\"/g, '"');
+          value = value
+            .replace(/\\n/g, "\n")
+            .replace(/\\r/g, "\r")
+            .replace(/\\"/g, '"');
         }
       } else {
         const inlineCommentIdx = value.search(/\s+#/);
@@ -147,6 +89,30 @@ export function loadEnvFiles(cwd = process.cwd()): void {
 
       process.env[key] ??= value;
     }
+  }
+}
+
+function isLocalEmulatorHost(hostValue: string | undefined): boolean {
+  if (!hostValue) return false;
+  const host = hostValue.split(":")[0]?.trim().toLowerCase();
+  return host === "127.0.0.1" || host === "localhost";
+}
+
+function assertEmulatorTestSeedAllowed(): void {
+  if (process.env.VERCEL) {
+    throw new Error("[seed:test] Refusing to run test seed inside Vercel environment.");
+  }
+  if (process.env.USE_FIREBASE_EMULATOR !== "true") {
+    throw new Error(
+      "[seed:test] Refusing to run against non-emulator target. Set USE_FIREBASE_EMULATOR=true."
+    );
+  }
+  const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST;
+  const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+  if (!isLocalEmulatorHost(firestoreHost) || !isLocalEmulatorHost(authHost)) {
+    throw new Error(
+      `[seed:test] Refusing to run unless FIRESTORE_EMULATOR_HOST (${firestoreHost ?? "unset"}) and FIREBASE_AUTH_EMULATOR_HOST (${authHost ?? "unset"}) point to 127.0.0.1 or localhost.`
+    );
   }
 }
 
@@ -174,7 +140,10 @@ function isAuthErrorCode(err: unknown, code: string): boolean {
   return false;
 }
 
-async function clearCollectionInBatches(db: Firestore, collectionName: string): Promise<number> {
+async function clearCollectionInBatches(
+  db: Firestore,
+  collectionName: string
+): Promise<number> {
   let deleted = 0;
   while (true) {
     const snapshot = await db.collection(collectionName).limit(BATCH_SIZE).get();
@@ -211,9 +180,9 @@ export async function writeDocsInBatches(
   }
 }
 
-async function deleteSeedAuthUsers(auth: Auth): Promise<number> {
+async function deleteTestAuthUsers(auth: Auth): Promise<number> {
   let deleted = 0;
-  for (const spec of SEED_AUTH_USERS) {
+  for (const spec of TEST_AUTH_USERS) {
     let deletedThisSpec = false;
     try {
       await auth.getUser(spec.uid);
@@ -241,13 +210,13 @@ async function deleteSeedAuthUsers(auth: Auth): Promise<number> {
   return deleted;
 }
 
-async function upsertSeedAuthUsers(
+async function upsertTestAuthUsers(
   auth: Auth
 ): Promise<{ created: number; updated: number }> {
   let created = 0;
   let updated = 0;
 
-  for (const spec of SEED_AUTH_USERS) {
+  for (const spec of TEST_AUTH_USERS) {
     let existsByUid = false;
     try {
       await auth.getUser(spec.uid);
@@ -270,8 +239,6 @@ async function upsertSeedAuthUsers(
       continue;
     }
 
-    // If an account with the same email exists under a different UID, remove it so the
-    // deterministic UID can be assigned and stay aligned with seeded Firestore references.
     try {
       const existingByEmail = await auth.getUserByEmail(spec.email);
       if (existingByEmail.uid !== spec.uid) {
@@ -310,9 +277,10 @@ function buildWithdrawnSupplement(nowMs: number): {
   return {
     consent: {
       id: consentId,
-      userId: "user-demo-1",
+      userId: "user-test-1",
       scopes: ["upi_summary"],
-      purpose: "Exploratory working-capital check (subsequently withdrawn by borrower)",
+      purpose:
+        "Exploratory working-capital check (subsequently withdrawn by borrower)",
       dataTypes: ["MONTHLY_INFLOW_OUTFLOW"],
       fiTypes: ["UPI"],
       validFrom: hours(-24),
@@ -325,7 +293,7 @@ function buildWithdrawnSupplement(nowMs: number): {
     },
     caseItem: {
       id: caseId,
-      userId: "user-demo-1",
+      userId: "user-test-1",
       consentId,
       profileId: null,
       personaRef: "gig-rider",
@@ -342,7 +310,11 @@ function buildWithdrawnSupplement(nowMs: number): {
       timeline: [
         { status: "SUBMITTED", at: hours(-24), note: "Case initiated" },
         { status: "CONSENT_RECORDED", at: hours(-24), note: "Consent recorded" },
-        { status: "WITHDRAWN", at: hours(-5), note: "Consent withdrawn; derived profile purged" },
+        {
+          status: "WITHDRAWN",
+          at: hours(-5),
+          note: "Consent withdrawn; derived profile purged",
+        },
       ],
       slaDueAt: hours(0),
       slaBreached: false,
@@ -353,46 +325,38 @@ function buildWithdrawnSupplement(nowMs: number): {
       id: "66666666-6666-4666-8666-666666666605",
       ts: hours(-5),
       actorType: "user",
-      actorRef: "usr_***d1",
+      actorRef: "usr_***t1",
       role: "user",
       action: "CONSENT_WITHDRAWN",
       caseId,
       modelTier: "none",
       confidence: null,
       inputHash: "seed-hash-c7-withdraw",
-      outputSummary: "Borrower withdrew consent; associated profile deleted and case closed",
+      outputSummary:
+        "Borrower withdrew consent; associated profile deleted and case closed",
       metadata: { consentId, deletedProfilesCount: 1, synthetic: true },
     },
   };
 }
 
-function printCredentialsTable(): void {
-  const rows = SEED_AUTH_USERS.map((u) => ({
-    Email: u.email,
-    Password: u.password,
-    Role: u.role,
-    UID: u.uid,
-  }));
-
-  const headers: Array<keyof (typeof rows)[number]> = ["Email", "Password", "Role", "UID"];
-  const widths = headers.map((h) =>
-    Math.max(h.length, ...rows.map((r) => r[h].length))
-  );
-
-  const formatRow = (vals: string[]) =>
-    vals.map((val, idx) => val.padEnd(widths[idx] ?? val.length)).join(" | ");
-
-  const divider = widths.map((w) => "-".repeat(w)).join("-+-");
-  console.log("\n[seed] Demo Credentials:");
-  console.log(formatRow(headers));
-  console.log(divider);
-  for (const row of rows) {
-    console.log(formatRow(headers.map((h) => row[h])));
+function printTestFixturesSummary(): void {
+  console.log("\n[seed:test] Emulator Test Accounts Seeded (emulator-only @example.test):");
+  for (const u of TEST_AUTH_USERS) {
+    console.log(`  - ${u.email} (${u.role}, uid=${u.uid})`);
   }
+}
+
+export interface ProdSeedRunResult {
+  mode: "firestore" | "firestore-emulator";
+  target: "prod-reference-only";
+  counts: {
+    helpers: number;
+  };
 }
 
 export interface SeedRunResult {
   mode: "firestore" | "firestore-emulator";
+  target: "test-emulator-fixtures";
   reset: boolean;
   clearedDocs: Record<string, number>;
   auth: {
@@ -412,33 +376,78 @@ export interface SeedRunResult {
   };
 }
 
-export async function runSeed(options: { reset?: boolean } = {}): Promise<SeedRunResult> {
+/**
+ * Production reference seed: writes ONLY CSC helper centres (`helpers`).
+ * Never creates users, consents, profiles, cases, referrals, or audit entries.
+ */
+export async function runProdSeed(): Promise<ProdSeedRunResult> {
   loadEnvFiles();
+  const { getAdminDb, isEmulatorMode } = await import("@/lib/firebase/admin");
+  const db = getAdminDb();
+  const nowTs = Timestamp.now();
 
-  const { getAdminAuth, getAdminDb, isEmulatorMode } = await import("@/lib/firebase/admin");
+  const writes: PendingDocWrite[] = PRODUCTION_REFERENCE_HELPERS.map((h) => ({
+    collection: "helpers",
+    id: h.id,
+    data: {
+      id: h.id,
+      displayLabel: h.displayLabel,
+      centreCode: h.centreCode,
+      active: h.active,
+      createdAt: nowTs,
+    },
+  }));
+
+  await writeDocsInBatches(db, writes);
+  return {
+    mode: isEmulatorMode() ? "firestore-emulator" : "firestore",
+    target: "prod-reference-only",
+    counts: {
+      helpers: PRODUCTION_REFERENCE_HELPERS.length,
+    },
+  };
+}
+
+/**
+ * Emulator-only test fixture seed. Refuses to run unless USE_FIREBASE_EMULATOR=true
+ * and emulator hosts resolve to 127.0.0.1 or localhost.
+ */
+export async function runTestSeed(
+  options: { reset?: boolean } = {}
+): Promise<SeedRunResult> {
+  loadEnvFiles();
+  assertEmulatorTestSeedAllowed();
+
+  const { getAdminAuth, getAdminDb, isEmulatorMode } = await import(
+    "@/lib/firebase/admin"
+  );
+  if (!isEmulatorMode()) {
+    throw new Error("[seed:test] Admin SDK did not resolve to emulator mode.");
+  }
+
   const auth = getAdminAuth();
   const db = getAdminDb();
-  const emulator = isEmulatorMode();
   const reset = Boolean(options.reset);
 
   const clearedDocs: Record<string, number> = {};
   let deletedAuthCount = 0;
 
   if (reset) {
-    console.log("[seed] --reset enabled: clearing all 10 Firestore collections and seeded Auth users...");
+    console.log(
+      "[seed:test] --reset enabled: clearing emulator collections and test Auth users..."
+    );
     for (const col of ALL_COLLECTIONS) {
       clearedDocs[col] = await clearCollectionInBatches(db, col);
     }
-    deletedAuthCount = await deleteSeedAuthUsers(auth);
+    deletedAuthCount = await deleteTestAuthUsers(auth);
   }
 
-  const authSummary = await upsertSeedAuthUsers(auth);
+  const authSummary = await upsertTestAuthUsers(auth);
 
   const nowMs = Date.now();
   const nowTs = Timestamp.fromMillis(nowMs);
-  const dataset = createSeedDataset(nowMs);
+  const dataset = createTestSeedDataset(nowMs);
 
-  // Guarantee WITHDRAWN status is represented in seeded consents/cases/audit_log.
   const hasWithdrawnCase = dataset.cases.some((c) => c.status === "WITHDRAWN");
   const consentsList: SeedConsent[] = [...dataset.consents];
   const casesList: SeedCase[] = [...dataset.cases];
@@ -455,9 +464,10 @@ export async function runSeed(options: { reset?: boolean } = {}): Promise<SeedRu
   const userMaskedRefMap = new Map<string, string>();
   const writes: PendingDocWrite[] = [];
 
-  for (const spec of SEED_AUTH_USERS) {
+  for (const spec of TEST_AUTH_USERS) {
     const existingSeedUser = datasetUserMap.get(spec.uid);
-    const maskedRef = existingSeedUser?.maskedRef ?? spec.maskedRef ?? maskActorRef(spec.uid);
+    const maskedRef =
+      existingSeedUser?.maskedRef ?? spec.maskedRef ?? maskActorRef(spec.uid);
     userMaskedRefMap.set(spec.uid, maskedRef);
 
     writes.push({
@@ -473,29 +483,8 @@ export async function runSeed(options: { reset?: boolean } = {}): Promise<SeedRu
         mobile: null,
         userCategory: spec.userCategory,
         email: spec.email,
-        createdAt: nowTs,
-        updatedAt: nowTs,
-      },
-    });
-  }
-
-  // Include any additional users from dataset.users not in SEED_AUTH_USERS (safety)
-  for (const u of dataset.users) {
-    if (userMaskedRefMap.has(u.id)) continue;
-    userMaskedRefMap.set(u.id, u.maskedRef);
-    writes.push({
-      collection: "users",
-      id: u.id,
-      data: {
-        id: u.id,
-        role: u.role,
-        maskedRef: u.maskedRef,
-        preferredLang: u.preferredLang,
-        personaRef: u.personaRef,
-        fullName: null,
-        mobile: null,
-        userCategory: null,
-        email: null,
+        emailVerified: true,
+        status: "ACTIVE",
         createdAt: nowTs,
         updatedAt: nowTs,
       },
@@ -564,9 +553,8 @@ export async function runSeed(options: { reset?: boolean } = {}): Promise<SeedRu
   const caseUserMap = new Map<string, string>();
   for (const item of casesList) {
     caseUserMap.set(item.id, item.userId);
-    const itemWithMasked = item as SeedCase & { maskedUserRef?: string };
     const maskedUserRef =
-      itemWithMasked.maskedUserRef ??
+      item.maskedUserRef ??
       userMaskedRefMap.get(item.userId) ??
       maskActorRef(item.userId);
 
@@ -661,8 +649,9 @@ export async function runSeed(options: { reset?: boolean } = {}): Promise<SeedRu
 
   await writeDocsInBatches(db, writes);
 
-  const result: SeedRunResult = {
-    mode: emulator ? "firestore-emulator" : "firestore",
+  return {
+    mode: "firestore-emulator",
+    target: "test-emulator-fixtures",
     reset,
     clearedDocs,
     auth: {
@@ -671,7 +660,7 @@ export async function runSeed(options: { reset?: boolean } = {}): Promise<SeedRu
       updated: authSummary.updated,
     },
     counts: {
-      users: Math.max(SEED_AUTH_USERS.length, userMaskedRefMap.size),
+      users: TEST_AUTH_USERS.length,
       helpers: dataset.helpers.length,
       consents: consentsList.length,
       profiles: dataset.profiles.length,
@@ -681,8 +670,6 @@ export async function runSeed(options: { reset?: boolean } = {}): Promise<SeedRu
       auditLogs: auditLogsList.length,
     },
   };
-
-  return result;
 }
 
 const isDirectExecution =
@@ -694,15 +681,40 @@ const isDirectExecution =
 if (isDirectExecution) {
   const args = new Set(process.argv.slice(2));
   const reset = args.has("--reset");
+  const isProd = args.has("--prod");
+  const isTest = args.has("--test");
 
-  runSeed({ reset })
-    .then((res) => {
-      console.log("[seed] Completed:", JSON.stringify(res, null, 2));
-      printCredentialsTable();
-      process.exit(0);
-    })
-    .catch((err) => {
-      console.error("[seed] Failed:", err);
-      process.exit(1);
-    });
+  if (!isProd && !isTest) {
+    console.error(
+      "[seed] Specify either --prod (reference helpers only) or --test (emulator fixtures only)."
+    );
+    process.exit(1);
+  }
+  if (isProd && isTest) {
+    console.error("[seed] Pass only one of --prod or --test.");
+    process.exit(1);
+  }
+
+  if (isProd) {
+    runProdSeed()
+      .then((res) => {
+        console.log("[seed:prod] Completed:", JSON.stringify(res, null, 2));
+        process.exit(0);
+      })
+      .catch((err) => {
+        console.error("[seed:prod] Failed:", err);
+        process.exit(1);
+      });
+  } else {
+    runTestSeed({ reset })
+      .then((res) => {
+        console.log("[seed:test] Completed:", JSON.stringify(res, null, 2));
+        printTestFixturesSummary();
+        process.exit(0);
+      })
+      .catch((err) => {
+        console.error("[seed:test] Failed:", err);
+        process.exit(1);
+      });
+  }
 }

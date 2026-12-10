@@ -14,10 +14,12 @@
     "test:e2e": "playwright test",
     "test:rules": "vitest run tests/rules/firestore.rules.test.ts",
     "emulators:start": "firebase emulators:start --project ai-for-bharat-8dee3",
-    "emulators:seed": "tsx scripts/seed.ts",
-    "seed": "tsx scripts/seed.ts",
-    "seed:reset": "tsx scripts/seed.ts --reset",
+    "emulators:seed": "tsx scripts/seed.ts --test",
+    "seed:prod": "tsx scripts/seed.ts --prod",
+    "seed:test": "tsx scripts/seed.ts --test",
+    "seed:reset": "tsx scripts/seed.ts --test --reset",
     "set-role": "tsx scripts/set-role.ts",
+    "create-staff": "tsx scripts/create-staff.ts",
     "dev:all": "concurrently -n EMULATORS,APP -c yellow,cyan \"firebase emulators:start --project ai-for-bharat-8dee3\" \"next dev\""
   },
   "dependencies": {
