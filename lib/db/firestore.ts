@@ -52,7 +52,12 @@ export const ALL_COLLECTION_NAMES: readonly string[] = [
   COLLECTIONS.rateLimits,
 ];
 
-export type TimestampInput = Timestamp | Date | string;
+export interface TimestampLike {
+  toDate: () => Date;
+  toMillis?: () => number;
+}
+
+export type TimestampInput = Timestamp | TimestampLike | Date | string;
 export type TimestampValue = TimestampInput | null | undefined;
 
 export function toTimestamp(value: TimestampInput): Timestamp {
@@ -61,6 +66,9 @@ export function toTimestamp(value: TimestampInput): Timestamp {
   }
   if (value instanceof Date) {
     return Timestamp.fromDate(value);
+  }
+  if (typeof value !== "string") {
+    return Timestamp.fromDate(value.toDate());
   }
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
@@ -103,6 +111,9 @@ export function timestampToMillis(value: TimestampValue): number {
   if (typeof value.toMillis === "function") {
     return value.toMillis();
   }
+  if (typeof value.toDate === "function") {
+    return value.toDate().getTime();
+  }
   return 0;
 }
 
@@ -137,6 +148,7 @@ export function docToSeedUser(id: string, data: DocumentData): SeedUser {
     mobile: (data.mobile as string | null | undefined) ?? null,
     userCategory: (data.userCategory as string | null | undefined) ?? null,
     email: (data.email as string | null | undefined) ?? null,
+    status: data.status === "SUSPENDED" ? "SUSPENDED" : "ACTIVE",
     createdAt: timestampToIso(data.createdAt as TimestampValue),
     updatedAt: timestampToIso(data.updatedAt as TimestampValue),
   };

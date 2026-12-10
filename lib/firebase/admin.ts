@@ -24,11 +24,13 @@ interface RawServiceAccountJson {
 }
 
 declare global {
-  // eslint-disable-next-line no-var
   var __creditsetuAdminDb: Firestore | undefined;
 }
 
 export function isEmulatorMode(): boolean {
+  if (process.env.USE_FIREBASE_EMULATOR === "false") {
+    return false;
+  }
   return (
     process.env.USE_FIREBASE_EMULATOR === "true" ||
     Boolean(process.env.FIRESTORE_EMULATOR_HOST?.trim()) ||
@@ -37,6 +39,11 @@ export function isEmulatorMode(): boolean {
 }
 
 function configureEmulatorEnvIfNeeded(): void {
+  if (process.env.USE_FIREBASE_EMULATOR === "false") {
+    delete process.env.FIREBASE_AUTH_EMULATOR_HOST;
+    delete process.env.FIRESTORE_EMULATOR_HOST;
+    return;
+  }
   if (process.env.USE_FIREBASE_EMULATOR === "true") {
     if (!process.env.FIREBASE_AUTH_EMULATOR_HOST?.trim()) {
       process.env.FIREBASE_AUTH_EMULATOR_HOST = DEFAULT_AUTH_EMULATOR_HOST;
@@ -44,6 +51,17 @@ function configureEmulatorEnvIfNeeded(): void {
     if (!process.env.FIRESTORE_EMULATOR_HOST?.trim()) {
       process.env.FIRESTORE_EMULATOR_HOST = DEFAULT_FIRESTORE_EMULATOR_HOST;
     }
+    const existingNoProxy = process.env.NO_PROXY || process.env.no_proxy || "";
+    const parts = existingNoProxy
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const host of ["127.0.0.1", "localhost"]) {
+      if (!parts.includes(host)) parts.push(host);
+    }
+    const mergedNoProxy = parts.join(",");
+    process.env.NO_PROXY = mergedNoProxy;
+    process.env.no_proxy = mergedNoProxy;
   }
 }
 

@@ -1,10 +1,25 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth/session";
-import { enforceRateLimit, handleRouteError } from "@/lib/api/middleware";
-import { listAllUsers, listOfficerQueue } from "@/lib/db/store";
+import { z } from "zod";
+import { AppError, requireAuth } from "@/lib/auth/session";
+import {
+  enforceRateLimit,
+  handleRouteError,
+  parseJsonBody,
+} from "@/lib/api/middleware";
+import {
+  getUserById,
+  listAllUsers,
+  listOfficerQueue,
+  updateUserProfile,
+} from "@/lib/db/store";
 import { getAiHealthState } from "@/lib/ai/router";
 
 export const runtime = "nodejs";
+
+const UserStatusPatchSchema = z.object({
+  userId: z.string().min(1).max(128),
+  status: z.enum(["ACTIVE", "SUSPENDED"]),
+});
 
 export async function GET(req: Request) {
   try {
@@ -46,9 +61,38 @@ export async function GET(req: Request) {
         maskedRef: u.maskedRef,
         preferredLang: u.preferredLang,
         personaRef: u.personaRef,
-        status: "ACTIVE",
+        status: u.status ?? "ACTIVE",
       })),
       officers: officerStats,
+    });
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    const session = await requireAuth(req, ["admin"]);
+    await enforceRateLimit(req, session, "PATCH:/api/admin/overview");
+
+    const parsed = await parseJsonBody(req, UserStatusPatchSchema);
+    const existing = await getUserById(parsed.userId);
+    if (!existing) {
+      throw new AppError(404, "NOT_FOUND", "errors.not_found");
+    }
+
+    const updated = await updateUserProfile(parsed.userId, {
+      status: parsed.status,
+    });
+
+    return NextResponse.json({
+      user: {
+        id: updated.id,
+        maskedRef: updated.maskedRef,
+        preferredLang: updated.preferredLang,
+        personaRef: updated.personaRef,
+        status: updated.status ?? "ACTIVE",
+      },
     });
   } catch (err) {
     return handleRouteError(err);

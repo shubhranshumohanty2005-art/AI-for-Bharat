@@ -24,6 +24,7 @@ export interface SeedUser {
   mobile?: string | null;
   userCategory?: string | null;
   email?: string | null;
+  status?: "ACTIVE" | "SUSPENDED";
   createdAt?: string;
   updatedAt?: string;
 }

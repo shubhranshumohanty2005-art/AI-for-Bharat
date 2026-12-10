@@ -54,6 +54,19 @@ import type {
 
 export type StoreMode = "firestore" | "firestore-emulator";
 
+export class StoreStateError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+  public readonly messageKey: string;
+
+  constructor(status: number, code: string, messageKey: string) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    this.messageKey = messageKey;
+  }
+}
+
 export interface IdempotencyRecord {
   key: string;
   route: string;
@@ -261,6 +274,7 @@ export type UpdateUserProfilePatch = Partial<
     | "userCategory"
     | "email"
     | "role"
+    | "status"
   >
 >;
 
@@ -291,6 +305,7 @@ export async function updateUserProfile(
       }
       if (patch.email !== undefined) updates.email = patch.email;
       if (patch.role !== undefined) updates.role = patch.role;
+      if (patch.status !== undefined) updates.status = patch.status;
 
       tx.update(userRef, updates);
       return docToSeedUser(snap.id, { ...existingData, ...updates });
@@ -649,6 +664,7 @@ export async function withdrawConsentTransaction(input: {
       if (
         expData &&
         expData.userId === input.userId &&
+        expData.consentId === consentSnap.id &&
         OPEN_CASE_STATUSES.includes(expData.status as CaseStatus) &&
         !casesToClose.has(explicitCaseSnap.id)
       ) {
@@ -1070,10 +1086,25 @@ export async function saveProfileAndUpdateCase(
   const profileId = randomUUID();
   const profileRef = db.collection(COLLECTIONS.profiles).doc(profileId);
   const caseRef = db.collection(COLLECTIONS.cases).doc(input.caseId);
+  const consentRef = db.collection(COLLECTIONS.consents).doc(input.consentId);
 
   return db.runTransaction(async (tx) => {
-    const caseSnap = await tx.get(caseRef);
+    const [caseSnap, consentSnap] = await Promise.all([
+      tx.get(caseRef),
+      tx.get(consentRef),
+    ]);
     const caseData = caseSnap.data();
+    const consentData = consentSnap.data();
+
+    if (!caseSnap.exists || !caseData || !consentSnap.exists || !consentData) {
+      throw new StoreStateError(404, "NOT_FOUND", "errors.case_or_consent_not_found");
+    }
+    if (
+      caseData.status === "WITHDRAWN" ||
+      consentData.status === "WITHDRAWN"
+    ) {
+      throw new StoreStateError(403, "CONSENT_WITHDRAWN", "errors.consent_withdrawn");
+    }
 
     tx.set(profileRef, {
       id: profileId,
@@ -1092,26 +1123,24 @@ export async function saveProfileAndUpdateCase(
       builtAt: toTimestamp(normalized.builtAtIso),
     });
 
-    if (caseSnap.exists && caseData) {
-      const existingTimeline = Array.isArray(caseData.timeline)
-        ? (caseData.timeline as TimelineEntry[])
-        : [];
-      const nextTimeline: TimelineEntry[] = [
-        ...existingTimeline,
-        {
-          status: "PROFILE_BUILT",
-          at: nowIso,
-          note: `Score ${normalized.score ?? "N/A"} (${normalized.band ?? "N/A"})`,
-        },
-      ];
-      tx.update(caseRef, {
-        profileId,
-        personaRef: normalized.personaRef,
+    const existingTimeline = Array.isArray(caseData.timeline)
+      ? (caseData.timeline as TimelineEntry[])
+      : [];
+    const nextTimeline: TimelineEntry[] = [
+      ...existingTimeline,
+      {
         status: "PROFILE_BUILT",
-        updatedAt: nowTs,
-        timeline: nextTimeline,
-      });
-    }
+        at: nowIso,
+        note: `Score ${normalized.score ?? "N/A"} (${normalized.band ?? "N/A"})`,
+      },
+    ];
+    tx.update(caseRef, {
+      profileId,
+      personaRef: normalized.personaRef,
+      status: "PROFILE_BUILT",
+      updatedAt: nowTs,
+      timeline: nextTimeline,
+    });
 
     return {
       profileId,
@@ -1172,7 +1201,10 @@ export async function saveExplanationAndUpdateCase(
     const caseSnap = await tx.get(caseRef);
     const caseData = caseSnap.data();
     if (!caseSnap.exists || !caseData) {
-      return { caseStatus: normalized.caseStatus };
+      throw new StoreStateError(404, "NOT_FOUND", "errors.case_not_found");
+    }
+    if (caseData.status === "WITHDRAWN") {
+      throw new StoreStateError(403, "CONSENT_WITHDRAWN", "errors.consent_withdrawn");
     }
 
     const existingTimeline = Array.isArray(caseData.timeline)
@@ -1223,9 +1255,19 @@ export async function createReferralAndUpdateCase(input: {
   return db.runTransaction(async (tx) => {
     const caseSnap = await tx.get(caseRef);
     const caseData = caseSnap.data();
+    if (!caseSnap.exists || !caseData) {
+      throw new StoreStateError(404, "NOT_FOUND", "errors.case_not_found");
+    }
+    const currentStatus = caseData.status as CaseStatus;
+    if (currentStatus === "WITHDRAWN") {
+      throw new StoreStateError(403, "CONSENT_WITHDRAWN", "errors.consent_withdrawn");
+    }
+    if (TERMINAL_CASE_STATUSES.includes(currentStatus)) {
+      throw new StoreStateError(409, "CASE_CLOSED", "errors.case_closed");
+    }
 
     const resolvedUserId =
-      input.userId ?? (caseData && typeof caseData.userId === "string" ? caseData.userId : "");
+      input.userId ?? (typeof caseData.userId === "string" ? caseData.userId : "");
 
     const referralDoc = {
       id: referralId,
@@ -1242,25 +1284,23 @@ export async function createReferralAndUpdateCase(input: {
 
     tx.set(referralRef, referralDoc);
 
-    if (caseSnap.exists && caseData) {
-      const existingTimeline = Array.isArray(caseData.timeline)
-        ? (caseData.timeline as TimelineEntry[])
-        : [];
-      const nextTimeline: TimelineEntry[] = [
-        ...existingTimeline,
-        {
-          status: "NEEDS_OFFICER",
-          at: nowIso,
-          note: `Referral created for ${input.lenderRef}`,
-        },
-      ];
-      tx.update(caseRef, {
+    const existingTimeline = Array.isArray(caseData.timeline)
+      ? (caseData.timeline as TimelineEntry[])
+      : [];
+    const nextTimeline: TimelineEntry[] = [
+      ...existingTimeline,
+      {
         status: "NEEDS_OFFICER",
-        needsHuman: true,
-        updatedAt: nowTs,
-        timeline: nextTimeline,
-      });
-    }
+        at: nowIso,
+        note: `Referral created for ${input.lenderRef}`,
+      },
+    ];
+    tx.update(caseRef, {
+      status: "NEEDS_OFFICER",
+      needsHuman: true,
+      updatedAt: nowTs,
+      timeline: nextTimeline,
+    });
 
     const referralOut: Referral = {
       id: referralId,
@@ -1371,6 +1411,7 @@ export async function recordOfficerDecision(input: {
 
     tx.update(caseRef, {
       status: input.decision,
+      needsHuman: input.decision === "INFO_REQUESTED",
       slaBreached,
       updatedAt: nowTs,
       timeline: nextTimeline,

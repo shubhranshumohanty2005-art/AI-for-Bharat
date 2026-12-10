@@ -4,6 +4,7 @@ import type { ApiError, Role } from "@/lib/contracts";
 import { sha256Hex, writeAuditEvent } from "@/lib/audit/logger";
 import { AppError, requireAuth, type AuthSession } from "@/lib/auth/session";
 import {
+  StoreStateError,
   consumeRateLimitBucket,
   getIdempotencyRecord,
   saveIdempotencyRecord,
@@ -39,6 +40,9 @@ export function jsonError(
 export function handleRouteError(err: unknown): NextResponse<ApiError> {
   if (err instanceof AppError) {
     return NextResponse.json(err.toApiError(), { status: err.status });
+  }
+  if (err instanceof StoreStateError) {
+    return jsonError(err.status, err.code, err.messageKey);
   }
   if (err instanceof ZodError) {
     return NextResponse.json(formatZodError(err), { status: 400 });
