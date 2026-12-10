@@ -3,7 +3,42 @@ import fs from "node:fs";
 import path from "node:path";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("firebase/app", () => ({
+  getApps: () => [{ name: "[DEFAULT]" }],
+  getApp: () => ({ name: "[DEFAULT]" }),
+  initializeApp: () => ({ name: "[DEFAULT]" }),
+}));
+
+vi.mock("firebase/auth", () => {
+  const mockUser = {
+    uid: "user-demo-1",
+    email: "ramesh@creditsetu.demo",
+    displayName: "Ramesh Nayak",
+    getIdToken: async () => "mock-client-id-token",
+    getIdTokenResult: async () => ({ claims: { role: "user" } }),
+  };
+  const mockAuth = { currentUser: mockUser };
+  return {
+    getAuth: () => mockAuth,
+    connectAuthEmulator: () => {},
+    onAuthStateChanged: (_auth: unknown, cb: (user: unknown) => void) => {
+      cb(mockUser);
+      return () => {};
+    },
+    signInWithEmailAndPassword: async () => ({ user: mockUser }),
+    createUserWithEmailAndPassword: async () => ({ user: mockUser }),
+    updateProfile: async () => {},
+    sendPasswordResetEmail: async () => {},
+    signOut: async () => {},
+  };
+});
+
+vi.mock("firebase/firestore", () => ({
+  getFirestore: () => ({}),
+  connectFirestoreEmulator: () => {},
+}));
 import { PERSONAS } from "@/data/personas";
 import { buildTemplateExplanation } from "@/lib/ai/templates";
 import { type UserJourneyApi } from "@/lib/api/userClient";
@@ -433,10 +468,12 @@ describe("Accessibility, touch targets, and core screen invariants", () => {
     expect(el.textContent).toContain("Demo Drill Applicant (Synthetic)");
     expect(el.textContent).toContain("Ramesh Nayak (Synthetic)");
 
-    const quickBtn = Array.from(el.querySelectorAll("button")).find((b) =>
-      b.textContent?.includes("Quick Demo Sign-In")
+    const continueOrDemoBtn = Array.from(el.querySelectorAll("button")).find((b) =>
+      /Quick Demo Sign-In|Demo Borrower|Continue to Consent|Sign In/i.test(
+        b.textContent ?? ""
+      )
     );
-    click(quickBtn);
+    click(continueOrDemoBtn);
 
     const agreeBtn = Array.from(el.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("I agree & continue")
