@@ -1,0 +1,87 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasRole(expected) {
+      return isSignedIn()
+        && "role" in request.auth.token
+        && request.auth.token.role == expected;
+    }
+
+    function isOfficerOrAdmin() {
+      return isSignedIn()
+        && "role" in request.auth.token
+        && request.auth.token.role in ["officer", "admin"];
+    }
+
+    function isOwnerOrPrivileged() {
+      return isSignedIn()
+        && ((resource != null && resource.data.userId == request.auth.uid)
+          || isOfficerOrAdmin());
+    }
+
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || hasRole("admin"));
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == "user"
+        && request.resource.data.id == uid;
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.id == resource.data.id;
+      allow delete: if false;
+    }
+
+    match /helpers/{helperId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /consents/{consentId} {
+      allow read: if isOwnerOrPrivileged();
+      allow write: if false;
+    }
+
+    match /profiles/{profileId} {
+      allow read: if isOwnerOrPrivileged();
+      allow write: if false;
+    }
+
+    match /cases/{caseId} {
+      allow read: if isOwnerOrPrivileged();
+      allow write: if false;
+    }
+
+    match /referrals/{referralId} {
+      allow read: if isOwnerOrPrivileged();
+      allow write: if false;
+    }
+
+    match /officer_actions/{actionId} {
+      allow read: if isOfficerOrAdmin();
+      allow write: if false;
+    }
+
+    match /audit_log/{eventId} {
+      allow read: if hasRole("admin");
+      allow create, update, delete: if false;
+    }
+
+    match /idempotency_keys/{keyHash} {
+      allow read, write: if false;
+    }
+
+    match /rate_limits/{bucketKey} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
