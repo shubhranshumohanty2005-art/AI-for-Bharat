@@ -60,6 +60,7 @@ import {
   isEmulatorMode,
 } from "@/lib/firebase/admin";
 import { resolveOfficerSession } from "@/app/officer/_lib/auth";
+import { checkAndSanitizeProdEnv } from "../../scripts/check-prod-env.mjs";
 import {
   createTestIdToken,
   getSeededBearerToken,
@@ -707,5 +708,52 @@ describe("Firestore Repository & Transactional Operations", () => {
     expect(okJson.missingEnv).toEqual([]);
     expect(okJson.db.ok).toBe(true);
     expect(okJson.auth.ok).toBe(true);
+  });
+
+  it("prebuild guard warns & strips leaked emulator vars on Vercel but fails when required Firebase Web keys are missing", () => {
+    const silentLogger = {
+      log: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    };
+
+    // 1. Leaked emulator vars on VERCEL=1 with valid web keys -> warns, strips, passes!
+    const envWithLeaks: Record<string, string | undefined> = {
+      VERCEL: "1",
+      USE_FIREBASE_EMULATOR: "true",
+      NEXT_PUBLIC_USE_FIREBASE_EMULATOR: "true",
+      FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+      FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
+      NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+      NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
+      NEXT_PUBLIC_FIREBASE_API_KEY: "test-api-key",
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "ai-for-bharat-8dee3.firebaseapp.com",
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: "ai-for-bharat-8dee3",
+      NEXT_PUBLIC_FIREBASE_APP_ID: "1:641959013915:web:test",
+    };
+    const warnPass = checkAndSanitizeProdEnv(envWithLeaks, silentLogger);
+    expect(warnPass.ok).toBe(true);
+    expect(warnPass.strippedVars).toEqual([
+      "USE_FIREBASE_EMULATOR",
+      "NEXT_PUBLIC_USE_FIREBASE_EMULATOR",
+      "FIREBASE_AUTH_EMULATOR_HOST",
+      "FIRESTORE_EMULATOR_HOST",
+      "NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST",
+      "NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST",
+    ]);
+    expect(envWithLeaks.NEXT_PUBLIC_USE_FIREBASE_EMULATOR).toBeUndefined();
+    expect(envWithLeaks.USE_FIREBASE_EMULATOR).toBeUndefined();
+    expect(silentLogger.warn).toHaveBeenCalled();
+
+    // 2. Missing NEXT_PUBLIC_FIREBASE_API_KEY on VERCEL=1 -> fails!
+    const envMissingKey: Record<string, string | undefined> = {
+      VERCEL: "1",
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "ai-for-bharat-8dee3.firebaseapp.com",
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: "ai-for-bharat-8dee3",
+      NEXT_PUBLIC_FIREBASE_APP_ID: "1:641959013915:web:test",
+    };
+    const failRes = checkAndSanitizeProdEnv(envMissingKey, silentLogger);
+    expect(failRes.ok).toBe(false);
+    expect(failRes.errors.join("\n")).toContain("NEXT_PUBLIC_FIREBASE_API_KEY");
   });
 });

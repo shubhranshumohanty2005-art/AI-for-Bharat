@@ -16,3 +16,5 @@ coverage/
 next-env.d.ts
 .DS_Store
 vercel-env-checklist.txt
+.browser-profile/
+.vercel/

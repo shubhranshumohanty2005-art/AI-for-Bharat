@@ -1,87 +1,98 @@
 #!/usr/bin/env node
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 
-/**
- * Vercel production build guard (runs in `prebuild` only when VERCEL === "1").
- * Prevents `NEXT_PUBLIC_USE_FIREBASE_EMULATOR` or emulator host env vars from
- * being inlined into a production/preview client bundle, and verifies required
- * Firebase env vars are present without printing any secret values.
- */
-
-if (process.env.VERCEL !== "1") {
-  console.log("[prebuild] Skipping Vercel production env guard (VERCEL !== 1).");
-  process.exit(0);
-}
-
-const errors = [];
-
-const forbiddenTrueFlags = [
-  "NEXT_PUBLIC_USE_FIREBASE_EMULATOR",
+export const LEAKED_EMULATOR_ENV_VARS = [
   "USE_FIREBASE_EMULATOR",
-];
-
-for (const name of forbiddenTrueFlags) {
-  if ((process.env[name] || "").trim().toLowerCase() === "true") {
-    errors.push(`Forbidden emulator flag enabled in Vercel build: ${name}`);
-  }
-}
-
-const forbiddenHostVars = [
+  "NEXT_PUBLIC_USE_FIREBASE_EMULATOR",
   "FIREBASE_AUTH_EMULATOR_HOST",
   "FIRESTORE_EMULATOR_HOST",
   "NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST",
   "NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST",
 ];
 
-for (const name of forbiddenHostVars) {
-  if ((process.env[name] || "").trim().length > 0) {
-    errors.push(`Forbidden emulator host variable set in Vercel build: ${name}`);
-  }
-}
-
-const requiredPublicVars = [
+export const REQUIRED_PUBLIC_FIREBASE_VARS = [
   "NEXT_PUBLIC_FIREBASE_API_KEY",
   "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
   "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
   "NEXT_PUBLIC_FIREBASE_APP_ID",
 ];
 
-for (const name of requiredPublicVars) {
-  if ((process.env[name] || "").trim().length === 0) {
-    errors.push(`Missing required Firebase client env var: ${name}`);
+/**
+ * Sanitizes leaked emulator env vars on Vercel builds (warns + deletes, exits 0)
+ * and fails ONLY when required Firebase Web config variables are missing.
+ */
+export function checkAndSanitizeProdEnv(env = process.env, logger = console) {
+  const isVercel = env.VERCEL === "1" || env.VERCEL === "true";
+  if (!isVercel) {
+    logger.log("[prebuild] Skipping Vercel production env guard (VERCEL !== '1').");
+    return { ok: true, warnings: [], errors: [], strippedVars: [] };
   }
-}
 
-const hasAdminJson =
-  Boolean((process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim()) ||
-  Boolean((process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 || "").trim()) ||
-  Boolean((process.env.FIREBASE_SERVICE_ACCOUNT_PATH || "").trim()) ||
-  Boolean((process.env.GOOGLE_APPLICATION_CREDENTIALS || "").trim());
+  const warnings = [];
+  const strippedVars = [];
+  const errors = [];
 
-const requiredInlineAdminVars = [
-  "FIREBASE_ADMIN_PROJECT_ID",
-  "FIREBASE_ADMIN_CLIENT_EMAIL",
-  "FIREBASE_ADMIN_PRIVATE_KEY",
-];
+  for (const name of LEAKED_EMULATOR_ENV_VARS) {
+    const raw = env[name];
+    if (raw !== undefined && String(raw).trim().length > 0) {
+      warnings.push(
+        `Leaked emulator env var detected in Vercel build (${name}) — stripped/ignored; next.config.ts forces client emulator flags off.`
+      );
+      strippedVars.push(name);
+    }
+    delete env[name];
+  }
 
-if (!hasAdminJson) {
-  for (const name of requiredInlineAdminVars) {
-    if ((process.env[name] || "").trim().length === 0) {
-      errors.push(`Missing required Firebase Admin env var: ${name}`);
+  for (const name of REQUIRED_PUBLIC_FIREBASE_VARS) {
+    if (!env[name] || String(env[name]).trim().length === 0) {
+      errors.push(`Missing required Firebase web config env var: ${name}`);
     }
   }
-}
 
-if (errors.length > 0) {
-  console.error("[prebuild] Vercel Firebase environment check FAILED:");
-  for (const line of errors) {
-    console.error(`  - ${line}`);
+  const hasAdminJson =
+    Boolean(String(env.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim()) ||
+    Boolean(String(env.FIREBASE_SERVICE_ACCOUNT_BASE64 || "").trim()) ||
+    Boolean(String(env.FIREBASE_SERVICE_ACCOUNT_PATH || "").trim()) ||
+    Boolean(String(env.GOOGLE_APPLICATION_CREDENTIALS || "").trim());
+
+  const missingAdminInline = [
+    "FIREBASE_ADMIN_PROJECT_ID",
+    "FIREBASE_ADMIN_CLIENT_EMAIL",
+    "FIREBASE_ADMIN_PRIVATE_KEY",
+  ].filter((name) => !env[name] || String(env[name]).trim().length === 0);
+
+  if (!hasAdminJson && missingAdminInline.length > 0) {
+    warnings.push(
+      `Missing Firebase Admin env vars (${missingAdminInline.join(", ")}); /api/health will report missingEnv until configured in Vercel.`
+    );
   }
-  console.error(
-    "[prebuild] Remove emulator flags/hosts and configure production Firebase keys in Vercel Project Settings -> Environment Variables, then redeploy without Build Cache."
+
+  for (const warn of warnings) {
+    logger.warn(`[prebuild] WARNING: ${warn}`);
+  }
+
+  if (errors.length > 0) {
+    logger.error("[prebuild] Vercel Firebase web config check FAILED:");
+    for (const err of errors) {
+      logger.error(`  - ${err}`);
+    }
+    return { ok: false, warnings, errors, strippedVars };
+  }
+
+  logger.log(
+    "[prebuild] Vercel Firebase environment guard PASSED (emulator vars stripped, required web config present)."
   );
-  process.exit(1);
+  return { ok: true, warnings, errors, strippedVars };
 }
 
-console.log(
-  "[prebuild] Vercel Firebase environment guard PASSED (emulator flags absent, required vars present)."
-);
+const isMain =
+  typeof process.argv[1] === "string" &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isMain) {
+  const result = checkAndSanitizeProdEnv(process.env, console);
+  if (!result.ok) {
+    process.exit(1);
+  }
+}

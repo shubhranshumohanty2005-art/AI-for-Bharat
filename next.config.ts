@@ -34,9 +34,23 @@ const securityHeaders = [
   },
 ];
 
+const isVercelBuild =
+  process.env.VERCEL === "1" ||
+  process.env.VERCEL === "true" ||
+  Boolean(process.env.VERCEL_ENV);
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  ...(isVercelBuild
+    ? {
+        env: {
+          NEXT_PUBLIC_USE_FIREBASE_EMULATOR: "false",
+          NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST: "",
+          NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST: "",
+        },
+      }
+    : {}),
   async rewrites() {
     const projectId =
       process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "ai-for-bharat-8dee3";
