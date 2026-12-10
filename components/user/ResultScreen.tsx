@@ -22,7 +22,7 @@ import type {
   SchemeMatch,
   ScoreBand,
 } from "@/lib/contracts";
-import { DEMO_LENDERS } from "@/lib/api/userClient";
+import { PARTNER_LENDERS } from "@/lib/api/userClient";
 import {
   formatSmsSummary,
   getBandLabel,
@@ -131,14 +131,14 @@ export function ResultScreen({
   const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState(false);
   const [selectedLender, setSelectedLender] = useState(
-    DEMO_LENDERS[0]?.name ?? "Odisha Gramya Bank — Cuttack SME Desk"
+    PARTNER_LENDERS[0]?.name ?? "Odisha Gramya Bank — Cuttack SME Desk"
   );
 
   const smsText = (
     explanation.smsSummary && explanation.smsSummary.length <= 300
       ? explanation.smsSummary
       : formatSmsSummary(lang, {
-          caseId: caseId ?? "DEMO",
+          caseId: caseId ?? "CASE",
           band: profile.band,
           score: profile.score,
           status: caseStatus,
@@ -435,7 +435,7 @@ export function ResultScreen({
             onChange={(e) => setSelectedLender(e.target.value)}
             className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream px-3.5 py-2.5 text-base font-semibold text-brand-ink"
           >
-            {DEMO_LENDERS.map((lender) => (
+            {PARTNER_LENDERS.map((lender) => (
               <option key={lender.id} value={lender.name}>
                 {lender.name}
               </option>

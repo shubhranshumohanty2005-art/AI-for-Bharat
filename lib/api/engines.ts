@@ -275,13 +275,13 @@ export async function runTranscribeEngine(
   }
 
   if (process.env.NODE_ENV === "test") {
-    const demoText: Record<Lang, string> = {
+    const testFallbackText: Record<Lang, string> = {
       en: "I run a small grocery shop and need working capital support.",
       hi: "मैं एक छोटी किराना दुकान चलाता हूं और मुझे कार्यशील पूंजी की आवश्यकता है।",
       or: "ମୁଁ ଏକ ଛୋଟ ଦୋକାନ ଚଳାଏ ଏବଂ ମୋତେ କାର୍ଯ୍ୟଶୀଳ ପୁଞ୍ଜି ଦରକାର।",
     };
     return {
-      text: demoText[input.lang],
+      text: testFallbackText[input.lang],
       lang: input.lang,
       provider: "fallback",
       confidence: 0.85,

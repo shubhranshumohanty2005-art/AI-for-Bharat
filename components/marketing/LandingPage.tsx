@@ -110,8 +110,8 @@ export function LandingPage() {
   const [activeStepIdx, setActiveStepIdx] = useState<number | null>(0);
   const [activeFeatureIdx, setActiveFeatureIdx] = useState<number | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const [demoPrompt, setDemoPrompt] = useState("Why don't I have a CIBIL score?");
-  const [demoReply, setDemoReply] = useState<string>(
+  const [previewPrompt, setPreviewPrompt] = useState("Why don't I have a CIBIL score?");
+  const [previewReply, setPreviewReply] = useState<string>(
     "If you have never taken a formal bank loan or credit card, credit bureaus have no repayment file for you ('New to Credit / Thin File'). You can build readiness safely using consented UPI, ledger, and utility bill patterns."
   );
 
@@ -152,10 +152,10 @@ export function LandingPage() {
         setIsSpeaking(false);
         setVoiceNote(
           lang === "hi"
-            ? "इस ब्राउज़र में वॉइस प्लेबैक उपलब्ध नहीं है — कृपया नीचे पढ़ें या डेमो लॉगिन करें।"
+            ? "इस ब्राउज़र में वॉइस प्लेबैक उपलब्ध नहीं है — कृपया नीचे पढ़ें या साइन इन करें।"
             : lang === "or"
-              ? "ଏହି ବ୍ରାଉଜରରେ ଭଏସ୍ ଉପଲବ୍ଧ ନାହିଁ — ଦୟାକରି ତଳେ ପଢ଼ନ୍ତୁ କିମ୍ବା ଡେମୋ ଲଗଇନ୍ କରନ୍ତୁ।"
-              : "Voice playback is unavailable in this browser — you can read all sections below or try the demo."
+              ? "ଏହି ବ୍ରାଉଜରରେ ଭଏସ୍ ଉପଲବ୍ଧ ନାହିଁ — ଦୟାକରି ତଳେ ପଢ଼ନ୍ତୁ କିମ୍ବା ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।"
+              : "Voice playback is unavailable in this browser — you can read all sections below or sign in."
         );
       },
     });
@@ -423,7 +423,7 @@ export function LandingPage() {
 
               <div className="mt-4">
                 <Link
-                  href="/login?tab=demo"
+                  href="/register"
                   className="inline-flex min-h-touch items-center gap-2 text-sm font-extrabold text-brand-blue underline decoration-brand-saffron decoration-2 underline-offset-4 hover:text-brand-blue-light"
                 >
                   <span>{copy.hero.noCibilCta}</span>
@@ -722,7 +722,7 @@ export function LandingPage() {
                       </p>
                       {open && (
                         <p className="mt-3 rounded-control bg-brand-cream p-2.5 text-xs font-semibold text-brand-blue">
-                          Available inside the Borrower Dashboard once you sign in with OTP or Demo Mode. Zero raw PII leaves the server.
+                          Available inside the Borrower Dashboard once you sign in with Firebase Auth. Zero raw PII leaves the server.
                         </p>
                       )}
                     </div>
@@ -842,10 +842,10 @@ export function LandingPage() {
                 <ArrowRight className="h-5 w-5" aria-hidden="true" />
               </Link>
               <Link
-                href="/login?tab=demo"
+                href="/login"
                 className="inline-flex min-h-touch items-center justify-center rounded-control border border-white/30 bg-white/10 px-6 py-3.5 text-sm font-bold text-brand-surface transition-colors hover:bg-white/20"
               >
-                {copy.auth.demoTab}
+                {copy.nav.login}
               </Link>
             </div>
           </div>
@@ -976,7 +976,7 @@ export function LandingPage() {
         </div>
       </footer>
 
-      {/* Interactive Demo AI Assistant Modal */}
+      {/* Interactive AI Assistant Modal */}
       {assistantOpen && (
         <div
           role="dialog"
@@ -1023,8 +1023,8 @@ export function LandingPage() {
                   key={item.q}
                   type="button"
                   onClick={() => {
-                    setDemoPrompt(item.q);
-                    setDemoReply(item.a);
+                    setPreviewPrompt(item.q);
+                    setPreviewReply(item.a);
                   }}
                   className="rounded-control border border-brand-blue/20 bg-brand-cream px-3 py-1.5 text-xs font-bold text-brand-blue hover:bg-brand-muted"
                 >
@@ -1033,13 +1033,13 @@ export function LandingPage() {
               ))}
             </div>
             <div className="mt-4 rounded-control bg-brand-cream p-4">
-              <p className="text-xs font-extrabold text-brand-blue">Q: {demoPrompt}</p>
-              <p className="mt-2 text-sm text-brand-ink">{demoReply}</p>
+              <p className="text-xs font-extrabold text-brand-blue">Q: {previewPrompt}</p>
+              <p className="mt-2 text-sm text-brand-ink">{previewReply}</p>
             </div>
             <div className="mt-5 flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => speak(demoReply, { lang, rate: 1.0 })}
+                onClick={() => speak(previewReply, { lang, rate: 1.0 })}
                 className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-brand-blue/25 px-4 py-2 text-xs font-bold text-brand-blue"
               >
                 <Volume2 className="h-4 w-4" />

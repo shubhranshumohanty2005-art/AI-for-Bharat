@@ -1,7 +1,7 @@
 {
   "name": "CreditSetu Lite",
   "short_name": "CreditSetu",
-  "description": "Voice-first multilingual Cash-Flow Readiness & Credit Explainer (Synthetic Demo)",
+  "description": "Voice-first multilingual Cash-Flow Readiness & Credit Explainer",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

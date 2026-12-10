@@ -28,11 +28,10 @@ export interface OfficerSession {
   authMode: "firebase";
 }
 
-export const DEMO_OFFICER_EMAIL = "officer1@creditsetu.demo";
-export const DEMO_ADMIN_EMAIL = "admin@creditsetu.demo";
-export const DEMO_STAFF_PASSWORD = "CreditSetu@2026";
 export const OFFICER_ROLE_REJECTED_MESSAGE =
   "Access denied: this account does not have an officer or admin role claim.";
+export const OFFICER_EMAIL_UNVERIFIED_MESSAGE =
+  "Access denied: your work email address must be verified before signing in.";
 
 let pendingOfficerAuthError: string | null = null;
 
@@ -57,6 +56,10 @@ export async function resolveOfficerSession(
     return null;
   }
 
+  if (!user.emailVerified) {
+    return null;
+  }
+
   return {
     userId: user.uid,
     maskedRef: ensureMaskedRef(
@@ -67,6 +70,23 @@ export async function resolveOfficerSession(
     role: claimRole,
     authMode: "firebase",
   };
+}
+
+async function recordStaffLoginEvent(user: User): Promise<void> {
+  try {
+    const token = await user.getIdToken();
+    if (!token || typeof fetch !== "function") return;
+    await fetch("/api/auth/staff-event", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ event: "login" }),
+    });
+  } catch {
+    // Non-blocking audit log notification
+  }
 }
 
 /**
@@ -122,6 +142,35 @@ export async function buildAuthHeaders(
 }
 
 /**
+ * Verifies role claim first, then email verification for staff accounts.
+ */
+async function validateStaffUser(
+  user: User
+): Promise<{ session: OfficerSession | null; rejectionMessage: string | null }> {
+  const tokenResult = await user.getIdTokenResult(true);
+  const claimRole = tokenResult.claims?.role;
+  if (claimRole !== "officer" && claimRole !== "admin") {
+    return { session: null, rejectionMessage: OFFICER_ROLE_REJECTED_MESSAGE };
+  }
+  if (!user.emailVerified) {
+    return { session: null, rejectionMessage: OFFICER_EMAIL_UNVERIFIED_MESSAGE };
+  }
+  return {
+    session: {
+      userId: user.uid,
+      maskedRef: ensureMaskedRef(
+        user.uid,
+        claimRole === "admin" ? "ADM" : "OFF"
+      ),
+      email: user.email ?? "",
+      role: claimRole,
+      authMode: "firebase",
+    },
+    rejectionMessage: null,
+  };
+}
+
+/**
  * Signs into Firebase Auth with email/password and verifies officer or admin custom role claims.
  */
 export async function loginOfficerWithCredentials(params: {
@@ -141,14 +190,15 @@ export async function loginOfficerWithCredentials(params: {
   try {
     const auth = getFirebaseAuth();
     const cred = await signInWithEmailAndPassword(auth, email, password);
-    const session = await resolveOfficerSession(cred.user, true);
+    const { session, rejectionMessage } = await validateStaffUser(cred.user);
     if (!session) {
-      const msg = OFFICER_ROLE_REJECTED_MESSAGE;
+      const msg = rejectionMessage ?? OFFICER_ROLE_REJECTED_MESSAGE;
       pendingOfficerAuthError = msg;
       await signOut(auth);
       throw new Error(msg);
     }
     pendingOfficerAuthError = null;
+    void recordStaffLoginEvent(cred.user);
     return session;
   } catch (err) {
     throw new Error(formatFirebaseAuthError(err, "Firebase sign-in failed."));
@@ -164,13 +214,15 @@ export async function loginOfficerWithGoogle(): Promise<OfficerSession | null> {
 
   try {
     const cred = await signInWithPopup(auth, provider);
-    const session = await resolveOfficerSession(cred.user, true);
+    const { session, rejectionMessage } = await validateStaffUser(cred.user);
     if (!session) {
-      pendingOfficerAuthError = OFFICER_ROLE_REJECTED_MESSAGE;
+      const msg = rejectionMessage ?? OFFICER_ROLE_REJECTED_MESSAGE;
+      pendingOfficerAuthError = msg;
       await signOut(auth);
-      throw new Error(OFFICER_ROLE_REJECTED_MESSAGE);
+      throw new Error(msg);
     }
     pendingOfficerAuthError = null;
+    void recordStaffLoginEvent(cred.user);
     return session;
   } catch (err) {
     const code = extractFirebaseErrorCode(err);

@@ -20,9 +20,9 @@ export type ReasonTemplateMatrix = Record<
 >;
 
 export const DISCLAIMERS: Record<Lang, string> = {
-  en: "Indicative cash-flow readiness summary only (synthetic demo data). This is not a credit bureau score, loan offer, or approval promise. Final credit decisions are made by a bank or NBFC officer.",
-  hi: "यह केवल नकदी प्रवाह की स्थिति का एक अनुमानित सारांश है (सिंथेटिक डेमो डेटा)। यह कोई क्रेडिट ब्यूरो स्कोर या लोन देने का वादा नहीं है। अंतिम निर्णय बैंक या एनबीएफसी अधिकारी लेते हैं।",
-  or: "ଏହା କେବଳ ନଗଦ ପ୍ରବାହ ପ୍ରସ୍ତୁତିର ଏକ ସୂଚନାମୂଳକ ସାରାଂଶ (ସିନ୍ଥେଟିକ୍ ଡେମୋ ଡାଟା)। ଏହା କୌଣସି କ୍ରେଡିଟ୍ ବ୍ୟୁରୋ ସ୍କୋର କିମ୍ବା ଋଣ ପ୍ରତିଶ୍ରୁତି ନୁହେଁ। ଅନ୍ତିମ ନିଷ୍ପତ୍ତି ବ୍ୟାଙ୍କ କିମ୍ବା ଏନବିଏଫସି ଅଧିକାରୀ ନିଅନ୍ତି।",
+  en: "Indicative cash-flow readiness summary only (consent-based data). This is not a credit bureau score, loan offer, or approval promise. Final credit decisions are made by a bank or NBFC officer.",
+  hi: "यह केवल नकदी प्रवाह की स्थिति का एक अनुमानित सारांश है (सहमति-आधारित डेटा)। यह कोई क्रेडिट ब्यूरो स्कोर या लोन देने का वादा नहीं है। अंतिम निर्णय बैंक या एनबीएफसी अधिकारी लेते हैं।",
+  or: "ଏହା କେବଳ ନଗଦ ପ୍ରବାହ ପ୍ରସ୍ତୁତିର ଏକ ସୂଚନାମୂଳକ ସାରାଂଶ (ସମ୍ମତି-ଆଧାରିତ ତଥ୍ୟ)। ଏହା କୌଣସି କ୍ରେଡିଟ୍ ବ୍ୟୁରୋ ସ୍କୋର କିମ୍ବା ଋଣ ପ୍ରତିଶ୍ରୁତି ନୁହେଁ। ଅନ୍ତିମ ନିଷ୍ପତ୍ତି ବ୍ୟାଙ୍କ କିମ୍ବା ଏନବିଏଫସି ଅଧିକାରୀ ନିଅନ୍ତି।",
 };
 
 const BAND_LABELS: Record<ScoreBand, Record<Lang, string>> = {

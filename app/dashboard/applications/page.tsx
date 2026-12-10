@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, ClipboardList, Clock, Loader2, Send, ShieldAlert } from "lucide-react";
-import { DEMO_LENDERS } from "@/lib/api/userClient";
+import { PARTNER_LENDERS } from "@/lib/api/userClient";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { getStatusLabel } from "@/lib/i18n/ui";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
@@ -12,7 +12,7 @@ export default function ApplicationsPage() {
   const { lang, cases, activeCase, activeConsent, profile, offlineSimulated, busy, submitReferral } =
     useBorrower();
   const copy = getRedesignCopy(lang).dashboard.applications;
-  const [selectedLender, setSelectedLender] = useState(DEMO_LENDERS[0]?.id ?? "lender-gramin-odisha");
+  const [selectedLender, setSelectedLender] = useState(PARTNER_LENDERS[0]?.id ?? "lender-gramin-odisha");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submittedNotice, setSubmittedNotice] = useState<string | null>(null);
 
@@ -28,7 +28,7 @@ export default function ApplicationsPage() {
     }
   }
 
-  const lenderName = DEMO_LENDERS.find((l) => l.id === selectedLender)?.name ?? selectedLender;
+  const lenderName = PARTNER_LENDERS.find((l) => l.id === selectedLender)?.name ?? selectedLender;
 
   return (
     <div className="space-y-6">
@@ -46,7 +46,7 @@ export default function ApplicationsPage() {
                 onChange={(e) => setSelectedLender(e.target.value)}
                 className="min-h-touch flex-1 rounded-control border border-brand-blue/25 bg-white px-3.5 py-2 text-sm font-bold text-brand-ink"
               >
-                {DEMO_LENDERS.map((l) => (
+                {PARTNER_LENDERS.map((l) => (
                   <option key={l.id} value={l.id}>
                     {l.name}
                   </option>

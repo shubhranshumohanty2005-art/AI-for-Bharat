@@ -192,7 +192,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </span>
             <div>
               <p className="text-base font-extrabold leading-tight">CreditSetu Lite</p>
-              <p className="text-xs text-amber-200">Synthetic Data Demo</p>
+              <p className="text-xs text-amber-200">Borrower Readiness</p>
             </div>
           </Link>
           <button

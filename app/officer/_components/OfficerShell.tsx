@@ -56,9 +56,9 @@ export function OfficerShell({
                 {usingFallback && (
                   <span
                     className="rounded-full border border-amber-300 bg-brand-blue-dark px-2.5 py-0.5 text-xs font-medium text-amber-200"
-                    title="Live API route returned fallback; displaying typed local demo fixtures"
+                    title="API unavailable; showing offline cache notice"
                   >
-                    Demo Fallback Data
+                    Offline Fallback
                   </span>
                 )}
               </div>
@@ -67,7 +67,7 @@ export function OfficerShell({
                 <span className="font-semibold text-white">
                   {session.maskedRef}
                 </span>{" "}
-                ({session.role}) · Synthetic Demo
+                ({session.role})
               </p>
             </div>
           </div>

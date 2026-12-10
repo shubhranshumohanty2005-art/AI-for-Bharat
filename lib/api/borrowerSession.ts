@@ -21,26 +21,6 @@ export interface BorrowerUiPreferences {
 const UI_PREFS_KEY = "creditsetu_ui_prefs_v1";
 const LANG_PREF_KEY = "creditsetu_lang_pref_v2";
 
-export const DEMO_BORROWER_PASSWORD = "CreditSetu@2026";
-
-const PERSONA_DEMO_EMAIL_MAP: Record<string, string> = {
-  "gig-rider": "arjun@creditsetu.demo",
-  "college-student": "arjun@creditsetu.demo",
-  "small-farmer": "arjun@creditsetu.demo",
-  "veg-vendor": "lakshmi@creditsetu.demo",
-  "shg-member": "lakshmi@creditsetu.demo",
-  "domestic-worker": "meera@creditsetu.demo",
-  "tailor-shopkeeper": "meera@creditsetu.demo",
-  "inconsistent-data": "meera@creditsetu.demo",
-};
-
-/**
- * Resolves a synthetic demo persona ref to its seeded Firebase Auth demo account email.
- */
-export function getDemoEmailForPersona(personaRef: string): string {
-  return PERSONA_DEMO_EMAIL_MAP[personaRef] ?? "arjun@creditsetu.demo";
-}
-
 export function categoryToPersonaRef(category: BorrowerCategory): string {
   switch (category) {
     case "farmer":
@@ -142,5 +122,4 @@ export function clearBorrowerUiSession(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(UI_PREFS_KEY);
   window.localStorage.removeItem("creditsetu_borrower_session_v2");
-  window.localStorage.removeItem("creditsetu_demo_user_id_v1");
 }

@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "CreditSetu Lite — Cash-Flow Readiness & Credit Explainer",
   description:
-    "Voice-first multilingual Credit Score Builder & Explainer for thin-file borrowers (Synthetic Demo).",
+    "Voice-first multilingual Credit Score Builder & Explainer for first-time borrowers.",
   manifest: "/manifest.json",
 };
 

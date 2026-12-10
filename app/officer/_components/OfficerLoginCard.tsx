@@ -4,19 +4,14 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  KeyRound,
   Loader2,
   Lock,
   ShieldCheck,
-  UserCheck,
 } from "lucide-react";
 import { useOptionalAuth } from "@/components/auth/AuthProvider";
 import { GoogleAuthDivider, GoogleButton } from "@/components/auth/GoogleButton";
 import {
   consumePendingOfficerAuthError,
-  DEMO_ADMIN_EMAIL,
-  DEMO_OFFICER_EMAIL,
-  DEMO_STAFF_PASSWORD,
   loginOfficerWithCredentials,
   loginOfficerWithGoogle,
   resolveOfficerSession,
@@ -38,9 +33,6 @@ export function OfficerLoginCard({
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [demoLoading, setDemoLoading] = useState<"officer" | "admin" | null>(
-    null
-  );
   const [resetLoading, setResetLoading] = useState(false);
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(() =>
@@ -129,30 +121,7 @@ export function OfficerLoginCard({
     }
   }
 
-  async function handleQuickDemoSignIn(kind: "officer" | "admin") {
-    setError(null);
-    setResetSuccess(null);
-    setDemoLoading(kind);
-    const demoEmail =
-      kind === "admin" ? DEMO_ADMIN_EMAIL : DEMO_OFFICER_EMAIL;
-    try {
-      const session = await loginOfficerWithCredentials({
-        email: demoEmail,
-        password: DEMO_STAFF_PASSWORD,
-      });
-      onSignedIn(session);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Demo Firebase sign-in failed. Ensure seeded demo accounts exist in Firebase Auth."
-      );
-    } finally {
-      setDemoLoading(null);
-    }
-  }
-
-  const isBusy = loading || googleLoading || demoLoading !== null;
+  const isBusy = loading || googleLoading;
 
   return (
     <div className="min-h-screen bg-brand-cream px-4 py-10 text-brand-ink sm:px-6 lg:px-8">
@@ -230,7 +199,7 @@ export function OfficerLoginCard({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-1.5 block min-h-touch w-full rounded-control border border-slate-300 bg-white px-4 py-2.5 text-base text-brand-ink focus:border-brand-blue"
-                placeholder={DEMO_OFFICER_EMAIL}
+                placeholder="officer@your-organization.org"
               />
             </div>
 
@@ -288,45 +257,7 @@ export function OfficerLoginCard({
             onClick={() => void handleGoogleOfficerSignIn()}
           />
 
-          <div className="my-6 flex items-center gap-3">
-            <div className="h-px flex-1 bg-slate-200" />
-            <span className="text-sm font-semibold text-brand-ink-muted">
-              Seeded Firebase Demo Accounts
-            </span>
-            <div className="h-px flex-1 bg-slate-200" />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => void handleQuickDemoSignIn("officer")}
-              className="flex min-h-touch items-center justify-center gap-2 rounded-control border-2 border-brand-saffron bg-brand-saffron-light px-4 py-3 text-base font-bold text-brand-blue-dark transition hover:bg-amber-200 disabled:opacity-60"
-            >
-              {demoLoading === "officer" ? (
-                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-              ) : (
-                <UserCheck className="h-5 w-5" aria-hidden="true" />
-              )}
-              Quick Demo Officer
-            </button>
-
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => void handleQuickDemoSignIn("admin")}
-              className="flex min-h-touch items-center justify-center gap-2 rounded-control border-2 border-brand-blue bg-white px-4 py-3 text-base font-bold text-brand-blue transition hover:bg-brand-blue/5 disabled:opacity-60"
-            >
-              {demoLoading === "admin" ? (
-                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-              ) : (
-                <KeyRound className="h-5 w-5" aria-hidden="true" />
-              )}
-              Quick Demo Admin
-            </button>
-          </div>
-
-          <p className="mt-4 text-sm text-brand-ink-muted">
+          <p className="mt-5 text-sm text-brand-ink-muted">
             Authenticated via Firebase Auth custom claims (
             <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">officer</code> /{" "}
             <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">admin</code>
@@ -334,7 +265,7 @@ export function OfficerLoginCard({
             <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">
               Authorization: Bearer &lt;token&gt;
             </code>
-            . No raw borrower PII is exposed.
+            . Staff accounts are provisioned by an administrator; self-service staff signup is disabled.
           </p>
         </section>
       </div>
