@@ -1,17 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import {
-  auditLog,
-  cases,
-  consents,
-  helpers,
-  idempotencyKeys,
-  officerActions,
-  profiles,
-  rateLimits,
-  referrals,
-  users,
-} from "@/db/schema";
+  Timestamp,
+  type DocumentData,
+  type Query,
+  type QueryDocumentSnapshot,
+} from "firebase-admin/firestore";
 import type {
   AiTier,
   AuditAction,
@@ -22,26 +15,44 @@ import type {
   Consent,
   ConsentScope,
   Explanation,
+  FactorSubScore,
   Lang,
+  ProfileReason,
   Referral,
   Role,
+  ScoreBand,
   TimelineEntry,
 } from "@/lib/contracts";
 import { maskActorRef, sanitizeMetadata } from "@/lib/audit/sanitize";
-import { getDbClient, isDemoMode, isPostgresConfigured, pingPostgres } from "@/lib/db/client";
+import { getAdminDb, isEmulatorMode } from "@/lib/firebase/admin";
 import {
-  createSeedDataset,
-  type SeedCase,
-  type SeedConsent,
-  type SeedDataset,
-  type SeedHelper,
-  type SeedOfficerAction,
-  type SeedProfile,
-  type SeedReferral,
-  type SeedUser,
+  ALL_COLLECTION_NAMES,
+  COLLECTIONS,
+  chunkArray,
+  docToAuditEvent,
+  docToSeedCase,
+  docToSeedConsent,
+  docToSeedHelper,
+  docToSeedProfile,
+  docToSeedReferral,
+  docToSeedUser,
+  hashIdempotencyKey,
+  sanitizeBucketKey,
+  timestampToIso,
+  timestampToMillis,
+  toTimestamp,
+  type TimestampValue,
+} from "@/lib/db/firestore";
+import type {
+  SeedCase,
+  SeedConsent,
+  SeedHelper,
+  SeedProfile,
+  SeedReferral,
+  SeedUser,
 } from "@/lib/db/seed-data";
 
-export type StoreMode = "postgres" | "memory-demo";
+export type StoreMode = "firestore" | "firestore-emulator";
 
 export interface IdempotencyRecord {
   key: string;
@@ -50,16 +61,6 @@ export interface IdempotencyRecord {
   statusCode: number;
   responseBody: Record<string, unknown>;
   createdAt: string;
-}
-
-interface MemoryStoreState extends SeedDataset {
-  idempotency: Map<string, IdempotencyRecord>;
-  rateBuckets: Map<string, number[]>;
-}
-
-declare global {
-  // eslint-disable-next-line no-var
-  var __creditsetuMemoryStore: MemoryStoreState | undefined;
 }
 
 const OPEN_CASE_STATUSES: readonly CaseStatus[] = [
@@ -71,49 +72,47 @@ const OPEN_CASE_STATUSES: readonly CaseStatus[] = [
   "INFO_REQUESTED",
 ];
 
-const TERMINAL_CASE_STATUSES: readonly CaseStatus[] = ["APPROVED", "REJECTED", "WITHDRAWN"];
+const TERMINAL_CASE_STATUSES: readonly CaseStatus[] = [
+  "APPROVED",
+  "REJECTED",
+  "WITHDRAWN",
+];
 
 export function getStoreMode(): StoreMode {
-  if (isPostgresConfigured()) {
-    return "postgres";
-  }
-  if (isDemoMode() || process.env.NODE_ENV === "test") {
-    return "memory-demo";
-  }
-  throw new Error(
-    "Storage configuration missing: set DATABASE_URL or DEMO_MODE=true."
-  );
+  return isEmulatorMode() ? "firestore-emulator" : "firestore";
 }
 
-function getMemoryStore(): MemoryStoreState {
-  if (!globalThis.__creditsetuMemoryStore) {
-    const seed = createSeedDataset();
-    globalThis.__creditsetuMemoryStore = {
-      ...seed,
-      idempotency: new Map<string, IdempotencyRecord>(),
-      rateBuckets: new Map<string, number[]>(),
-    };
-  }
-  return globalThis.__creditsetuMemoryStore;
-}
-
-export function resetMemoryStore(): void {
-  const seed = createSeedDataset();
-  globalThis.__creditsetuMemoryStore = {
-    ...seed,
-    idempotency: new Map<string, IdempotencyRecord>(),
-    rateBuckets: new Map<string, number[]>(),
-  };
-}
-
-export async function checkStoreHealth(): Promise<{ ok: boolean; mode: StoreMode }> {
+export async function checkStoreHealth(): Promise<{
+  ok: boolean;
+  mode: StoreMode;
+}> {
   const mode = getStoreMode();
-  if (mode === "postgres") {
-    const ok = await pingPostgres();
-    return { ok, mode };
+  try {
+    await getAdminDb().collection(COLLECTIONS.helpers).limit(1).get();
+    return { ok: true, mode };
+  } catch {
+    return { ok: false, mode };
   }
-  getMemoryStore();
-  return { ok: true, mode };
+}
+
+export async function clearFirestoreCollections(
+  collectionNames: readonly string[] = ALL_COLLECTION_NAMES
+): Promise<void> {
+  const db = getAdminDb();
+  for (const name of collectionNames) {
+    const colRef = db.collection(name);
+    while (true) {
+      const snap = await colRef.limit(400).get();
+      if (snap.empty) {
+        break;
+      }
+      const batch = db.batch();
+      for (const doc of snap.docs) {
+        batch.delete(doc.ref);
+      }
+      await batch.commit();
+    }
+  }
 }
 
 function getOfficerSlaHours(): number {
@@ -121,9 +120,19 @@ function getOfficerSlaHours(): number {
   return Number.isFinite(raw) && raw > 0 ? raw : 24;
 }
 
-function toIso(d: Date | string | null | undefined): string {
-  if (!d) return new Date().toISOString();
-  return d instanceof Date ? d.toISOString() : d;
+function deriveDataTypes(scopes: readonly ConsentScope[]): string[] {
+  return scopes.map((s) => {
+    switch (s) {
+      case "upi_summary":
+        return "MONTHLY_INFLOW_OUTFLOW";
+      case "ledger":
+        return "KHATA_SUMMARY";
+      case "bill_payments":
+        return "UTILITY_BILLS";
+      case "assisted_help":
+        return "CSC_ASSISTED_SESSION";
+    }
+  });
 }
 
 function computeSlaBreached(
@@ -147,7 +156,7 @@ function buildCaseSummary(params: {
   return {
     id: c.id,
     userId: c.userId,
-    maskedUserRef,
+    maskedUserRef: c.maskedUserRef ?? maskedUserRef,
     consentId: c.consentId,
     personaRef: c.personaRef,
     lang: c.lang,
@@ -197,201 +206,297 @@ function buildCaseSummary(params: {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Users
+// ---------------------------------------------------------------------------
+
 export async function getUserById(userId: string): Promise<SeedUser | null> {
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    return store.users.find((u) => u.id === userId) ?? null;
-  }
-  const db = getDbClient();
-  const rows = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-  const row = rows[0];
-  if (!row) return null;
-  return {
-    id: row.id,
-    role: row.role,
-    maskedRef: row.maskedRef,
-    preferredLang: row.preferredLang,
-    personaRef: row.personaRef,
-  };
+  const db = getAdminDb();
+  const snap = await db.collection(COLLECTIONS.users).doc(userId).get();
+  const data = snap.data();
+  if (!snap.exists || !data) return null;
+  return docToSeedUser(snap.id, data);
 }
 
-export async function ensureUser(user: SeedUser): Promise<SeedUser> {
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const existing = store.users.find((u) => u.id === user.id);
-    if (existing) return existing;
-    store.users.push(user);
-    return user;
-  }
-  const db = getDbClient();
-  await db
-    .insert(users)
-    .values({
+export async function ensureUser(
+  user: Partial<SeedUser> & { id: string; role: Role; maskedRef: string }
+): Promise<SeedUser> {
+  const db = getAdminDb();
+  const userRef = db.collection(COLLECTIONS.users).doc(user.id);
+
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    const existingData = snap.data();
+    if (snap.exists && existingData) {
+      return docToSeedUser(snap.id, existingData);
+    }
+
+    const nowTs = Timestamp.fromDate(new Date());
+    const docData = {
       id: user.id,
       role: user.role,
       maskedRef: user.maskedRef,
-      preferredLang: user.preferredLang,
-      personaRef: user.personaRef,
-    })
-    .onConflictDoNothing({ target: users.id });
-  const fetched = await getUserById(user.id);
-  return fetched ?? user;
+      preferredLang: user.preferredLang ?? ("en" as Lang),
+      personaRef: user.personaRef ?? null,
+      fullName: user.fullName ?? null,
+      mobile: user.mobile ?? null,
+      userCategory: user.userCategory ?? null,
+      email: user.email ?? null,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    };
+
+    tx.set(userRef, docData);
+    return docToSeedUser(user.id, docData);
+  });
 }
 
-export async function getHelperById(helperId: string): Promise<SeedHelper | null> {
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    return store.helpers.find((h) => h.id === helperId) ?? null;
-  }
-  const db = getDbClient();
-  const rows = await db.select().from(helpers).where(eq(helpers.id, helperId)).limit(1);
-  const row = rows[0];
-  if (!row) return null;
-  return {
-    id: row.id,
-    displayLabel: row.displayLabel,
-    centreCode: row.centreCode,
-    active: row.active,
-  };
+export type UpdateUserProfilePatch = Partial<
+  Pick<
+    SeedUser,
+    | "fullName"
+    | "mobile"
+    | "preferredLang"
+    | "personaRef"
+    | "userCategory"
+    | "email"
+    | "role"
+  >
+>;
+
+export async function updateUserProfile(
+  userId: string,
+  patch: UpdateUserProfilePatch
+): Promise<SeedUser> {
+  const db = getAdminDb();
+  const userRef = db.collection(COLLECTIONS.users).doc(userId);
+
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    const nowTs = Timestamp.fromDate(new Date());
+    const existingData = snap.data();
+
+    if (snap.exists && existingData) {
+      const updates: Record<string, unknown> = {
+        updatedAt: nowTs,
+      };
+      if (patch.fullName !== undefined) updates.fullName = patch.fullName;
+      if (patch.mobile !== undefined) updates.mobile = patch.mobile;
+      if (patch.preferredLang !== undefined) {
+        updates.preferredLang = patch.preferredLang;
+      }
+      if (patch.personaRef !== undefined) updates.personaRef = patch.personaRef;
+      if (patch.userCategory !== undefined) {
+        updates.userCategory = patch.userCategory;
+      }
+      if (patch.email !== undefined) updates.email = patch.email;
+      if (patch.role !== undefined) updates.role = patch.role;
+
+      tx.update(userRef, updates);
+      return docToSeedUser(snap.id, { ...existingData, ...updates });
+    }
+
+    const createdData = {
+      id: userId,
+      role: patch.role ?? ("user" as Role),
+      maskedRef: maskActorRef(userId),
+      preferredLang: patch.preferredLang ?? ("en" as Lang),
+      personaRef: patch.personaRef ?? null,
+      fullName: patch.fullName ?? null,
+      mobile: patch.mobile ?? null,
+      userCategory: patch.userCategory ?? null,
+      email: patch.email ?? null,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    };
+    tx.set(userRef, createdData);
+    return docToSeedUser(userId, createdData);
+  });
+}
+
+export async function listAllUsers(): Promise<SeedUser[]> {
+  const db = getAdminDb();
+  const snap = await db
+    .collection(COLLECTIONS.users)
+    .orderBy("createdAt", "desc")
+    .get();
+  return snap.docs.map((doc) => docToSeedUser(doc.id, doc.data()));
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+export async function getHelperById(
+  helperId: string
+): Promise<SeedHelper | null> {
+  const db = getAdminDb();
+  const snap = await db.collection(COLLECTIONS.helpers).doc(helperId).get();
+  const data = snap.data();
+  if (!snap.exists || !data) return null;
+  return docToSeedHelper(snap.id, data);
 }
 
 export async function upsertHelper(helper: SeedHelper): Promise<SeedHelper> {
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const idx = store.helpers.findIndex((h) => h.id === helper.id);
-    if (idx >= 0) {
-      store.helpers[idx] = helper;
-    } else {
-      store.helpers.push(helper);
-    }
-    return helper;
-  }
-  const db = getDbClient();
-  await db
-    .insert(helpers)
-    .values({
+  const db = getAdminDb();
+  const helperRef = db.collection(COLLECTIONS.helpers).doc(helper.id);
+
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(helperRef);
+    const existingData = snap.data();
+    const createdAtTs =
+      snap.exists && existingData?.createdAt
+        ? (existingData.createdAt as Timestamp)
+        : Timestamp.fromDate(
+            helper.createdAt ? new Date(helper.createdAt) : new Date()
+          );
+
+    const payload = {
       id: helper.id,
       displayLabel: helper.displayLabel,
       centreCode: helper.centreCode,
       active: helper.active,
-    })
-    .onConflictDoUpdate({
-      target: helpers.id,
-      set: {
-        displayLabel: helper.displayLabel,
-        centreCode: helper.centreCode,
-        active: helper.active,
-      },
-    });
-  return helper;
+      createdAt: createdAtTs,
+    };
+
+    tx.set(helperRef, payload, { merge: true });
+    return docToSeedHelper(helper.id, payload);
+  });
 }
+
+// ---------------------------------------------------------------------------
+// Consents & Cases
+// ---------------------------------------------------------------------------
 
 export interface CreateConsentInput {
   userId: string;
-  maskedUserRef: string;
   scopes: ConsentScope[];
   purpose: string;
   lang: Lang;
-  validDays: number;
   helperId?: string | null;
   personaRef?: string;
   userQuery?: string | null;
+  // Route-caller fields:
+  maskedUserRef?: string;
+  validDays?: number;
   inputHash?: string;
+  // Contract fields:
+  actorMaskedRef?: string;
+  dataTypes?: string[];
+  fiTypes?: string[];
+  validFrom?: Date;
+  validTo?: Date;
 }
 
 export async function createConsentAndCase(
   input: CreateConsentInput
 ): Promise<{ consent: Consent; caseId: string }> {
+  const db = getAdminDb();
   const now = new Date();
-  const validTo = new Date(now.getTime() + input.validDays * 86400_000);
-  const slaDueAt = new Date(now.getTime() + getOfficerSlaHours() * 3600_000);
+  const nowTs = Timestamp.fromDate(now);
   const nowIso = now.toISOString();
-  const validToIso = validTo.toISOString();
-  const slaDueIso = slaDueAt.toISOString();
 
-  const dataTypes = input.scopes.map((s) => {
-    switch (s) {
-      case "upi_summary":
-        return "MONTHLY_INFLOW_OUTFLOW";
-      case "ledger":
-        return "KHATA_SUMMARY";
-      case "bill_payments":
-        return "UTILITY_BILLS";
-      case "assisted_help":
-        return "CSC_ASSISTED_SESSION";
-    }
-  });
-  const fiTypes = ["DEPOSIT", "UPI"];
+  const validFromDate = input.validFrom ?? now;
+  const validDays = input.validDays ?? 90;
+  const validToDate =
+    input.validTo ?? new Date(validFromDate.getTime() + validDays * 86_400_000);
+  const slaDueDate = new Date(
+    now.getTime() + getOfficerSlaHours() * 3_600_000
+  );
+
+  const validFromTs = Timestamp.fromDate(validFromDate);
+  const validToTs = Timestamp.fromDate(validToDate);
+  const slaDueTs = Timestamp.fromDate(slaDueDate);
+
+  const dataTypes = input.dataTypes ?? deriveDataTypes(input.scopes);
+  const fiTypes = input.fiTypes ?? ["DEPOSIT", "UPI"];
   const personaRef = input.personaRef ?? "kirana-lakshmi";
+  const maskedUserRef = maskActorRef(
+    input.actorMaskedRef ?? input.maskedUserRef ?? input.userId
+  );
+
   const timeline: TimelineEntry[] = [
     { status: "SUBMITTED", at: nowIso, note: "Case initiated" },
     { status: "CONSENT_RECORDED", at: nowIso, note: "Consent granted" },
   ];
 
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const consentId = randomUUID();
-    const caseId = randomUUID();
+  const consentId = randomUUID();
+  const caseId = randomUUID();
+  const auditId = randomUUID();
 
-    if (input.helperId && !store.helpers.some((h) => h.id === input.helperId)) {
-      store.helpers.push({
+  const consentRef = db.collection(COLLECTIONS.consents).doc(consentId);
+  const caseRef = db.collection(COLLECTIONS.cases).doc(caseId);
+  const auditRef = db.collection(COLLECTIONS.auditLog).doc(auditId);
+  const helperRef = input.helperId
+    ? db.collection(COLLECTIONS.helpers).doc(input.helperId)
+    : null;
+
+  return db.runTransaction(async (tx) => {
+    // All reads before any writes
+    const helperSnap = helperRef ? await tx.get(helperRef) : null;
+
+    if (helperRef && helperSnap && !helperSnap.exists && input.helperId) {
+      tx.set(helperRef, {
         id: input.helperId,
         displayLabel: `CSC Helper ${input.helperId}`,
-        centreCode: "CSC-DEMO",
+        centreCode: "CSC-LIVE",
         active: true,
+        createdAt: nowTs,
       });
     }
 
-    const consentRecord: SeedConsent = {
+    const consentDoc = {
       id: consentId,
       userId: input.userId,
       scopes: input.scopes,
       purpose: input.purpose,
       dataTypes,
       fiTypes,
-      validFrom: nowIso,
-      validTo: validToIso,
-      status: "ACTIVE",
+      validFrom: validFromTs,
+      validTo: validToTs,
+      status: "ACTIVE" as const,
       lang: input.lang,
       helperId: input.helperId ?? null,
       withdrawnAt: null,
-      createdAt: nowIso,
+      createdAt: nowTs,
     };
 
-    const caseRecord: SeedCase = {
+    const caseDoc = {
       id: caseId,
       userId: input.userId,
+      maskedUserRef,
       consentId,
       profileId: null,
       personaRef,
       lang: input.lang,
-      status: "CONSENT_RECORDED",
+      status: "CONSENT_RECORDED" as CaseStatus,
       userQuery: input.userQuery ?? null,
       helperId: input.helperId ?? null,
-      assistedMode: Boolean(input.helperId || input.scopes.includes("assisted_help")),
+      assistedMode: Boolean(
+        input.helperId || input.scopes.includes("assisted_help")
+      ),
       explanation: null,
-      aiTier: "none",
+      aiTier: "none" as const,
       confidence: null,
       needsHuman: false,
       escalationReason: null,
       timeline,
-      slaDueAt: slaDueIso,
+      slaDueAt: slaDueTs,
       slaBreached: false,
-      createdAt: nowIso,
-      updatedAt: nowIso,
+      createdAt: nowTs,
+      updatedAt: nowTs,
     };
 
-    store.consents.push(consentRecord);
-    store.cases.push(caseRecord);
-    store.auditLogs.push({
-      id: randomUUID(),
-      ts: nowIso,
-      actorType: "user",
-      actorRef: maskActorRef(input.maskedUserRef || input.userId),
-      role: "user",
-      action: "CONSENT_GIVEN",
+    const auditDoc = {
+      id: auditId,
+      ts: nowTs,
+      actorType: "user" as AuditActorType,
+      actorRef: maskedUserRef,
+      actorRefLower: maskedUserRef.toLowerCase(),
+      role: "user" as Role,
+      action: "CONSENT_GIVEN" as AuditAction,
       caseId,
-      modelTier: "none",
+      modelTier: "none" as const,
       confidence: null,
       inputHash: input.inputHash ?? null,
       outputSummary: `Consent granted for ${input.scopes.join(", ")}`,
@@ -399,329 +504,246 @@ export async function createConsentAndCase(
         consentId,
         scopes: input.scopes,
         lang: input.lang,
-        validDays: input.validDays,
+        validDays,
       }),
-    });
-
-    return { consent: consentRecord, caseId };
-  }
-
-  const db = getDbClient();
-  return db.transaction(async (tx) => {
-    if (input.helperId) {
-      await tx
-        .insert(helpers)
-        .values({
-          id: input.helperId,
-          displayLabel: `CSC Helper ${input.helperId}`,
-          centreCode: "CSC-LIVE",
-          active: true,
-        })
-        .onConflictDoNothing({ target: helpers.id });
-    }
-
-    const [insertedConsent] = await tx
-      .insert(consents)
-      .values({
-        userId: input.userId,
-        scopes: input.scopes,
-        purpose: input.purpose,
-        dataTypes,
-        fiTypes,
-        validFrom: now,
-        validTo,
-        status: "ACTIVE",
-        lang: input.lang,
-        helperId: input.helperId ?? null,
-      })
-      .returning();
-
-    if (!insertedConsent) {
-      throw new Error("Failed to insert consent");
-    }
-
-    const [insertedCase] = await tx
-      .insert(cases)
-      .values({
-        userId: input.userId,
-        consentId: insertedConsent.id,
-        personaRef,
-        lang: input.lang,
-        status: "CONSENT_RECORDED",
-        userQuery: input.userQuery ?? null,
-        helperId: input.helperId ?? null,
-        assistedMode: Boolean(input.helperId || input.scopes.includes("assisted_help")),
-        aiTier: "none",
-        needsHuman: false,
-        timeline,
-        slaDueAt,
-        slaBreached: false,
-      })
-      .returning();
-
-    if (!insertedCase) {
-      throw new Error("Failed to insert case");
-    }
-
-    await tx.insert(auditLog).values({
-      actorType: "user",
-      actorRef: maskActorRef(input.maskedUserRef || input.userId),
-      role: "user",
-      action: "CONSENT_GIVEN",
-      caseId: insertedCase.id,
-      modelTier: "none",
-      inputHash: input.inputHash ?? null,
-      outputSummary: `Consent granted for ${input.scopes.join(", ")}`,
-      metadata: sanitizeMetadata({
-        consentId: insertedConsent.id,
-        scopes: input.scopes,
-        lang: input.lang,
-        validDays: input.validDays,
-      }),
-    });
-
-    const consentOut: Consent = {
-      id: insertedConsent.id,
-      userId: insertedConsent.userId,
-      scopes: insertedConsent.scopes,
-      purpose: insertedConsent.purpose,
-      dataTypes: insertedConsent.dataTypes,
-      fiTypes: insertedConsent.fiTypes,
-      validFrom: toIso(insertedConsent.validFrom),
-      validTo: toIso(insertedConsent.validTo),
-      status: insertedConsent.status,
-      lang: insertedConsent.lang,
-      helperId: insertedConsent.helperId,
-      createdAt: toIso(insertedConsent.createdAt),
-      withdrawnAt: insertedConsent.withdrawnAt ? toIso(insertedConsent.withdrawnAt) : null,
     };
 
-    return { consent: consentOut, caseId: insertedCase.id };
+    tx.set(consentRef, consentDoc);
+    tx.set(caseRef, caseDoc);
+    tx.set(auditRef, auditDoc);
+
+    const consentOut: Consent = {
+      id: consentId,
+      userId: input.userId,
+      scopes: input.scopes,
+      purpose: input.purpose,
+      dataTypes,
+      fiTypes,
+      validFrom: validFromDate.toISOString(),
+      validTo: validToDate.toISOString(),
+      status: "ACTIVE",
+      lang: input.lang,
+      helperId: input.helperId ?? null,
+      createdAt: nowIso,
+      withdrawnAt: null,
+    };
+
+    return { consent: consentOut, caseId };
   });
 }
 
-export async function getConsentById(consentId: string): Promise<SeedConsent | null> {
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    return store.consents.find((c) => c.id === consentId) ?? null;
-  }
-  const db = getDbClient();
-  const rows = await db.select().from(consents).where(eq(consents.id, consentId)).limit(1);
-  const row = rows[0];
-  if (!row) return null;
-  return {
-    id: row.id,
-    userId: row.userId,
-    scopes: row.scopes,
-    purpose: row.purpose,
-    dataTypes: row.dataTypes,
-    fiTypes: row.fiTypes,
-    validFrom: toIso(row.validFrom),
-    validTo: toIso(row.validTo),
-    status: row.status,
-    lang: row.lang,
-    helperId: row.helperId,
-    withdrawnAt: row.withdrawnAt ? toIso(row.withdrawnAt) : null,
-    createdAt: toIso(row.createdAt),
-  };
+export async function getConsentById(
+  consentId: string
+): Promise<SeedConsent | null> {
+  const db = getAdminDb();
+  const snap = await db.collection(COLLECTIONS.consents).doc(consentId).get();
+  const data = snap.data();
+  if (!snap.exists || !data) return null;
+  return docToSeedConsent(snap.id, data);
 }
 
 export type WithdrawConsentResult =
-  | { ok: false; code: "NOT_FOUND" | "FORBIDDEN" | "CONSENT_ALREADY_WITHDRAWN" }
+  | { ok: false; status: "NOT_FOUND"; code: "NOT_FOUND" }
+  | { ok: false; status: "FORBIDDEN"; code: "FORBIDDEN" }
+  | {
+      ok: false;
+      status: "ALREADY_WITHDRAWN";
+      code: "CONSENT_ALREADY_WITHDRAWN";
+      consentId: string;
+    }
   | {
       ok: true;
       withdrawn: true;
+      status: "WITHDRAWN";
       consentId: string;
       closedCaseIds: string[];
       deletedProfilesCount: number;
     };
 
-/**
- * P1 Atomic Consent Withdrawal:
- * In a single transaction, marks consent WITHDRAWN, deletes derived profiles,
- * closes dependent open cases (WITHDRAWN), and appends CONSENT_WITHDRAWN audit event.
- */
 export async function withdrawConsentTransaction(input: {
   consentId: string;
   userId: string;
-  maskedUserRef: string;
+  maskedUserRef?: string;
+  actorMaskedRef?: string;
   caseId?: string;
   reason?: string;
 }): Promise<WithdrawConsentResult> {
+  const db = getAdminDb();
   const now = new Date();
+  const nowTs = Timestamp.fromDate(now);
   const nowIso = now.toISOString();
+  const maskedActor = maskActorRef(
+    input.actorMaskedRef ?? input.maskedUserRef ?? input.userId
+  );
 
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const consent = store.consents.find((c) => c.id === input.consentId);
-    if (!consent) {
-      return { ok: false, code: "NOT_FOUND" };
-    }
-    if (consent.userId !== input.userId) {
-      return { ok: false, code: "FORBIDDEN" };
-    }
-    if (consent.status === "WITHDRAWN") {
-      return { ok: false, code: "CONSENT_ALREADY_WITHDRAWN" };
+  const consentRef = db.collection(COLLECTIONS.consents).doc(input.consentId);
+
+  return db.runTransaction(async (tx) => {
+    // 1. Read consent
+    const consentSnap = await tx.get(consentRef);
+    const consentData = consentSnap.data();
+    if (!consentSnap.exists || !consentData) {
+      return {
+        ok: false,
+        status: "NOT_FOUND",
+        code: "NOT_FOUND",
+      } as const;
     }
 
-    consent.status = "WITHDRAWN";
-    consent.withdrawnAt = nowIso;
+    const consentUserId = String(consentData.userId ?? "");
+    if (consentUserId !== input.userId) {
+      return {
+        ok: false,
+        status: "FORBIDDEN",
+        code: "FORBIDDEN",
+      } as const;
+    }
 
-    // Delete derived profiles tied to this consent
-    const removedProfileIds = new Set<string>();
-    const remainingProfiles: SeedProfile[] = [];
-    for (const p of store.profiles) {
-      if (p.consentId === consent.id) {
-        removedProfileIds.add(p.id);
-      } else {
-        remainingProfiles.push(p);
+    if (consentData.status === "WITHDRAWN") {
+      return {
+        ok: false,
+        status: "ALREADY_WITHDRAWN",
+        code: "CONSENT_ALREADY_WITHDRAWN",
+        consentId: consentSnap.id,
+      } as const;
+    }
+
+    // 2. Read derived profiles for this consent
+    const profilesSnap = await tx.get(
+      db
+        .collection(COLLECTIONS.profiles)
+        .where("consentId", "==", consentSnap.id)
+    );
+
+    // 3. Read dependent cases for this user & consent (+ optional explicit caseId)
+    const casesSnap = await tx.get(
+      db
+        .collection(COLLECTIONS.cases)
+        .where("userId", "==", input.userId)
+        .where("consentId", "==", consentSnap.id)
+    );
+
+    const explicitCaseSnap = input.caseId
+      ? await tx.get(db.collection(COLLECTIONS.cases).doc(input.caseId))
+      : null;
+
+    const caseDocMap = new Map<string, QueryDocumentSnapshot<DocumentData>>();
+    for (const doc of casesSnap.docs) {
+      caseDocMap.set(doc.id, doc);
+    }
+
+    const removedProfileIds = new Set(profilesSnap.docs.map((d) => d.id));
+    const closedCaseIds: string[] = [];
+    const casesToClose = new Map<string, QueryDocumentSnapshot<DocumentData>>();
+
+    for (const cDoc of casesSnap.docs) {
+      const cStatus = cDoc.data().status as CaseStatus;
+      if (OPEN_CASE_STATUSES.includes(cStatus)) {
+        casesToClose.set(cDoc.id, cDoc);
+        closedCaseIds.push(cDoc.id);
       }
     }
-    store.profiles = remainingProfiles;
 
-    // Close dependent open cases
-    const closedCaseIds: string[] = [];
-    for (const c of store.cases) {
-      const matchesConsent = c.consentId === consent.id;
-      const matchesExplicitCase = input.caseId ? c.id === input.caseId && c.userId === input.userId : false;
-      if ((matchesConsent || matchesExplicitCase) && OPEN_CASE_STATUSES.includes(c.status)) {
-        c.status = "WITHDRAWN";
-        c.profileId = null;
-        c.updatedAt = nowIso;
-        c.timeline = [
-          ...c.timeline,
+    if (explicitCaseSnap && explicitCaseSnap.exists) {
+      const expData = explicitCaseSnap.data();
+      if (
+        expData &&
+        expData.userId === input.userId &&
+        OPEN_CASE_STATUSES.includes(expData.status as CaseStatus) &&
+        !casesToClose.has(explicitCaseSnap.id)
+      ) {
+        casesToClose.set(
+          explicitCaseSnap.id,
+          explicitCaseSnap as QueryDocumentSnapshot<DocumentData>
+        );
+        caseDocMap.set(
+          explicitCaseSnap.id,
+          explicitCaseSnap as QueryDocumentSnapshot<DocumentData>
+        );
+        closedCaseIds.push(explicitCaseSnap.id);
+      }
+    }
+
+    // 4. Read referrals for any closed cases BEFORE any writes
+    const referralDocsToClose: QueryDocumentSnapshot<DocumentData>[] = [];
+    if (closedCaseIds.length > 0) {
+      for (const chunk of chunkArray(closedCaseIds, 30)) {
+        const refSnap = await tx.get(
+          db.collection(COLLECTIONS.referrals).where("caseId", "in", chunk)
+        );
+        for (const rDoc of refSnap.docs) {
+          const rStatus = rDoc.data().status as CaseStatus;
+          if (OPEN_CASE_STATUSES.includes(rStatus)) {
+            referralDocsToClose.push(rDoc);
+          }
+        }
+      }
+    }
+
+    // 5. Perform all writes after all reads
+    tx.update(consentRef, {
+      status: "WITHDRAWN",
+      withdrawnAt: nowTs,
+    });
+
+    for (const pDoc of profilesSnap.docs) {
+      tx.delete(pDoc.ref);
+    }
+
+    for (const [cId, cDoc] of caseDocMap.entries()) {
+      const cData = cDoc.data();
+      if (casesToClose.has(cId)) {
+        const existingTimeline = Array.isArray(cData.timeline)
+          ? (cData.timeline as TimelineEntry[])
+          : [];
+        const nextTimeline: TimelineEntry[] = [
+          ...existingTimeline,
           {
             status: "WITHDRAWN",
             at: nowIso,
             note: input.reason ?? "Consent withdrawn by user",
           },
         ];
-        closedCaseIds.push(c.id);
-      } else if (c.profileId && removedProfileIds.has(c.profileId)) {
-        c.profileId = null;
-      }
-    }
-
-    for (const r of store.referrals) {
-      if (closedCaseIds.includes(r.caseId) && OPEN_CASE_STATUSES.includes(r.status)) {
-        r.status = "WITHDRAWN";
-      }
-    }
-
-    store.auditLogs.push({
-      id: randomUUID(),
-      ts: nowIso,
-      actorType: "user",
-      actorRef: maskActorRef(input.maskedUserRef || input.userId),
-      role: "user",
-      action: "CONSENT_WITHDRAWN",
-      caseId: input.caseId ?? closedCaseIds[0] ?? null,
-      modelTier: "none",
-      confidence: null,
-      inputHash: null,
-      outputSummary: `Consent withdrawn; deleted ${removedProfileIds.size} profile(s), closed ${closedCaseIds.length} case(s)`,
-      metadata: sanitizeMetadata({
-        consentId: consent.id,
-        closedCaseIds,
-        deletedProfilesCount: removedProfileIds.size,
-        reason: input.reason,
-      }),
-    });
-
-    return {
-      ok: true,
-      withdrawn: true,
-      consentId: consent.id,
-      closedCaseIds,
-      deletedProfilesCount: removedProfileIds.size,
-    };
-  }
-
-  const db = getDbClient();
-  return db.transaction(async (tx) => {
-    const existingRows = await tx
-      .select()
-      .from(consents)
-      .where(eq(consents.id, input.consentId))
-      .limit(1);
-    const consent = existingRows[0];
-    if (!consent) {
-      return { ok: false, code: "NOT_FOUND" } as const;
-    }
-    if (consent.userId !== input.userId) {
-      return { ok: false, code: "FORBIDDEN" } as const;
-    }
-    if (consent.status === "WITHDRAWN") {
-      return { ok: false, code: "CONSENT_ALREADY_WITHDRAWN" } as const;
-    }
-
-    await tx
-      .update(consents)
-      .set({ status: "WITHDRAWN", withdrawnAt: now })
-      .where(eq(consents.id, consent.id));
-
-    const deletedProfiles = await tx
-      .delete(profiles)
-      .where(eq(profiles.consentId, consent.id))
-      .returning({ id: profiles.id });
-
-    const dependentCases = await tx
-      .select()
-      .from(cases)
-      .where(
-        and(
-          eq(cases.userId, input.userId),
-          eq(cases.consentId, consent.id),
-          inArray(cases.status, [...OPEN_CASE_STATUSES])
-        )
-      );
-
-    const closedCaseIds: string[] = [];
-    for (const c of dependentCases) {
-      const nextTimeline: TimelineEntry[] = [
-        ...(c.timeline ?? []),
-        {
-          status: "WITHDRAWN",
-          at: nowIso,
-          note: input.reason ?? "Consent withdrawn by user",
-        },
-      ];
-      await tx
-        .update(cases)
-        .set({
+        tx.update(cDoc.ref, {
           status: "WITHDRAWN",
           profileId: null,
-          updatedAt: now,
+          updatedAt: nowTs,
           timeline: nextTimeline,
-        })
-        .where(eq(cases.id, c.id));
-      closedCaseIds.push(c.id);
+        });
+      } else if (
+        typeof cData.profileId === "string" &&
+        removedProfileIds.has(cData.profileId)
+      ) {
+        tx.update(cDoc.ref, {
+          profileId: null,
+          updatedAt: nowTs,
+        });
+      }
     }
 
-    if (closedCaseIds.length > 0) {
-      await tx
-        .update(referrals)
-        .set({ status: "WITHDRAWN" })
-        .where(
-          and(
-            inArray(referrals.caseId, closedCaseIds),
-            inArray(referrals.status, [...OPEN_CASE_STATUSES])
-          )
-        );
+    for (const rDoc of referralDocsToClose) {
+      tx.update(rDoc.ref, { status: "WITHDRAWN" });
     }
 
-    await tx.insert(auditLog).values({
-      actorType: "user",
-      actorRef: maskActorRef(input.maskedUserRef || input.userId),
-      role: "user",
-      action: "CONSENT_WITHDRAWN",
+    const auditId = randomUUID();
+    const auditRef = db.collection(COLLECTIONS.auditLog).doc(auditId);
+    tx.set(auditRef, {
+      id: auditId,
+      ts: nowTs,
+      actorType: "user" as AuditActorType,
+      actorRef: maskedActor,
+      actorRefLower: maskedActor.toLowerCase(),
+      role: "user" as Role,
+      action: "CONSENT_WITHDRAWN" as AuditAction,
       caseId: input.caseId ?? closedCaseIds[0] ?? null,
-      modelTier: "none",
-      outputSummary: `Consent withdrawn; deleted ${deletedProfiles.length} profile(s), closed ${closedCaseIds.length} case(s)`,
+      modelTier: "none" as const,
+      confidence: null,
+      inputHash: null,
+      outputSummary: `Consent withdrawn; deleted ${profilesSnap.size} profile(s), closed ${closedCaseIds.length} case(s)`,
       metadata: sanitizeMetadata({
-        consentId: consent.id,
+        consentId: consentSnap.id,
         closedCaseIds,
-        deletedProfilesCount: deletedProfiles.length,
+        deletedProfilesCount: profilesSnap.size,
         reason: input.reason,
       }),
     });
@@ -729,216 +751,166 @@ export async function withdrawConsentTransaction(input: {
     return {
       ok: true,
       withdrawn: true,
-      consentId: consent.id,
+      status: "WITHDRAWN",
+      consentId: consentSnap.id,
       closedCaseIds,
-      deletedProfilesCount: deletedProfiles.length,
+      deletedProfilesCount: profilesSnap.size,
     } as const;
   });
 }
 
-function mapDbCase(row: typeof cases.$inferSelect): SeedCase {
-  return {
-    id: row.id,
-    userId: row.userId,
-    consentId: row.consentId,
-    profileId: row.profileId,
-    personaRef: row.personaRef,
-    lang: row.lang,
-    status: row.status,
-    userQuery: row.userQuery,
-    helperId: row.helperId,
-    assistedMode: row.assistedMode,
-    explanation: row.explanation,
-    aiTier: row.aiTier,
-    confidence: row.confidence,
-    needsHuman: row.needsHuman,
-    escalationReason: row.escalationReason,
-    timeline: row.timeline ?? [],
-    slaDueAt: toIso(row.slaDueAt),
-    slaBreached: row.slaBreached,
-    createdAt: toIso(row.createdAt),
-    updatedAt: toIso(row.updatedAt),
-  };
-}
-
-function mapDbProfile(row: typeof profiles.$inferSelect): SeedProfile {
-  return {
-    id: row.id,
-    userId: row.userId,
-    consentId: row.consentId,
-    personaRef: row.personaRef,
-    score: row.score,
-    band: row.band,
-    reasons: row.reasons,
-    subScores: row.subScores,
-    dataSufficient: row.dataSufficient,
-    sourcesUsed: row.sourcesUsed,
-    degraded: row.degraded,
-    synthetic: true,
-    expiresAt: toIso(row.expiresAt),
-    builtAt: toIso(row.builtAt),
-  };
-}
-
-function mapDbReferral(row: typeof referrals.$inferSelect): SeedReferral {
-  return {
-    id: row.id,
-    caseId: row.caseId,
-    lenderRef: row.lenderRef,
-    externalRef: row.externalRef,
-    status: row.status,
-    officerId: row.officerId,
-    reason: row.reason,
-    decidedAt: row.decidedAt ? toIso(row.decidedAt) : null,
-    createdAt: toIso(row.createdAt),
-  };
-}
-
-export async function getCaseWithDetails(caseId: string): Promise<{
-  summary: CaseSummary;
-  consent: Consent | null;
-} | null> {
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const c = store.cases.find((item) => item.id === caseId);
-    if (!c) return null;
-    const u = store.users.find((user) => user.id === c.userId);
-    const profile = c.profileId ? store.profiles.find((p) => p.id === c.profileId) ?? null : null;
-    const referral =
-      [...store.referrals]
-        .filter((r) => r.caseId === c.id)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
-    const consent = c.consentId ? store.consents.find((con) => con.id === c.consentId) ?? null : null;
-    return {
-      summary: buildCaseSummary({
-        c,
-        maskedUserRef: u?.maskedRef ?? maskActorRef(c.userId),
-        profile,
-        referral,
-      }),
-      consent,
-    };
-  }
-
-  const db = getDbClient();
-  const caseRows = await db.select().from(cases).where(eq(cases.id, caseId)).limit(1);
-  const cRow = caseRows[0];
-  if (!cRow) return null;
-
-  const [userRow] = await db.select().from(users).where(eq(users.id, cRow.userId)).limit(1);
-  const profileRow = cRow.profileId
-    ? (await db.select().from(profiles).where(eq(profiles.id, cRow.profileId)).limit(1))[0] ?? null
-    : null;
-  const [referralRow] = await db
-    .select()
-    .from(referrals)
-    .where(eq(referrals.caseId, cRow.id))
-    .orderBy(desc(referrals.createdAt))
-    .limit(1);
-  const consentRow = cRow.consentId
-    ? (await db.select().from(consents).where(eq(consents.id, cRow.consentId)).limit(1))[0] ?? null
-    : null;
-
-  return {
-    summary: buildCaseSummary({
-      c: mapDbCase(cRow),
-      maskedUserRef: userRow?.maskedRef ?? maskActorRef(cRow.userId),
-      profile: profileRow ? mapDbProfile(profileRow) : null,
-      referral: referralRow ? mapDbReferral(referralRow) : null,
-    }),
-    consent: consentRow
-      ? {
-          id: consentRow.id,
-          userId: consentRow.userId,
-          scopes: consentRow.scopes,
-          purpose: consentRow.purpose,
-          dataTypes: consentRow.dataTypes,
-          fiTypes: consentRow.fiTypes,
-          validFrom: toIso(consentRow.validFrom),
-          validTo: toIso(consentRow.validTo),
-          status: consentRow.status,
-          lang: consentRow.lang,
-          helperId: consentRow.helperId,
-          createdAt: toIso(consentRow.createdAt),
-          withdrawnAt: consentRow.withdrawnAt ? toIso(consentRow.withdrawnAt) : null,
-        }
-      : null,
-  };
-}
-
-async function hydrateCaseSummaries(caseList: SeedCase[]): Promise<CaseSummary[]> {
+async function hydrateCaseSummaries(
+  caseList: SeedCase[]
+): Promise<CaseSummary[]> {
   if (caseList.length === 0) return [];
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    return caseList.map((c) => {
-      const u = store.users.find((user) => user.id === c.userId);
-      const profile = c.profileId ? store.profiles.find((p) => p.id === c.profileId) ?? null : null;
-      const referral =
-        [...store.referrals]
-          .filter((r) => r.caseId === c.id)
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
-      return buildCaseSummary({
-        c,
-        maskedUserRef: u?.maskedRef ?? maskActorRef(c.userId),
-        profile,
-        referral,
-      });
-    });
-  }
+  const db = getAdminDb();
 
-  const db = getDbClient();
-  const userIds = Array.from(new Set(caseList.map((c) => c.userId)));
   const profileIds = Array.from(
-    new Set(caseList.map((c) => c.profileId).filter((id): id is string => Boolean(id)))
+    new Set(
+      caseList.map((c) => c.profileId).filter((id): id is string => Boolean(id))
+    )
   );
   const caseIds = caseList.map((c) => c.id);
 
-  const userRows = await db.select().from(users).where(inArray(users.id, userIds));
-  const profileRows =
-    profileIds.length > 0
-      ? await db.select().from(profiles).where(inArray(profiles.id, profileIds))
-      : [];
-  const referralRows = await db
-    .select()
-    .from(referrals)
-    .where(inArray(referrals.caseId, caseIds))
-    .orderBy(desc(referrals.createdAt));
+  // Batch fetch profiles via db.getAll (no 30-item limit)
+  const profileMap = new Map<string, SeedProfile>();
+  if (profileIds.length > 0) {
+    const profileRefs = profileIds.map((id) =>
+      db.collection(COLLECTIONS.profiles).doc(id)
+    );
+    const profileSnaps = await db.getAll(...profileRefs);
+    for (const snap of profileSnaps) {
+      const data = snap.data();
+      if (snap.exists && data) {
+        profileMap.set(snap.id, docToSeedProfile(snap.id, data));
+      }
+    }
+  }
 
-  const userMap = new Map(userRows.map((u) => [u.id, u]));
-  const profileMap = new Map(profileRows.map((p) => [p.id, mapDbProfile(p)]));
+  // Fetch latest referral per caseId (chunked `in` query uses single-field index on caseId)
   const referralMap = new Map<string, SeedReferral>();
-  for (const r of referralRows) {
-    if (!referralMap.has(r.caseId)) {
-      referralMap.set(r.caseId, mapDbReferral(r));
+  for (const chunk of chunkArray(caseIds, 30)) {
+    const refSnap = await db
+      .collection(COLLECTIONS.referrals)
+      .where("caseId", "in", chunk)
+      .get();
+    for (const doc of refSnap.docs) {
+      const ref = docToSeedReferral(doc.id, doc.data());
+      const existing = referralMap.get(ref.caseId);
+      if (!existing || ref.createdAt > existing.createdAt) {
+        referralMap.set(ref.caseId, ref);
+      }
+    }
+  }
+
+  // Fallback user lookup only if any case doc lacked maskedUserRef
+  const missingMaskedUserIds = Array.from(
+    new Set(
+      caseList
+        .filter((c) => !c.maskedUserRef)
+        .map((c) => c.userId)
+    )
+  );
+  const userMaskedMap = new Map<string, string>();
+  if (missingMaskedUserIds.length > 0) {
+    const userRefs = missingMaskedUserIds.map((id) =>
+      db.collection(COLLECTIONS.users).doc(id)
+    );
+    const userSnaps = await db.getAll(...userRefs);
+    for (const snap of userSnaps) {
+      const data = snap.data();
+      if (snap.exists && data && typeof data.maskedRef === "string") {
+        userMaskedMap.set(snap.id, data.maskedRef);
+      }
     }
   }
 
   return caseList.map((c) =>
     buildCaseSummary({
       c,
-      maskedUserRef: userMap.get(c.userId)?.maskedRef ?? maskActorRef(c.userId),
-      profile: c.profileId ? profileMap.get(c.profileId) ?? null : null,
+      maskedUserRef:
+        c.maskedUserRef ??
+        userMaskedMap.get(c.userId) ??
+        maskActorRef(c.userId),
+      profile: c.profileId ? (profileMap.get(c.profileId) ?? null) : null,
       referral: referralMap.get(c.id) ?? null,
     })
   );
 }
 
-export async function listCasesForUser(userId: string): Promise<CaseSummary[]> {
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const matching = store.cases
-      .filter((c) => c.userId === userId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return hydrateCaseSummaries(matching);
-  }
+export async function getCaseWithDetails(caseId: string): Promise<{
+  summary: CaseSummary;
+  consent: Consent | null;
+} | null> {
+  const db = getAdminDb();
+  const caseSnap = await db.collection(COLLECTIONS.cases).doc(caseId).get();
+  const caseData = caseSnap.data();
+  if (!caseSnap.exists || !caseData) return null;
 
-  const db = getDbClient();
-  const rows = await db
-    .select()
-    .from(cases)
-    .where(eq(cases.userId, userId))
-    .orderBy(desc(cases.createdAt));
-  return hydrateCaseSummaries(rows.map(mapDbCase));
+  const seedCase = docToSeedCase(caseSnap.id, caseData);
+
+  const [profileSnap, referralsSnap, consentSnap, userSnap] = await Promise.all([
+    seedCase.profileId
+      ? db.collection(COLLECTIONS.profiles).doc(seedCase.profileId).get()
+      : Promise.resolve(null),
+    db
+      .collection(COLLECTIONS.referrals)
+      .where("caseId", "==", seedCase.id)
+      .orderBy("createdAt", "desc")
+      .limit(1)
+      .get(),
+    seedCase.consentId
+      ? db.collection(COLLECTIONS.consents).doc(seedCase.consentId).get()
+      : Promise.resolve(null),
+    seedCase.maskedUserRef
+      ? Promise.resolve(null)
+      : db.collection(COLLECTIONS.users).doc(seedCase.userId).get(),
+  ]);
+
+  const profileData = profileSnap?.data();
+  const profile =
+    profileSnap && profileSnap.exists && profileData
+      ? docToSeedProfile(profileSnap.id, profileData)
+      : null;
+
+  const firstRefDoc = referralsSnap.docs[0];
+  const referral = firstRefDoc
+    ? docToSeedReferral(firstRefDoc.id, firstRefDoc.data())
+    : null;
+
+  const consentData = consentSnap?.data();
+  const consent: Consent | null =
+    consentSnap && consentSnap.exists && consentData
+      ? docToSeedConsent(consentSnap.id, consentData)
+      : null;
+
+  const userData = userSnap?.data();
+  const maskedUserRef =
+    seedCase.maskedUserRef ??
+    (userData && typeof userData.maskedRef === "string"
+      ? userData.maskedRef
+      : maskActorRef(seedCase.userId));
+
+  return {
+    summary: buildCaseSummary({
+      c: seedCase,
+      maskedUserRef,
+      profile,
+      referral,
+    }),
+    consent,
+  };
+}
+
+export async function listCasesForUser(userId: string): Promise<CaseSummary[]> {
+  const db = getAdminDb();
+  const snap = await db
+    .collection(COLLECTIONS.cases)
+    .where("userId", "==", userId)
+    .orderBy("createdAt", "desc")
+    .get();
+  const caseList = snap.docs.map((d) => docToSeedCase(d.id, d.data()));
+  return hydrateCaseSummaries(caseList);
 }
 
 export type OfficerQueueFilter =
@@ -956,33 +928,36 @@ export async function listOfficerQueue(params: {
   filter: OfficerQueueFilter;
   sort: OfficerQueueSort;
 }): Promise<{ cases: CaseSummary[]; counts: Record<string, number> }> {
-  let allCases: SeedCase[];
-  if (getStoreMode() === "memory-demo") {
-    allCases = [...getMemoryStore().cases];
-  } else {
-    const db = getDbClient();
-    const rows = await db.select().from(cases).orderBy(desc(cases.createdAt));
-    allCases = rows.map(mapDbCase);
-  }
-
+  const db = getAdminDb();
+  const snap = await db
+    .collection(COLLECTIONS.cases)
+    .orderBy("createdAt", "desc")
+    .get();
+  const allCases = snap.docs.map((d) => docToSeedCase(d.id, d.data()));
   const hydrated = await hydrateCaseSummaries(allCases);
 
   const counts: Record<string, number> = {
     all: hydrated.length,
-    needs_human: hydrated.filter((c) => c.needsHuman && c.status !== "WITHDRAWN").length,
+    needs_human: hydrated.filter(
+      (c) => c.needsHuman && c.status !== "WITHDRAWN"
+    ).length,
     pending: hydrated.filter(
       (c) => c.status === "NEEDS_OFFICER" || c.status === "INFO_REQUESTED"
     ).length,
     approved: hydrated.filter((c) => c.status === "APPROVED").length,
     rejected: hydrated.filter((c) => c.status === "REJECTED").length,
     info_requested: hydrated.filter((c) => c.status === "INFO_REQUESTED").length,
-    sla_overdue: hydrated.filter((c) => c.slaBreached && c.status !== "WITHDRAWN").length,
+    sla_overdue: hydrated.filter(
+      (c) => c.slaBreached && c.status !== "WITHDRAWN"
+    ).length,
   };
 
-  let filtered = hydrated;
+  let filtered: CaseSummary[];
   switch (params.filter) {
     case "needs_human":
-      filtered = hydrated.filter((c) => c.needsHuman && c.status !== "WITHDRAWN");
+      filtered = hydrated.filter(
+        (c) => c.needsHuman && c.status !== "WITHDRAWN"
+      );
       break;
     case "pending":
       filtered = hydrated.filter(
@@ -999,7 +974,9 @@ export async function listOfficerQueue(params: {
       filtered = hydrated.filter((c) => c.status === "INFO_REQUESTED");
       break;
     case "sla_overdue":
-      filtered = hydrated.filter((c) => c.slaBreached && c.status !== "WITHDRAWN");
+      filtered = hydrated.filter(
+        (c) => c.slaBreached && c.status !== "WITHDRAWN"
+      );
       break;
     case "all":
     default:
@@ -1010,7 +987,6 @@ export async function listOfficerQueue(params: {
     if (params.sort === "age") {
       return a.createdAt.localeCompare(b.createdAt);
     }
-    // Priority: SLA breached first, then NEEDS_OFFICER / needsHuman, then earliest slaDueAt
     if (a.slaBreached !== b.slaBreached) return a.slaBreached ? -1 : 1;
     const aNeeds = a.status === "NEEDS_OFFICER" || a.needsHuman;
     const bNeeds = b.status === "NEEDS_OFFICER" || b.needsHuman;
@@ -1021,182 +997,273 @@ export async function listOfficerQueue(params: {
   return { cases: filtered, counts };
 }
 
-export async function saveProfileAndUpdateCase(input: {
-  caseId: string;
-  consentId: string;
-  userId: string;
-  profile: {
-    personaRef: string;
-    score: number | null;
-    band: SeedProfile["band"];
-    reasons: SeedProfile["reasons"];
-    subScores: SeedProfile["subScores"];
-    dataSufficient: boolean;
-    sourcesUsed: ConsentScope[];
-    degraded: boolean;
-    builtAt: string;
-  };
-}): Promise<{ profileId: string; caseStatus: CaseStatus }> {
-  const now = new Date();
-  const nowIso = now.toISOString();
-  const expiresAt = new Date(now.getTime() + 30 * 86400_000);
+export type SaveProfileInput =
+  | {
+      caseId: string;
+      consentId: string;
+      userId: string;
+      profile: {
+        personaRef: string;
+        score: number | null;
+        band: ScoreBand | null;
+        reasons: ProfileReason[];
+        subScores: FactorSubScore[];
+        dataSufficient: boolean;
+        sourcesUsed: ConsentScope[];
+        degraded: boolean;
+        builtAt: string;
+      };
+    }
+  | {
+      caseId: string;
+      userId: string;
+      consentId: string;
+      personaRef: string;
+      score: number | null;
+      band: ScoreBand | null;
+      reasons: ProfileReason[];
+      subScores: FactorSubScore[];
+      dataSufficient: boolean;
+      sourcesUsed: ConsentScope[];
+      degraded: boolean;
+      expiresAt: string;
+      actorMaskedRef: string;
+    };
 
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const profileId = randomUUID();
-    const record: SeedProfile = {
+export async function saveProfileAndUpdateCase(
+  input: SaveProfileInput
+): Promise<{ profileId: string; builtAt: string; caseStatus: CaseStatus }> {
+  const db = getAdminDb();
+  const now = new Date();
+  const nowTs = Timestamp.fromDate(now);
+  const nowIso = now.toISOString();
+
+  const normalized =
+    "profile" in input
+      ? {
+          personaRef: input.profile.personaRef,
+          score: input.profile.score,
+          band: input.profile.band,
+          reasons: input.profile.reasons,
+          subScores: input.profile.subScores,
+          dataSufficient: input.profile.dataSufficient,
+          sourcesUsed: input.profile.sourcesUsed,
+          degraded: input.profile.degraded,
+          builtAtIso: input.profile.builtAt || nowIso,
+          expiresAtTs: Timestamp.fromDate(
+            new Date(now.getTime() + 30 * 86_400_000)
+          ),
+        }
+      : {
+          personaRef: input.personaRef,
+          score: input.score,
+          band: input.band,
+          reasons: input.reasons,
+          subScores: input.subScores,
+          dataSufficient: input.dataSufficient,
+          sourcesUsed: input.sourcesUsed,
+          degraded: input.degraded,
+          builtAtIso: nowIso,
+          expiresAtTs: toTimestamp(input.expiresAt),
+        };
+
+  const profileId = randomUUID();
+  const profileRef = db.collection(COLLECTIONS.profiles).doc(profileId);
+  const caseRef = db.collection(COLLECTIONS.cases).doc(input.caseId);
+
+  return db.runTransaction(async (tx) => {
+    const caseSnap = await tx.get(caseRef);
+    const caseData = caseSnap.data();
+
+    tx.set(profileRef, {
       id: profileId,
       userId: input.userId,
       consentId: input.consentId,
-      personaRef: input.profile.personaRef,
-      score: input.profile.score,
-      band: input.profile.band,
-      reasons: input.profile.reasons,
-      subScores: input.profile.subScores,
-      dataSufficient: input.profile.dataSufficient,
-      sourcesUsed: input.profile.sourcesUsed,
-      degraded: input.profile.degraded,
+      personaRef: normalized.personaRef,
+      score: normalized.score,
+      band: normalized.band,
+      reasons: normalized.reasons,
+      subScores: normalized.subScores,
+      dataSufficient: normalized.dataSufficient,
+      sourcesUsed: normalized.sourcesUsed,
+      degraded: normalized.degraded,
       synthetic: true,
-      expiresAt: expiresAt.toISOString(),
-      builtAt: input.profile.builtAt,
-    };
-    store.profiles.push(record);
+      expiresAt: normalized.expiresAtTs,
+      builtAt: toTimestamp(normalized.builtAtIso),
+    });
 
-    const c = store.cases.find((item) => item.id === input.caseId);
-    if (c) {
-      c.profileId = profileId;
-      c.personaRef = input.profile.personaRef;
-      c.status = "PROFILE_BUILT";
-      c.updatedAt = nowIso;
-      c.timeline = [
-        ...c.timeline,
-        { status: "PROFILE_BUILT", at: nowIso, note: `Score ${input.profile.score ?? "N/A"} (${input.profile.band ?? "N/A"})` },
+    if (caseSnap.exists && caseData) {
+      const existingTimeline = Array.isArray(caseData.timeline)
+        ? (caseData.timeline as TimelineEntry[])
+        : [];
+      const nextTimeline: TimelineEntry[] = [
+        ...existingTimeline,
+        {
+          status: "PROFILE_BUILT",
+          at: nowIso,
+          note: `Score ${normalized.score ?? "N/A"} (${normalized.band ?? "N/A"})`,
+        },
       ];
-    }
-    return { profileId, caseStatus: "PROFILE_BUILT" };
-  }
-
-  const db = getDbClient();
-  return db.transaction(async (tx) => {
-    const [inserted] = await tx
-      .insert(profiles)
-      .values({
-        userId: input.userId,
-        consentId: input.consentId,
-        personaRef: input.profile.personaRef,
-        score: input.profile.score,
-        band: input.profile.band,
-        reasons: input.profile.reasons,
-        subScores: input.profile.subScores,
-        dataSufficient: input.profile.dataSufficient,
-        sourcesUsed: input.profile.sourcesUsed,
-        degraded: input.profile.degraded,
-        synthetic: true,
-        expiresAt,
-        builtAt: new Date(input.profile.builtAt),
-      })
-      .returning();
-
-    if (!inserted) {
-      throw new Error("Failed to insert profile");
-    }
-
-    const [cRow] = await tx.select().from(cases).where(eq(cases.id, input.caseId)).limit(1);
-    const nextTimeline: TimelineEntry[] = [
-      ...(cRow?.timeline ?? []),
-      {
+      tx.update(caseRef, {
+        profileId,
+        personaRef: normalized.personaRef,
         status: "PROFILE_BUILT",
-        at: nowIso,
-        note: `Score ${input.profile.score ?? "N/A"} (${input.profile.band ?? "N/A"})`,
-      },
-    ];
-
-    await tx
-      .update(cases)
-      .set({
-        profileId: inserted.id,
-        personaRef: input.profile.personaRef,
-        status: "PROFILE_BUILT",
-        updatedAt: now,
+        updatedAt: nowTs,
         timeline: nextTimeline,
-      })
-      .where(eq(cases.id, input.caseId));
+      });
+    }
 
-    return { profileId: inserted.id, caseStatus: "PROFILE_BUILT" as CaseStatus };
+    return {
+      profileId,
+      builtAt: normalized.builtAtIso,
+      caseStatus: "PROFILE_BUILT" as CaseStatus,
+    };
   });
 }
 
-export async function saveExplanationAndUpdateCase(input: {
-  caseId: string;
-  explanation: Explanation;
-  caseStatus: CaseStatus;
-  escalated: boolean;
-  escalationReason: string | null;
-}): Promise<void> {
-  const now = new Date();
-  const nowIso = now.toISOString();
-  const tier: AiTier | "none" = input.explanation.tier ?? "template";
+export type SaveExplanationInput =
+  | {
+      caseId: string;
+      explanation: Explanation;
+      caseStatus: CaseStatus;
+      escalated: boolean;
+      escalationReason: string | null;
+    }
+  | {
+      caseId: string;
+      explanation: Explanation;
+      aiTier: AiTier | "none";
+      confidence: number;
+      needsHuman: boolean;
+      escalationReason?: string | null;
+      actorRole?: Role;
+    };
 
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const c = store.cases.find((item) => item.id === input.caseId);
-    if (!c) return;
-    c.explanation = input.explanation;
-    c.aiTier = tier;
-    c.confidence = input.explanation.confidence;
-    c.needsHuman = input.escalated;
-    c.escalationReason = input.escalationReason;
-    c.status = input.caseStatus;
-    c.updatedAt = nowIso;
-    c.timeline = [
-      ...c.timeline,
+export async function saveExplanationAndUpdateCase(
+  input: SaveExplanationInput
+): Promise<{ caseStatus: CaseStatus }> {
+  const db = getAdminDb();
+  const now = new Date();
+  const nowTs = Timestamp.fromDate(now);
+  const nowIso = now.toISOString();
+
+  const normalized =
+    "caseStatus" in input
+      ? {
+          caseStatus: input.caseStatus,
+          aiTier: (input.explanation.tier ?? "template") as AiTier | "none",
+          confidence: input.explanation.confidence,
+          needsHuman: input.escalated,
+          escalationReason: input.escalationReason,
+        }
+      : {
+          caseStatus: (input.needsHuman
+            ? "NEEDS_OFFICER"
+            : "EXPLAINED") as CaseStatus,
+          aiTier: input.aiTier,
+          confidence: input.confidence,
+          needsHuman: input.needsHuman,
+          escalationReason: input.escalationReason ?? null,
+        };
+
+  const caseRef = db.collection(COLLECTIONS.cases).doc(input.caseId);
+
+  return db.runTransaction(async (tx) => {
+    const caseSnap = await tx.get(caseRef);
+    const caseData = caseSnap.data();
+    if (!caseSnap.exists || !caseData) {
+      return { caseStatus: normalized.caseStatus };
+    }
+
+    const existingTimeline = Array.isArray(caseData.timeline)
+      ? (caseData.timeline as TimelineEntry[])
+      : [];
+    const nextTimeline: TimelineEntry[] = [
+      ...existingTimeline,
       {
-        status: input.caseStatus,
+        status: normalized.caseStatus,
         at: nowIso,
-        note: input.escalated ? input.escalationReason ?? "Escalated to officer" : "AI explanation generated",
+        note: normalized.needsHuman
+          ? (normalized.escalationReason ?? "Escalated to officer")
+          : "AI explanation generated",
       },
     ];
-    return;
-  }
 
-  const db = getDbClient();
-  const [cRow] = await db.select().from(cases).where(eq(cases.id, input.caseId)).limit(1);
-  const nextTimeline: TimelineEntry[] = [
-    ...(cRow?.timeline ?? []),
-    {
-      status: input.caseStatus,
-      at: nowIso,
-      note: input.escalated ? input.escalationReason ?? "Escalated to officer" : "AI explanation generated",
-    },
-  ];
-
-  await db
-    .update(cases)
-    .set({
+    tx.update(caseRef, {
       explanation: input.explanation,
-      aiTier: tier,
-      confidence: input.explanation.confidence,
-      needsHuman: input.escalated,
-      escalationReason: input.escalationReason,
-      status: input.caseStatus,
-      updatedAt: now,
+      aiTier: normalized.aiTier,
+      confidence: normalized.confidence,
+      needsHuman: normalized.needsHuman,
+      escalationReason: normalized.escalationReason,
+      status: normalized.caseStatus,
+      updatedAt: nowTs,
       timeline: nextTimeline,
-    })
-    .where(eq(cases.id, input.caseId));
+    });
+
+    return { caseStatus: normalized.caseStatus };
+  });
 }
 
 export async function createReferralAndUpdateCase(input: {
   caseId: string;
   lenderRef: string;
+  userId?: string;
+  actorMaskedRef?: string;
 }): Promise<{ referral: Referral; caseStatus: CaseStatus }> {
+  const db = getAdminDb();
   const now = new Date();
+  const nowTs = Timestamp.fromDate(now);
   const nowIso = now.toISOString();
+  const referralId = randomUUID();
   const externalRef = `SYNTH-REF-${Math.floor(100000 + Math.random() * 900000)}`;
 
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const referral: SeedReferral = {
-      id: randomUUID(),
+  const caseRef = db.collection(COLLECTIONS.cases).doc(input.caseId);
+  const referralRef = db.collection(COLLECTIONS.referrals).doc(referralId);
+
+  return db.runTransaction(async (tx) => {
+    const caseSnap = await tx.get(caseRef);
+    const caseData = caseSnap.data();
+
+    const resolvedUserId =
+      input.userId ?? (caseData && typeof caseData.userId === "string" ? caseData.userId : "");
+
+    const referralDoc = {
+      id: referralId,
+      caseId: input.caseId,
+      userId: resolvedUserId,
+      lenderRef: input.lenderRef,
+      externalRef,
+      status: "NEEDS_OFFICER" as CaseStatus,
+      officerId: null,
+      reason: null,
+      decidedAt: null,
+      createdAt: nowTs,
+    };
+
+    tx.set(referralRef, referralDoc);
+
+    if (caseSnap.exists && caseData) {
+      const existingTimeline = Array.isArray(caseData.timeline)
+        ? (caseData.timeline as TimelineEntry[])
+        : [];
+      const nextTimeline: TimelineEntry[] = [
+        ...existingTimeline,
+        {
+          status: "NEEDS_OFFICER",
+          at: nowIso,
+          note: `Referral created for ${input.lenderRef}`,
+        },
+      ];
+      tx.update(caseRef, {
+        status: "NEEDS_OFFICER",
+        needsHuman: true,
+        updatedAt: nowTs,
+        timeline: nextTimeline,
+      });
+    }
+
+    const referralOut: Referral = {
+      id: referralId,
       caseId: input.caseId,
       lenderRef: input.lenderRef,
       externalRef,
@@ -1206,66 +1273,24 @@ export async function createReferralAndUpdateCase(input: {
       decidedAt: null,
       createdAt: nowIso,
     };
-    store.referrals.push(referral);
 
-    const c = store.cases.find((item) => item.id === input.caseId);
-    if (c) {
-      c.status = "NEEDS_OFFICER";
-      c.needsHuman = true;
-      c.updatedAt = nowIso;
-      c.timeline = [
-        ...c.timeline,
-        { status: "NEEDS_OFFICER", at: nowIso, note: `Referral created for ${input.lenderRef}` },
-      ];
-    }
-
-    return { referral, caseStatus: "NEEDS_OFFICER" };
-  }
-
-  const db = getDbClient();
-  return db.transaction(async (tx) => {
-    const [insertedRef] = await tx
-      .insert(referrals)
-      .values({
-        caseId: input.caseId,
-        lenderRef: input.lenderRef,
-        externalRef,
-        status: "NEEDS_OFFICER",
-      })
-      .returning();
-
-    if (!insertedRef) {
-      throw new Error("Failed to insert referral");
-    }
-
-    const [cRow] = await tx.select().from(cases).where(eq(cases.id, input.caseId)).limit(1);
-    const nextTimeline: TimelineEntry[] = [
-      ...(cRow?.timeline ?? []),
-      { status: "NEEDS_OFFICER", at: nowIso, note: `Referral created for ${input.lenderRef}` },
-    ];
-
-    await tx
-      .update(cases)
-      .set({
-        status: "NEEDS_OFFICER",
-        needsHuman: true,
-        updatedAt: now,
-        timeline: nextTimeline,
-      })
-      .where(eq(cases.id, input.caseId));
-
-    return { referral: mapDbReferral(insertedRef), caseStatus: "NEEDS_OFFICER" as CaseStatus };
+    return {
+      referral: referralOut,
+      caseStatus: "NEEDS_OFFICER" as CaseStatus,
+    };
   });
 }
 
 export type OfficerDecisionType = "APPROVED" | "REJECTED" | "INFO_REQUESTED";
 
 export type OfficerDecisionResult =
-  | { ok: false; code: "NOT_FOUND" | "CONSENT_WITHDRAWN" }
+  | { ok: false; status: "NOT_FOUND"; code: "NOT_FOUND" }
+  | { ok: false; status: "CONSENT_WITHDRAWN"; code: "CONSENT_WITHDRAWN" }
   | {
       ok: true;
       caseId: string;
       status: CaseStatus;
+      caseStatus: CaseStatus;
       referral: Referral | null;
       decidedAt: string;
       slaBreached: boolean;
@@ -1274,11 +1299,15 @@ export type OfficerDecisionResult =
 export async function recordOfficerDecision(input: {
   caseId: string;
   officerId: string;
-  maskedOfficerRef: string;
+  maskedOfficerRef?: string;
+  officerMaskedRef?: string;
+  officerRole?: Role;
   decision: OfficerDecisionType;
   reason: string;
 }): Promise<OfficerDecisionResult> {
+  const db = getAdminDb();
   const now = new Date();
+  const nowTs = Timestamp.fromDate(now);
   const nowIso = now.toISOString();
 
   const decisionActionMap: Record<OfficerDecisionType, AuditAction> = {
@@ -1287,82 +1316,134 @@ export async function recordOfficerDecision(input: {
     INFO_REQUESTED: "OFFICER_INFO_REQUESTED",
   };
 
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const c = store.cases.find((item) => item.id === input.caseId);
-    if (!c) return { ok: false, code: "NOT_FOUND" };
+  const caseRef = db.collection(COLLECTIONS.cases).doc(input.caseId);
 
-    const consent = c.consentId ? store.consents.find((con) => con.id === c.consentId) : null;
-    if (c.status === "WITHDRAWN" || consent?.status === "WITHDRAWN") {
-      return { ok: false, code: "CONSENT_WITHDRAWN" };
+  return db.runTransaction(async (tx) => {
+    // 1. Read case
+    const caseSnap = await tx.get(caseRef);
+    const caseData = caseSnap.data();
+    if (!caseSnap.exists || !caseData) {
+      return { ok: false, status: "NOT_FOUND", code: "NOT_FOUND" } as const;
     }
 
-    const slaBreached = c.slaBreached || now.getTime() > new Date(c.slaDueAt).getTime();
-    c.status = input.decision;
-    c.slaBreached = slaBreached;
-    c.updatedAt = nowIso;
-    c.timeline = [
-      ...c.timeline,
+    // 2. Read consent (if any)
+    const consentId =
+      typeof caseData.consentId === "string" ? caseData.consentId : null;
+    const consentSnap = consentId
+      ? await tx.get(db.collection(COLLECTIONS.consents).doc(consentId))
+      : null;
+    const consentData = consentSnap?.data();
+
+    if (
+      caseData.status === "WITHDRAWN" ||
+      consentData?.status === "WITHDRAWN"
+    ) {
+      return {
+        ok: false,
+        status: "CONSENT_WITHDRAWN",
+        code: "CONSENT_WITHDRAWN",
+      } as const;
+    }
+
+    // 3. Read latest referral BEFORE any writes
+    const referralsSnap = await tx.get(
+      db
+        .collection(COLLECTIONS.referrals)
+        .where("caseId", "==", caseSnap.id)
+        .orderBy("createdAt", "desc")
+        .limit(1)
+    );
+    const latestRefDoc = referralsSnap.docs[0] ?? null;
+
+    // 4. Compute updates & perform all writes
+    const slaDueMs = timestampToMillis(caseData.slaDueAt as TimestampValue);
+    const slaBreached =
+      Boolean(caseData.slaBreached) ||
+      (slaDueMs > 0 && now.getTime() > slaDueMs);
+
+    const existingTimeline = Array.isArray(caseData.timeline)
+      ? (caseData.timeline as TimelineEntry[])
+      : [];
+    const nextTimeline: TimelineEntry[] = [
+      ...existingTimeline,
       { status: input.decision, at: nowIso, note: input.reason },
     ];
 
-    const referral =
-      [...store.referrals]
-        .filter((r) => r.caseId === c.id)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+    tx.update(caseRef, {
+      status: input.decision,
+      slaBreached,
+      updatedAt: nowTs,
+      timeline: nextTimeline,
+    });
 
-    if (referral) {
-      referral.status = input.decision;
-      referral.officerId = input.officerId;
-      referral.reason = input.reason;
-      referral.decidedAt = nowIso;
+    let updatedRef: Referral | null = null;
+    if (latestRefDoc) {
+      const refUpdate = {
+        status: input.decision,
+        officerId: input.officerId,
+        reason: input.reason,
+        decidedAt: nowTs,
+      };
+      tx.update(latestRefDoc.ref, refUpdate);
+      updatedRef = docToSeedReferral(latestRefDoc.id, {
+        ...latestRefDoc.data(),
+        ...refUpdate,
+      });
     }
 
-    const actionRow: SeedOfficerAction = {
-      id: randomUUID(),
-      caseId: c.id,
-      referralId: referral?.id ?? null,
+    const actionId = randomUUID();
+    const actionRef = db.collection(COLLECTIONS.officerActions).doc(actionId);
+    tx.set(actionRef, {
+      id: actionId,
+      caseId: caseSnap.id,
+      referralId: latestRefDoc?.id ?? null,
       officerId: input.officerId,
       decision: input.decision,
       reason: input.reason,
-      createdAt: nowIso,
-    };
-    store.officerActions.push(actionRow);
+      createdAt: nowTs,
+    });
 
-    store.auditLogs.push({
-      id: randomUUID(),
-      ts: nowIso,
-      actorType: "officer",
-      actorRef: maskActorRef(input.maskedOfficerRef || input.officerId),
-      role: "officer",
+    const maskedOfficer = maskActorRef(
+      input.officerMaskedRef ?? input.maskedOfficerRef ?? input.officerId
+    );
+    const decisionAuditId = randomUUID();
+    tx.set(db.collection(COLLECTIONS.auditLog).doc(decisionAuditId), {
+      id: decisionAuditId,
+      ts: nowTs,
+      actorType: "officer" as AuditActorType,
+      actorRef: maskedOfficer,
+      actorRefLower: maskedOfficer.toLowerCase(),
+      role: input.officerRole ?? ("officer" as Role),
       action: decisionActionMap[input.decision],
-      caseId: c.id,
-      modelTier: "none",
+      caseId: caseSnap.id,
+      modelTier: "none" as const,
       confidence: null,
       inputHash: null,
       outputSummary: `Officer recorded ${input.decision}`,
       metadata: sanitizeMetadata({
         decision: input.decision,
-        referralId: referral?.id ?? null,
+        referralId: latestRefDoc?.id ?? null,
         slaBreached,
       }),
     });
 
     if (slaBreached) {
-      store.auditLogs.push({
-        id: randomUUID(),
-        ts: nowIso,
-        actorType: "system",
+      const slaAuditId = randomUUID();
+      tx.set(db.collection(COLLECTIONS.auditLog).doc(slaAuditId), {
+        id: slaAuditId,
+        ts: nowTs,
+        actorType: "system" as AuditActorType,
         actorRef: "sys_***00",
-        role: "officer",
-        action: "SLA_BREACH",
-        caseId: c.id,
-        modelTier: "none",
+        actorRefLower: "sys_***00",
+        role: input.officerRole ?? ("officer" as Role),
+        action: "SLA_BREACH" as AuditAction,
+        caseId: caseSnap.id,
+        modelTier: "none" as const,
         confidence: null,
         inputHash: null,
         outputSummary: "Officer decision recorded past SLA due deadline",
         metadata: sanitizeMetadata({
-          slaDueAt: c.slaDueAt,
+          slaDueAt: timestampToIso(caseData.slaDueAt as TimestampValue),
           decidedAt: nowIso,
         }),
       });
@@ -1370,110 +1451,9 @@ export async function recordOfficerDecision(input: {
 
     return {
       ok: true,
-      caseId: c.id,
+      caseId: caseSnap.id,
       status: input.decision,
-      referral,
-      decidedAt: nowIso,
-      slaBreached,
-    };
-  }
-
-  const db = getDbClient();
-  return db.transaction(async (tx) => {
-    const [cRow] = await tx.select().from(cases).where(eq(cases.id, input.caseId)).limit(1);
-    if (!cRow) return { ok: false, code: "NOT_FOUND" } as const;
-
-    const consentRow = cRow.consentId
-      ? (await tx.select().from(consents).where(eq(consents.id, cRow.consentId)).limit(1))[0] ?? null
-      : null;
-
-    if (cRow.status === "WITHDRAWN" || consentRow?.status === "WITHDRAWN") {
-      return { ok: false, code: "CONSENT_WITHDRAWN" } as const;
-    }
-
-    const slaBreached = cRow.slaBreached || now.getTime() > new Date(cRow.slaDueAt).getTime();
-    const nextTimeline: TimelineEntry[] = [
-      ...(cRow.timeline ?? []),
-      { status: input.decision, at: nowIso, note: input.reason },
-    ];
-
-    await tx
-      .update(cases)
-      .set({
-        status: input.decision,
-        slaBreached,
-        updatedAt: now,
-        timeline: nextTimeline,
-      })
-      .where(eq(cases.id, cRow.id));
-
-    const [latestRef] = await tx
-      .select()
-      .from(referrals)
-      .where(eq(referrals.caseId, cRow.id))
-      .orderBy(desc(referrals.createdAt))
-      .limit(1);
-
-    let updatedRef: Referral | null = null;
-    if (latestRef) {
-      const [refOut] = await tx
-        .update(referrals)
-        .set({
-          status: input.decision,
-          officerId: input.officerId,
-          reason: input.reason,
-          decidedAt: now,
-        })
-        .where(eq(referrals.id, latestRef.id))
-        .returning();
-      if (refOut) {
-        updatedRef = mapDbReferral(refOut);
-      }
-    }
-
-    await tx.insert(officerActions).values({
-      caseId: cRow.id,
-      referralId: latestRef?.id ?? null,
-      officerId: input.officerId,
-      decision: input.decision,
-      reason: input.reason,
-    });
-
-    await tx.insert(auditLog).values({
-      actorType: "officer",
-      actorRef: maskActorRef(input.maskedOfficerRef || input.officerId),
-      role: "officer",
-      action: decisionActionMap[input.decision],
-      caseId: cRow.id,
-      modelTier: "none",
-      outputSummary: `Officer recorded ${input.decision}`,
-      metadata: sanitizeMetadata({
-        decision: input.decision,
-        referralId: latestRef?.id ?? null,
-        slaBreached,
-      }),
-    });
-
-    if (slaBreached) {
-      await tx.insert(auditLog).values({
-        actorType: "system",
-        actorRef: "sys_***00",
-        role: "officer",
-        action: "SLA_BREACH",
-        caseId: cRow.id,
-        modelTier: "none",
-        outputSummary: "Officer decision recorded past SLA due deadline",
-        metadata: sanitizeMetadata({
-          slaDueAt: toIso(cRow.slaDueAt),
-          decidedAt: nowIso,
-        }),
-      });
-    }
-
-    return {
-      ok: true,
-      caseId: cRow.id,
-      status: input.decision,
+      caseStatus: input.decision,
       referral: updatedRef,
       decidedAt: nowIso,
       slaBreached,
@@ -1484,37 +1464,38 @@ export async function recordOfficerDecision(input: {
 export async function setCaseAssistedMode(input: {
   caseId: string;
   userId: string;
-  helperId: string;
   assistedMode: boolean;
-}): Promise<"OK" | "NOT_FOUND" | "FORBIDDEN"> {
-  const now = new Date();
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const c = store.cases.find((item) => item.id === input.caseId);
-    if (!c) return "NOT_FOUND";
-    if (c.userId !== input.userId) return "FORBIDDEN";
-    c.assistedMode = input.assistedMode;
-    if (input.assistedMode) {
-      c.helperId = input.helperId;
-    }
-    c.updatedAt = now.toISOString();
-    return "OK";
-  }
+  helperId?: string | null;
+}): Promise<"NOT_FOUND" | "FORBIDDEN" | "UPDATED"> {
+  const db = getAdminDb();
+  const caseRef = db.collection(COLLECTIONS.cases).doc(input.caseId);
 
-  const db = getDbClient();
-  const [cRow] = await db.select().from(cases).where(eq(cases.id, input.caseId)).limit(1);
-  if (!cRow) return "NOT_FOUND";
-  if (cRow.userId !== input.userId) return "FORBIDDEN";
-  await db
-    .update(cases)
-    .set({
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(caseRef);
+    const data = snap.data();
+    if (!snap.exists || !data) {
+      return "NOT_FOUND";
+    }
+    if (data.userId !== input.userId) {
+      return "FORBIDDEN";
+    }
+
+    const nextHelperId = input.assistedMode
+      ? (input.helperId ?? (data.helperId as string | null) ?? null)
+      : ((data.helperId as string | null) ?? null);
+
+    tx.update(caseRef, {
       assistedMode: input.assistedMode,
-      helperId: input.assistedMode ? input.helperId : cRow.helperId,
-      updatedAt: now,
-    })
-    .where(eq(cases.id, input.caseId));
-  return "OK";
+      helperId: nextHelperId,
+      updatedAt: Timestamp.fromDate(new Date()),
+    });
+    return "UPDATED";
+  });
 }
+
+// ---------------------------------------------------------------------------
+// Audit Log (Append-Only)
+// ---------------------------------------------------------------------------
 
 export async function appendAuditEvent(input: {
   actorType: AuditActorType;
@@ -1528,12 +1509,19 @@ export async function appendAuditEvent(input: {
   outputSummary?: string | null;
   metadata?: Record<string, unknown>;
 }): Promise<AuditEvent> {
+  const db = getAdminDb();
   const now = new Date();
-  const event: AuditEvent = {
-    id: randomUUID(),
-    ts: now.toISOString(),
+  const nowTs = Timestamp.fromDate(now);
+  const id = randomUUID();
+  const maskedActor = maskActorRef(input.actorRef);
+  const sanitizedMeta = sanitizeMetadata(input.metadata);
+
+  const docData = {
+    id,
+    ts: nowTs,
     actorType: input.actorType,
-    actorRef: maskActorRef(input.actorRef),
+    actorRef: maskedActor,
+    actorRefLower: maskedActor.toLowerCase(),
     role: input.role,
     action: input.action,
     caseId: input.caseId ?? null,
@@ -1541,46 +1529,24 @@ export async function appendAuditEvent(input: {
     confidence: input.confidence ?? null,
     inputHash: input.inputHash ?? null,
     outputSummary: input.outputSummary ?? null,
-    metadata: sanitizeMetadata(input.metadata),
+    metadata: sanitizedMeta,
   };
 
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    store.auditLogs.push(event);
-    return event;
-  }
+  await db.collection(COLLECTIONS.auditLog).doc(id).create(docData);
 
-  const db = getDbClient();
-  const [inserted] = await db
-    .insert(auditLog)
-    .values({
-      actorType: event.actorType,
-      actorRef: event.actorRef,
-      role: event.role,
-      action: event.action,
-      caseId: event.caseId ?? null,
-      modelTier: event.modelTier,
-      confidence: event.confidence ?? null,
-      inputHash: event.inputHash ?? null,
-      outputSummary: event.outputSummary ?? null,
-      metadata: event.metadata ?? {},
-    })
-    .returning();
-
-  if (!inserted) return event;
   return {
-    id: inserted.id,
-    ts: toIso(inserted.ts),
-    actorType: inserted.actorType,
-    actorRef: inserted.actorRef,
-    role: inserted.role,
-    action: inserted.action,
-    caseId: inserted.caseId,
-    modelTier: inserted.modelTier,
-    confidence: inserted.confidence,
-    inputHash: inserted.inputHash,
-    outputSummary: inserted.outputSummary,
-    metadata: inserted.metadata,
+    id,
+    ts: now.toISOString(),
+    actorType: input.actorType,
+    actorRef: maskedActor,
+    role: input.role,
+    action: input.action,
+    caseId: input.caseId ?? null,
+    modelTier: input.modelTier ?? "none",
+    confidence: input.confidence ?? null,
+    inputHash: input.inputHash ?? null,
+    outputSummary: input.outputSummary ?? null,
+    metadata: sanitizedMeta,
   };
 }
 
@@ -1594,130 +1560,80 @@ export interface AuditQueryFilters {
   limit?: number;
 }
 
-export async function queryAuditEventsFromStore(filters: AuditQueryFilters): Promise<{
+export async function queryAuditEventsFromStore(
+  filters: AuditQueryFilters
+): Promise<{
   events: AuditEvent[];
   total: number;
   page: number;
   limit: number;
 }> {
+  const db = getAdminDb();
   const page = Math.max(1, filters.page ?? 1);
   const limit = Math.min(100, Math.max(1, filters.limit ?? 25));
 
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    let list = [...store.auditLogs];
-    if (filters.actor) {
-      const q = filters.actor.toLowerCase();
-      list = list.filter((e) => e.actorRef.toLowerCase().includes(q));
-    }
-    if (filters.action) {
-      list = list.filter((e) => e.action === filters.action);
-    }
-    if (filters.caseId) {
-      list = list.filter((e) => e.caseId === filters.caseId);
-    }
-    if (filters.from) {
-      const fromMs = new Date(filters.from).getTime();
-      if (!Number.isNaN(fromMs)) {
-        list = list.filter((e) => new Date(e.ts).getTime() >= fromMs);
-      }
-    }
-    if (filters.to) {
-      const toMs = new Date(filters.to).getTime();
-      if (!Number.isNaN(toMs)) {
-        list = list.filter((e) => new Date(e.ts).getTime() <= toMs);
-      }
-    }
-    list.sort((a, b) => b.ts.localeCompare(a.ts));
-    const total = list.length;
-    const start = (page - 1) * limit;
-    return {
-      events: list.slice(start, start + limit),
-      total,
-      page,
-      limit,
-    };
-  }
-
-  const db = getDbClient();
-  const conditions = [];
-  if (filters.actor) {
-    conditions.push(sql`${auditLog.actorRef} ILIKE ${"%" + filters.actor + "%"}`);
-  }
+  // Uses frozen composite indexes (action + ts, caseId + ts, action + caseId + ts)
+  let query: Query<DocumentData> = db.collection(COLLECTIONS.auditLog);
   if (filters.action) {
-    conditions.push(eq(auditLog.action, filters.action));
+    query = query.where("action", "==", filters.action);
   }
   if (filters.caseId) {
-    conditions.push(eq(auditLog.caseId, filters.caseId));
+    query = query.where("caseId", "==", filters.caseId);
+  }
+  query = query.orderBy("ts", "desc");
+
+  const snap = await query.get();
+  let list = snap.docs.map((doc) => docToAuditEvent(doc.id, doc.data()));
+
+  if (filters.actor) {
+    const q = filters.actor.toLowerCase();
+    list = list.filter((e) => e.actorRef.toLowerCase().includes(q));
   }
   if (filters.from) {
-    const d = new Date(filters.from);
-    if (!Number.isNaN(d.getTime())) {
-      conditions.push(gte(auditLog.ts, d));
+    const fromMs = new Date(filters.from).getTime();
+    if (!Number.isNaN(fromMs)) {
+      list = list.filter((e) => new Date(e.ts).getTime() >= fromMs);
     }
   }
   if (filters.to) {
-    const d = new Date(filters.to);
-    if (!Number.isNaN(d.getTime())) {
-      conditions.push(lte(auditLog.ts, d));
+    const toMs = new Date(filters.to).getTime();
+    if (!Number.isNaN(toMs)) {
+      list = list.filter((e) => new Date(e.ts).getTime() <= toMs);
     }
   }
 
-  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
-  const countRows = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(auditLog)
-    .where(whereClause);
-  const total = countRows[0]?.count ?? 0;
-
-  const rows = await db
-    .select()
-    .from(auditLog)
-    .where(whereClause)
-    .orderBy(desc(auditLog.ts))
-    .limit(limit)
-    .offset((page - 1) * limit);
-
+  const total = list.length;
+  const start = (page - 1) * limit;
   return {
-    events: rows.map((r) => ({
-      id: r.id,
-      ts: toIso(r.ts),
-      actorType: r.actorType,
-      actorRef: r.actorRef,
-      role: r.role,
-      action: r.action,
-      caseId: r.caseId,
-      modelTier: r.modelTier,
-      confidence: r.confidence,
-      inputHash: r.inputHash,
-      outputSummary: r.outputSummary,
-      metadata: r.metadata,
-    })),
+    events: list.slice(start, start + limit),
     total,
     page,
     limit,
   };
 }
 
-export async function getIdempotencyRecord(key: string): Promise<IdempotencyRecord | null> {
-  if (getStoreMode() === "memory-demo") {
-    return getMemoryStore().idempotency.get(key) ?? null;
-  }
-  const db = getDbClient();
-  const [row] = await db
-    .select()
-    .from(idempotencyKeys)
-    .where(eq(idempotencyKeys.key, key))
-    .limit(1);
-  if (!row) return null;
+// ---------------------------------------------------------------------------
+// Idempotency & Rate Limiting
+// ---------------------------------------------------------------------------
+
+export async function getIdempotencyRecord(
+  key: string
+): Promise<IdempotencyRecord | null> {
+  const db = getAdminDb();
+  const docId = hashIdempotencyKey(key);
+  const snap = await db.collection(COLLECTIONS.idempotencyKeys).doc(docId).get();
+  const data = snap.data();
+  if (!snap.exists || !data) return null;
   return {
-    key: row.key,
-    route: row.route,
-    responseHash: row.responseHash,
-    statusCode: row.statusCode,
-    responseBody: row.responseBody,
-    createdAt: toIso(row.createdAt),
+    key: String(data.key ?? key),
+    route: String(data.route ?? ""),
+    responseHash: String(data.responseHash ?? ""),
+    statusCode: Number(data.statusCode ?? 200),
+    responseBody:
+      data.responseBody && typeof data.responseBody === "object"
+        ? (data.responseBody as Record<string, unknown>)
+        : {},
+    createdAt: timestampToIso(data.createdAt as TimestampValue),
   };
 }
 
@@ -1728,97 +1644,102 @@ export async function saveIdempotencyRecord(record: {
   statusCode: number;
   responseBody: Record<string, unknown>;
 }): Promise<void> {
-  if (getStoreMode() === "memory-demo") {
-    getMemoryStore().idempotency.set(record.key, {
-      ...record,
-      createdAt: new Date().toISOString(),
-    });
-    return;
-  }
-  const db = getDbClient();
-  await db
-    .insert(idempotencyKeys)
-    .values({
+  const db = getAdminDb();
+  const docId = hashIdempotencyKey(record.key);
+  const docRef = db.collection(COLLECTIONS.idempotencyKeys).doc(docId);
+
+  try {
+    await docRef.create({
       key: record.key,
       route: record.route,
       responseHash: record.responseHash,
       statusCode: record.statusCode,
       responseBody: record.responseBody,
-    })
-    .onConflictDoNothing({ target: idempotencyKeys.key });
+      createdAt: Timestamp.fromDate(new Date()),
+    });
+  } catch (err) {
+    // Ignore ALREADY_EXISTS to preserve idempotent first-writer-wins semantics
+    const code = (err as { code?: unknown } | null)?.code;
+    if (code !== 6 && code !== "already-exists") {
+      throw err;
+    }
+  }
 }
 
 export async function consumeRateLimitBucket(
   bucketKey: string,
-  limitPerMin: number
-): Promise<{ allowed: boolean; remaining: number; retryAfterSec: number }> {
+  limit: number,
+  windowMs = 60_000
+): Promise<{
+  allowed: boolean;
+  count: number;
+  remaining: number;
+  retryAfterSec: number;
+}> {
+  const db = getAdminDb();
+  const docId = sanitizeBucketKey(bucketKey);
+  const bucketRef = db.collection(COLLECTIONS.rateLimits).doc(docId);
   const nowMs = Date.now();
-  const windowMs = 60_000;
+  const nowTs = Timestamp.fromMillis(nowMs);
 
-  if (getStoreMode() === "memory-demo") {
-    const store = getMemoryStore();
-    const existing = store.rateBuckets.get(bucketKey) ?? [];
-    const active = existing.filter((ts) => nowMs - ts < windowMs);
-    if (active.length >= limitPerMin) {
-      const oldest = active[0] ?? nowMs;
-      const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - nowMs) / 1000));
-      store.rateBuckets.set(bucketKey, active);
-      return { allowed: false, remaining: 0, retryAfterSec };
-    }
-    active.push(nowMs);
-    store.rateBuckets.set(bucketKey, active);
-    return {
-      allowed: true,
-      remaining: Math.max(0, limitPerMin - active.length),
-      retryAfterSec: 0,
-    };
-  }
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(bucketRef);
+    const data = snap.data();
 
-  const db = getDbClient();
-  const now = new Date(nowMs);
-  return db.transaction(async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(rateLimits)
-      .where(eq(rateLimits.bucketKey, bucketKey))
-      .limit(1);
-
-    if (!row || nowMs - row.windowStart.getTime() >= windowMs) {
-      await tx
-        .insert(rateLimits)
-        .values({
-          bucketKey,
-          count: 1,
-          windowStart: now,
-          updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: rateLimits.bucketKey,
-          set: { count: 1, windowStart: now, updatedAt: now },
-        });
+    if (!snap.exists || !data) {
+      tx.set(bucketRef, {
+        bucketKey,
+        count: 1,
+        windowStart: nowTs,
+        updatedAt: nowTs,
+      });
       return {
         allowed: true,
-        remaining: Math.max(0, limitPerMin - 1),
+        count: 1,
+        remaining: Math.max(0, limit - 1),
         retryAfterSec: 0,
       };
     }
 
-    if (row.count >= limitPerMin) {
-      const retryAfterSec = Math.max(
-        1,
-        Math.ceil((row.windowStart.getTime() + windowMs - nowMs) / 1000)
-      );
-      return { allowed: false, remaining: 0, retryAfterSec };
+    const windowStartMs = timestampToMillis(data.windowStart as TimestampValue);
+    if (nowMs - windowStartMs >= windowMs) {
+      tx.set(bucketRef, {
+        bucketKey,
+        count: 1,
+        windowStart: nowTs,
+        updatedAt: nowTs,
+      });
+      return {
+        allowed: true,
+        count: 1,
+        remaining: Math.max(0, limit - 1),
+        retryAfterSec: 0,
+      };
     }
 
-    const nextCount = row.count + 1;
-    await tx
-      .update(rateLimits)
-      .set({ count: nextCount, updatedAt: now })
-      .where(eq(rateLimits.bucketKey, bucketKey));
+    const currentCount = typeof data.count === "number" ? data.count : 0;
+    if (currentCount >= limit) {
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil((windowStartMs + windowMs - nowMs) / 1000)
+      );
+      return {
+        allowed: false,
+        count: currentCount,
+        remaining: 0,
+        retryAfterSec,
+      };
+    }
+
+    const nextCount = currentCount + 1;
+    tx.update(bucketRef, {
+      count: nextCount,
+      updatedAt: nowTs,
+    });
     return {
       allowed: true,
-      remaining: Math.max(0, limitPerMin - nextCount),
+      count: nextCount,
+      remaining: Math.max(0, limit - nextCount),
       retryAfterSec: 0,
     };
   });

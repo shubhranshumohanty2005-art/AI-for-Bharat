@@ -91,7 +91,9 @@ export async function runProfileBuildEngine(
   input: BuildProfileEngineInput
 ): Promise<BuildProfileEngineOutput> {
   const persona = resolvePersona(input.personaRef);
-  const fastMode = process.env.NODE_ENV === "test" || process.env.DEMO_MODE === "true";
+  const fastMode =
+    process.env.NODE_ENV === "test" ||
+    process.env.USE_FIREBASE_EMULATOR === "true";
   const registry = createConnectorRegistry({
     fastMode,
     failRate: 0,
@@ -272,7 +274,7 @@ export async function runTranscribeEngine(
     };
   }
 
-  if (process.env.DEMO_MODE === "true" || process.env.NODE_ENV === "test") {
+  if (process.env.NODE_ENV === "test") {
     const demoText: Record<Lang, string> = {
       en: "I run a small grocery shop and need working capital support.",
       hi: "मैं एक छोटी किराना दुकान चलाता हूं और मुझे कार्यशील पूंजी की आवश्यकता है।",
