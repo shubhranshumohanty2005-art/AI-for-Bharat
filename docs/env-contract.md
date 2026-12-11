@@ -50,6 +50,14 @@
 | `SIMULATE_NVIDIA_FAIL` | No | `false` | Failure drill toggle |
 | `OFFICER_SLA_HOURS` | No | `24` | Case SLA hours |
 
-### 2.4 Removed Variables
+### 2.4 Redis Cache & Rate Limiting (Optional — Fail-Open)
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `UPSTASH_REDIS_REST_URL` | Optional (Prod) | — | Upstash Redis REST endpoint URL (falls back to `KV_REST_API_URL` or bounded in-memory LRU when unset) |
+| `UPSTASH_REDIS_REST_TOKEN` | Optional (Prod) | — | Upstash Redis REST token (falls back to `KV_REST_API_TOKEN`) |
+| `CACHE_ENABLED` | No | `true` | Set to `false` to bypass read cache and Redis rate limiting |
+| `CACHE_DEFAULT_TTL_SECONDS` | No | `30` | Default cache TTL (seconds) when not explicitly specified |
+
+### 2.5 Removed Variables
 - `DATABASE_URL` (Neon Postgres removed)
 - `DEMO_MODE` (Completely removed; production uses real Firebase Auth + Firestore and emulator tests use `USE_FIREBASE_EMULATOR=true` with `tests/fixtures/emulator-seed.ts`)
