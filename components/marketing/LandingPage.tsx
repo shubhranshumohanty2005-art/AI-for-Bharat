@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Award,
@@ -18,9 +20,11 @@ import {
   HeartHandshake,
   Home,
   IndianRupee,
+  KeyRound,
   Landmark,
   Languages,
   Lock,
+  LogOut,
   Menu,
   Mic,
   PhoneCall,
@@ -47,6 +51,14 @@ import {
 } from "@/lib/api/borrowerSession";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { speak, stopSpeaking } from "@/lib/voice/speech";
+import { useOptionalAuth } from "@/components/auth/AuthProvider";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+
+const LandingAssistantModal = dynamic(
+  () =>
+    import("./LandingAssistantModal").then((m) => m.LandingAssistantModal),
+  { ssr: false }
+);
 
 const LANG_OPTIONS: ReadonlyArray<{ code: Lang; label: string }> = [
   { code: "en", label: "English" },
@@ -103,6 +115,8 @@ const PRIVACY_ICONS = [
 ] as const;
 
 export function LandingPage() {
+  const router = useRouter();
+  const auth = useOptionalAuth();
   const [lang, setLang] = useState<Lang>("en");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -110,10 +124,6 @@ export function LandingPage() {
   const [activeStepIdx, setActiveStepIdx] = useState<number | null>(0);
   const [activeFeatureIdx, setActiveFeatureIdx] = useState<number | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const [previewPrompt, setPreviewPrompt] = useState("Why don't I have a CIBIL score?");
-  const [previewReply, setPreviewReply] = useState<string>(
-    "If you have never taken a formal bank loan or credit card, credit bureaus have no repayment file for you ('New to Credit / Thin File'). You can build readiness safely using consented UPI, ledger, and utility bill patterns."
-  );
 
   useEffect(() => {
     const saved = loadSavedLang();
@@ -124,6 +134,22 @@ export function LandingPage() {
   }, []);
 
   const copy = getRedesignCopy(lang);
+  const authLoading = auth?.loading === true;
+  const isSignedIn = !authLoading && Boolean(auth?.user);
+  const effectiveRole = auth?.role ?? auth?.profile?.role ?? "user";
+  const dashboardTarget =
+    effectiveRole === "admin"
+      ? { href: "/admin/dashboard", label: copy.nav.adminDashboard }
+      : effectiveRole === "officer"
+        ? { href: "/officer/dashboard", label: copy.nav.officerDashboard }
+        : { href: "/dashboard", label: copy.nav.goToDashboard };
+
+  const handleSignOut = async () => {
+    if (!auth) return;
+    await auth.signOut();
+    setMobileMenuOpen(false);
+    router.refresh();
+  };
 
   const handleLangChange = (nextLang: Lang) => {
     setLang(nextLang);
@@ -166,7 +192,7 @@ export function LandingPage() {
 
   const renderLanguageSelector = (idPrefix: string) => (
     <div
-      className="inline-flex items-center rounded-control border border-brand-blue/15 bg-brand-cream p-1"
+      className="inline-flex items-center rounded-control border border-brand-blue/15 bg-brand-cream p-1 dark:border-slate-700 dark:bg-slate-800"
       role="group"
       aria-label="Language selector"
     >
@@ -180,8 +206,8 @@ export function LandingPage() {
             aria-pressed={active}
             className={`min-h-[38px] rounded-[9px] px-2.5 py-1 text-xs font-bold transition-colors sm:text-sm ${
               active
-                ? "bg-brand-blue text-brand-surface shadow-sm"
-                : "text-brand-ink-muted hover:bg-brand-surface hover:text-brand-blue"
+                ? "bg-brand-blue text-brand-surface shadow-sm dark:bg-brand-saffron dark:text-brand-blue-dark"
+                : "text-brand-ink-muted hover:bg-brand-surface hover:text-brand-blue dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
             }`}
           >
             {opt.label}
@@ -192,22 +218,22 @@ export function LandingPage() {
   );
 
   return (
-    <div className="min-h-screen bg-brand-cream text-brand-ink">
+    <div className="min-h-screen bg-brand-cream text-brand-ink dark:bg-slate-950 dark:text-slate-100">
       {/* A. Sticky Navigation Bar */}
-      <header className="sticky top-0 z-50 border-b border-brand-blue/10 bg-brand-surface/95 backdrop-blur">
+      <header className="sticky top-0 z-50 border-b border-brand-blue/10 bg-brand-surface/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
           <Link
             href="#home"
             className="flex min-h-touch items-center gap-3 focus-visible:rounded-control"
           >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-brand-blue text-base font-black tracking-tight text-brand-surface shadow-sm">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-brand-blue text-base font-black tracking-tight text-white shadow-sm">
               <span className="text-brand-saffron">C</span>S
             </div>
             <div className="leading-tight">
-              <span className="block text-lg font-extrabold text-brand-blue">
+              <span className="block text-lg font-extrabold text-brand-blue dark:text-sky-200">
                 {copy.nav.brand}
               </span>
-              <span className="block text-xs font-medium text-brand-ink-muted">
+              <span className="block text-xs font-medium text-brand-ink-muted dark:text-slate-400">
                 {copy.nav.tagline}
               </span>
             </div>
@@ -220,51 +246,83 @@ export function LandingPage() {
           >
             <a
               href="#home"
-              className="text-sm font-semibold text-brand-ink-muted transition-colors hover:text-brand-blue"
+              className="text-sm font-semibold text-brand-ink-muted transition-colors hover:text-brand-blue dark:text-slate-300 dark:hover:text-sky-200"
             >
               {copy.nav.home}
             </a>
             <a
               href="#how-it-works"
-              className="text-sm font-semibold text-brand-ink-muted transition-colors hover:text-brand-blue"
+              className="text-sm font-semibold text-brand-ink-muted transition-colors hover:text-brand-blue dark:text-slate-300 dark:hover:text-sky-200"
             >
               {copy.nav.howItWorks}
             </a>
             <a
               href="#features"
-              className="text-sm font-semibold text-brand-ink-muted transition-colors hover:text-brand-blue"
+              className="text-sm font-semibold text-brand-ink-muted transition-colors hover:text-brand-blue dark:text-slate-300 dark:hover:text-sky-200"
             >
               {copy.nav.features}
             </a>
             <a
               href="#about"
-              className="text-sm font-semibold text-brand-ink-muted transition-colors hover:text-brand-blue"
+              className="text-sm font-semibold text-brand-ink-muted transition-colors hover:text-brand-blue dark:text-slate-300 dark:hover:text-sky-200"
             >
               {copy.nav.about}
             </a>
             <a
-              href="#contact"
-              className="text-sm font-semibold text-brand-ink-muted transition-colors hover:text-brand-blue"
+              href="#portals"
+              className="text-sm font-semibold text-brand-ink-muted transition-colors hover:text-brand-blue dark:text-slate-300 dark:hover:text-sky-200"
             >
-              {copy.footer.contact}
+              {copy.nav.officerLogin}
             </a>
           </nav>
 
           <div className="hidden items-center gap-3 lg:flex">
             {renderLanguageSelector("nav-desktop")}
-            <Link
-              href="/login"
-              className="inline-flex min-h-touch items-center justify-center rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-bold text-brand-blue transition-colors hover:bg-brand-muted"
-            >
-              {copy.nav.login}
-            </Link>
-            <Link
-              href="/register"
-              className="inline-flex min-h-touch items-center justify-center gap-1.5 rounded-control bg-brand-saffron px-5 py-2 text-sm font-extrabold text-brand-blue-dark shadow-sm transition-colors hover:bg-brand-saffron-dark hover:text-brand-surface"
-            >
-              {copy.nav.getStarted}
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            <ThemeToggle lang={lang} />
+            {authLoading ? (
+              <div
+                aria-hidden="true"
+                data-testid="header-auth-skeleton"
+                className="flex items-center gap-2"
+              >
+                <span className="h-11 w-32 animate-pulse rounded-control bg-brand-blue/10 dark:bg-slate-700" />
+                <span className="h-11 w-28 animate-pulse rounded-control bg-brand-saffron/30 dark:bg-slate-700" />
+              </div>
+            ) : isSignedIn ? (
+              <>
+                <Link
+                  href={dashboardTarget.href}
+                  className="inline-flex min-h-touch items-center justify-center gap-1.5 rounded-control bg-brand-blue px-4 py-2 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-brand-blue-light dark:bg-brand-saffron dark:text-brand-blue-dark dark:hover:bg-brand-saffron-dark dark:hover:text-white"
+                >
+                  <span>{dashboardTarget.label}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="inline-flex min-h-touch items-center justify-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-surface px-3.5 py-2 text-sm font-bold text-brand-blue transition-colors hover:bg-brand-muted dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>{copy.nav.signOut}</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-touch items-center justify-center rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-bold text-brand-blue transition-colors hover:bg-brand-muted dark:border-slate-700 dark:bg-slate-800 dark:text-sky-200 dark:hover:bg-slate-700"
+                >
+                  {copy.nav.borrowerSignIn}
+                </Link>
+                <Link
+                  href="/register"
+                  className="inline-flex min-h-touch items-center justify-center gap-1.5 rounded-control bg-brand-saffron px-5 py-2 text-sm font-extrabold text-brand-blue-dark shadow-sm transition-colors hover:bg-brand-saffron-dark hover:text-white"
+                >
+                  <span>{copy.nav.createAccount}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </>
+            )}
           </div>
 
           {/* Mobile Menu Toggle */}
@@ -275,7 +333,7 @@ export function LandingPage() {
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-drawer"
               aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-              className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-control border border-brand-blue/20 bg-brand-surface text-brand-blue"
+              className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-control border border-brand-blue/20 bg-brand-surface text-brand-blue dark:border-slate-700 dark:bg-slate-800 dark:text-sky-200"
             >
               {mobileMenuOpen ? (
                 <X className="h-6 w-6" aria-hidden="true" />
@@ -290,56 +348,95 @@ export function LandingPage() {
         {mobileMenuOpen && (
           <div
             id="mobile-nav-drawer"
-            className="border-t border-brand-blue/10 bg-brand-surface px-4 py-4 lg:hidden"
+            className="border-t border-brand-blue/10 bg-brand-surface px-4 py-4 dark:border-slate-800 dark:bg-slate-900 lg:hidden"
           >
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               {renderLanguageSelector("nav-mobile")}
+              <ThemeToggle lang={lang} />
             </div>
             <nav aria-label="Mobile navigation" className="flex flex-col gap-2">
               <a
                 href="#home"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex min-h-touch items-center rounded-control px-3 text-sm font-semibold text-brand-ink hover:bg-brand-cream"
+                className="flex min-h-touch items-center rounded-control px-3 text-sm font-semibold text-brand-ink hover:bg-brand-cream dark:text-slate-100 dark:hover:bg-slate-800"
               >
                 {copy.nav.home}
               </a>
               <a
                 href="#how-it-works"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex min-h-touch items-center rounded-control px-3 text-sm font-semibold text-brand-ink hover:bg-brand-cream"
+                className="flex min-h-touch items-center rounded-control px-3 text-sm font-semibold text-brand-ink hover:bg-brand-cream dark:text-slate-100 dark:hover:bg-slate-800"
               >
                 {copy.nav.howItWorks}
               </a>
               <a
                 href="#features"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex min-h-touch items-center rounded-control px-3 text-sm font-semibold text-brand-ink hover:bg-brand-cream"
+                className="flex min-h-touch items-center rounded-control px-3 text-sm font-semibold text-brand-ink hover:bg-brand-cream dark:text-slate-100 dark:hover:bg-slate-800"
               >
                 {copy.nav.features}
               </a>
               <a
                 href="#about"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex min-h-touch items-center rounded-control px-3 text-sm font-semibold text-brand-ink hover:bg-brand-cream"
+                className="flex min-h-touch items-center rounded-control px-3 text-sm font-semibold text-brand-ink hover:bg-brand-cream dark:text-slate-100 dark:hover:bg-slate-800"
               >
                 {copy.nav.about}
               </a>
+              <a
+                href="#portals"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex min-h-touch items-center rounded-control px-3 text-sm font-semibold text-brand-ink hover:bg-brand-cream dark:text-slate-100 dark:hover:bg-slate-800"
+              >
+                {copy.portals.heading}
+              </a>
             </nav>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <Link
-                href="/login"
-                onClick={() => setMobileMenuOpen(false)}
-                className="inline-flex min-h-touch items-center justify-center rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2.5 text-sm font-bold text-brand-blue"
-              >
-                {copy.nav.login}
-              </Link>
-              <Link
-                href="/register"
-                onClick={() => setMobileMenuOpen(false)}
-                className="inline-flex min-h-touch items-center justify-center rounded-control bg-brand-saffron px-4 py-2.5 text-sm font-extrabold text-brand-blue-dark"
-              >
-                {copy.nav.getStarted}
-              </Link>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {authLoading ? (
+                <div
+                  aria-hidden="true"
+                  className="col-span-full flex items-center gap-3"
+                >
+                  <span className="h-12 flex-1 animate-pulse rounded-control bg-brand-blue/10 dark:bg-slate-700" />
+                  <span className="h-12 flex-1 animate-pulse rounded-control bg-brand-saffron/30 dark:bg-slate-700" />
+                </div>
+              ) : isSignedIn ? (
+                <>
+                  <Link
+                    href={dashboardTarget.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex min-h-touch items-center justify-center gap-1.5 rounded-control bg-brand-blue px-4 py-2.5 text-sm font-extrabold text-white dark:bg-brand-saffron dark:text-brand-blue-dark"
+                  >
+                    <span>{dashboardTarget.label}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="inline-flex min-h-touch items-center justify-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2.5 text-sm font-bold text-brand-blue dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  >
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                    <span>{copy.nav.signOut}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex min-h-touch items-center justify-center rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2.5 text-sm font-bold text-brand-blue dark:border-slate-700 dark:bg-slate-800 dark:text-sky-200"
+                  >
+                    {copy.nav.borrowerSignIn}
+                  </Link>
+                  <Link
+                    href="/register"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex min-h-touch items-center justify-center rounded-control bg-brand-saffron px-4 py-2.5 text-sm font-extrabold text-brand-blue-dark"
+                  >
+                    {copy.nav.createAccount}
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -349,37 +446,75 @@ export function LandingPage() {
         {/* B. Hero Section */}
         <section
           id="home"
-          className="relative overflow-hidden border-b border-brand-blue/10 bg-gradient-to-b from-brand-surface via-brand-cream to-brand-cream py-12 sm:py-16 lg:py-20"
+          className="relative overflow-hidden border-b border-brand-blue/10 bg-gradient-to-b from-brand-surface via-brand-cream to-brand-cream py-12 dark:border-slate-800 dark:from-slate-900 dark:via-slate-950 dark:to-slate-950 sm:py-16 lg:py-20"
         >
           <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
             {/* Hero Left */}
             <div className="lg:col-span-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-brand-saffron-dark/30 bg-brand-saffron-light px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wide text-brand-blue-dark">
-                <Sparkles className="h-3.5 w-3.5 text-brand-saffron-dark" aria-hidden="true" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-brand-saffron-dark/30 bg-brand-saffron-light px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wide text-brand-blue-dark dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200">
+                <Sparkles className="h-3.5 w-3.5 text-brand-saffron-dark dark:text-amber-300" aria-hidden="true" />
                 <span>{copy.hero.badge}</span>
               </div>
 
-              <h1 className="mt-5 text-3xl font-black tracking-tight text-brand-blue sm:text-4xl lg:text-[2.85rem] lg:leading-[1.12]">
+              <h1 className="mt-5 text-3xl font-black tracking-tight text-brand-blue dark:text-sky-200 sm:text-4xl lg:text-[2.85rem] lg:leading-[1.12]">
                 {copy.hero.title}
               </h1>
 
-              <p className="mt-4 max-w-2xl text-base leading-relaxed text-brand-ink-muted sm:text-lg">
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-brand-ink-muted dark:text-slate-300 sm:text-lg">
                 {copy.hero.subtitle}
               </p>
 
               {/* Action Buttons */}
               <div className="mt-7 flex flex-wrap items-center gap-3">
-                <Link
-                  href="/register"
-                  className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3 text-base font-extrabold text-brand-surface shadow-md transition-colors hover:bg-brand-blue-light"
-                >
-                  <span>{copy.hero.getStarted}</span>
-                  <ArrowRight className="h-5 w-5" aria-hidden="true" />
-                </Link>
+                {authLoading ? (
+                  <div
+                    aria-hidden="true"
+                    data-testid="hero-auth-skeleton"
+                    className="flex flex-wrap items-center gap-3"
+                  >
+                    <span className="h-12 w-40 animate-pulse rounded-control bg-brand-blue/15 dark:bg-slate-700" />
+                    <span className="h-12 w-36 animate-pulse rounded-control bg-brand-blue/10 dark:bg-slate-800" />
+                  </div>
+                ) : isSignedIn ? (
+                  <>
+                    <Link
+                      href={dashboardTarget.href}
+                      className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3 text-base font-extrabold text-white shadow-md transition-colors hover:bg-brand-blue-light dark:bg-brand-saffron dark:text-brand-blue-dark dark:hover:bg-brand-saffron-dark dark:hover:text-white"
+                    >
+                      <span>{dashboardTarget.label}</span>
+                      <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => void handleSignOut()}
+                      className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control border border-brand-blue/25 bg-brand-surface px-5 py-3 text-sm font-bold text-brand-blue transition-colors hover:bg-brand-muted dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                    >
+                      <LogOut className="h-4 w-4" aria-hidden="true" />
+                      <span>{copy.nav.signOut}</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href="/register"
+                      className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3 text-base font-extrabold text-white shadow-md transition-colors hover:bg-brand-blue-light dark:bg-brand-saffron dark:text-brand-blue-dark dark:hover:bg-brand-saffron-dark dark:hover:text-white"
+                    >
+                      <span>{copy.nav.createAccount}</span>
+                      <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                    </Link>
+
+                    <Link
+                      href="/login"
+                      className="inline-flex min-h-touch items-center justify-center rounded-control border border-brand-blue/25 bg-brand-surface px-5 py-3 text-sm font-bold text-brand-blue transition-colors hover:bg-brand-muted dark:border-slate-700 dark:bg-slate-800 dark:text-sky-200 dark:hover:bg-slate-700"
+                    >
+                      {copy.nav.borrowerSignIn}
+                    </Link>
+                  </>
+                )}
 
                 <a
                   href="#how-it-works"
-                  className="inline-flex min-h-touch items-center justify-center rounded-control border border-brand-blue/25 bg-brand-surface px-5 py-3 text-sm font-bold text-brand-blue transition-colors hover:bg-brand-muted"
+                  className="inline-flex min-h-touch items-center justify-center rounded-control border border-brand-blue/25 bg-brand-surface px-5 py-3 text-sm font-bold text-brand-blue transition-colors hover:bg-brand-muted dark:border-slate-700 dark:bg-slate-800 dark:text-sky-200 dark:hover:bg-slate-700"
                 >
                   {copy.hero.exploreHow}
                 </a>
@@ -400,7 +535,7 @@ export function LandingPage() {
                   className={`inline-flex min-h-touch items-center justify-center gap-2 rounded-control border px-4 py-3 text-sm font-bold transition-colors ${
                     isSpeaking
                       ? "border-brand-saffron-dark bg-brand-saffron text-brand-blue-dark"
-                      : "border-brand-saffron-dark/40 bg-brand-saffron-light text-brand-blue-dark hover:bg-brand-saffron"
+                      : "border-brand-saffron-dark/40 bg-brand-saffron-light text-brand-blue-dark hover:bg-brand-saffron dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30"
                   }`}
                 >
                   {isSpeaking ? (
@@ -415,21 +550,23 @@ export function LandingPage() {
               {voiceNote && (
                 <p
                   role="status"
-                  className="mt-3 rounded-control border border-brand-blue/15 bg-brand-surface px-3.5 py-2 text-xs font-medium text-brand-ink-muted"
+                  className="mt-3 rounded-control border border-brand-blue/15 bg-brand-surface px-3.5 py-2 text-xs font-medium text-brand-ink-muted dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                 >
                   {voiceNote}
                 </p>
               )}
 
-              <div className="mt-4">
-                <Link
-                  href="/register"
-                  className="inline-flex min-h-touch items-center gap-2 text-sm font-extrabold text-brand-blue underline decoration-brand-saffron decoration-2 underline-offset-4 hover:text-brand-blue-light"
-                >
-                  <span>{copy.hero.noCibilCta}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              </div>
+              {!authLoading && !isSignedIn && (
+                <div className="mt-4">
+                  <Link
+                    href="/register"
+                    className="inline-flex min-h-touch items-center gap-2 text-sm font-extrabold text-brand-blue underline decoration-brand-saffron decoration-2 underline-offset-4 hover:text-brand-blue-light dark:text-sky-200 dark:hover:text-sky-100"
+                  >
+                    <span>{copy.hero.noCibilCta}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </div>
+              )}
 
               {/* 3 Trust Badges */}
               <div className="mt-7 flex flex-wrap gap-3">
@@ -438,9 +575,9 @@ export function LandingPage() {
                   return (
                     <div
                       key={badgeText}
-                      className="inline-flex items-center gap-2 rounded-control border border-brand-blue/15 bg-brand-surface px-3.5 py-2 text-xs font-bold text-brand-blue shadow-sm sm:text-sm"
+                      className="inline-flex items-center gap-2 rounded-control border border-brand-blue/15 bg-brand-surface px-3.5 py-2 text-xs font-bold text-brand-blue shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-sky-200 sm:text-sm"
                     >
-                      <Icon className="h-4 w-4 shrink-0 text-status-success" aria-hidden="true" />
+                      <Icon className="h-4 w-4 shrink-0 text-status-success dark:text-emerald-400" aria-hidden="true" />
                       <span>{badgeText}</span>
                     </div>
                   );
@@ -450,7 +587,7 @@ export function LandingPage() {
 
             {/* Hero Right: Crisp Fintech Illustration Card */}
             <div className="lg:col-span-6">
-              <div className="relative mx-auto max-w-lg rounded-[24px] border border-brand-blue/15 bg-gradient-to-br from-brand-blue-dark via-brand-blue to-brand-blue-light p-6 text-brand-surface shadow-xl sm:p-8">
+              <div className="relative mx-auto max-w-lg rounded-[24px] border border-brand-blue/15 bg-gradient-to-br from-brand-blue-dark via-brand-blue to-brand-blue-light p-6 text-white shadow-xl dark:border-slate-700 sm:p-8">
                 {/* Decorative floating Rupee & Shield badges */}
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-brand-saffron-light backdrop-blur">
@@ -464,24 +601,24 @@ export function LandingPage() {
                 </div>
 
                 {/* Inner Mobile Phone Frame */}
-                <div className="relative rounded-[20px] border border-white/20 bg-brand-surface p-5 text-brand-ink shadow-lg">
-                  <div className="flex items-center justify-between border-b border-brand-blue/10 pb-3">
+                <div className="relative rounded-[20px] border border-white/20 bg-brand-surface p-5 text-brand-ink shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                  <div className="flex items-center justify-between border-b border-brand-blue/10 pb-3 dark:border-slate-800">
                     <div className="flex items-center gap-2">
                       <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-blue text-xs font-black text-brand-saffron">
                         CS
                       </span>
-                      <span className="text-xs font-extrabold text-brand-blue">
+                      <span className="text-xs font-extrabold text-brand-blue dark:text-sky-200">
                         {copy.hero.previewScoreTitle}
                       </span>
                     </div>
-                    <span className="rounded-full bg-brand-saffron-light px-2.5 py-0.5 text-[11px] font-extrabold text-brand-blue-dark">
+                    <span className="rounded-full bg-brand-saffron-light px-2.5 py-0.5 text-[11px] font-extrabold text-brand-blue-dark dark:bg-amber-500/20 dark:text-amber-200">
                       READY
                     </span>
                   </div>
 
                   {/* Score Gauge + Bar Trend */}
                   <div className="mt-4 grid items-center gap-4 sm:grid-cols-2">
-                    <div className="flex flex-col items-center justify-center rounded-card bg-brand-cream p-4 text-center">
+                    <div className="flex flex-col items-center justify-center rounded-card bg-brand-cream p-4 text-center dark:bg-slate-800">
                       <svg
                         viewBox="0 0 120 80"
                         className="h-24 w-32"
@@ -491,7 +628,7 @@ export function LandingPage() {
                         <path
                           d="M 16 68 A 44 44 0 0 1 104 68"
                           fill="none"
-                          stroke="#E2E8F0"
+                          className="stroke-slate-200 dark:stroke-slate-700"
                           strokeWidth="10"
                           strokeLinecap="round"
                         />
@@ -506,7 +643,7 @@ export function LandingPage() {
                           x="60"
                           y="56"
                           textAnchor="middle"
-                          className="fill-[#0B2A5B] text-[22px] font-black"
+                          className="fill-[#0B2A5B] dark:fill-sky-200 text-[22px] font-black"
                         >
                           78
                         </text>
@@ -514,21 +651,21 @@ export function LandingPage() {
                           x="60"
                           y="72"
                           textAnchor="middle"
-                          className="fill-[#475569] text-[10px] font-bold"
+                          className="fill-[#475569] dark:fill-slate-300 text-[10px] font-bold"
                         >
                           / 100
                         </text>
                       </svg>
-                      <span className="mt-1 text-[11px] font-bold text-brand-ink-muted">
+                      <span className="mt-1 text-[11px] font-bold text-brand-ink-muted dark:text-slate-300">
                         Not a real CIBIL score
                       </span>
                     </div>
 
                     {/* Financial Growth Bars */}
-                    <div className="rounded-card border border-brand-blue/10 bg-brand-surface p-3.5">
-                      <div className="flex items-center justify-between text-xs font-bold text-brand-blue">
+                    <div className="rounded-card border border-brand-blue/10 bg-brand-surface p-3.5 dark:border-slate-700 dark:bg-slate-800/70">
+                      <div className="flex items-center justify-between text-xs font-bold text-brand-blue dark:text-sky-200">
                         <span>{copy.hero.previewGrowth}</span>
-                        <span className="inline-flex items-center text-status-success">
+                        <span className="inline-flex items-center text-status-success dark:text-emerald-400">
                           <IndianRupee className="h-3 w-3" aria-hidden="true" />
                           +18%
                         </span>
@@ -537,14 +674,14 @@ export function LandingPage() {
                         {[36, 48, 44, 62, 74, 88].map((pct, i) => (
                           <div
                             key={i}
-                            className="flex flex-1 flex-col items-center justify-end gap-1 h-full"
+                            className="flex h-full flex-1 flex-col items-center justify-end gap-1"
                           >
                             <div
                               style={{ height: `${pct}%` }}
                               className={`w-full rounded-t-md ${
                                 i >= 4
                                   ? "bg-brand-saffron motion-safe:animate-pulse"
-                                  : "bg-brand-blue/80"
+                                  : "bg-brand-blue/80 dark:bg-sky-400/80"
                               }`}
                             />
                           </div>
@@ -554,7 +691,7 @@ export function LandingPage() {
                   </div>
 
                   {/* AI Assistant Wave Badge */}
-                  <div className="mt-4 flex items-center justify-between gap-3 rounded-control bg-brand-blue px-3.5 py-2.5 text-brand-surface">
+                  <div className="mt-4 flex items-center justify-between gap-3 rounded-control bg-brand-blue px-3.5 py-2.5 text-white">
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-saffron text-brand-blue-dark">
                         <Mic className="h-4 w-4" aria-hidden="true" />
@@ -596,10 +733,10 @@ export function LandingPage() {
         <section id="about" className="py-14 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
-              <h2 className="text-2xl font-black text-brand-blue sm:text-3xl">
+              <h2 className="text-2xl font-black text-brand-blue dark:text-sky-200 sm:text-3xl">
                 {copy.problem.heading}
               </h2>
-              <p className="mt-3 text-base text-brand-ink-muted sm:text-lg">
+              <p className="mt-3 text-base text-brand-ink-muted dark:text-slate-300 sm:text-lg">
                 {copy.problem.subheading}
               </p>
             </div>
@@ -610,15 +747,15 @@ export function LandingPage() {
                 return (
                   <article
                     key={card.title}
-                    className="rounded-card border border-brand-blue/10 bg-brand-surface p-6 shadow-sm transition-shadow hover:shadow-md"
+                    className="rounded-card border border-brand-blue/10 bg-brand-surface p-6 shadow-sm transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
                   >
-                    <div className="flex h-12 w-12 items-center justify-center rounded-control bg-brand-saffron-light text-brand-blue-dark">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-control bg-brand-saffron-light text-brand-blue-dark dark:bg-amber-500/20 dark:text-amber-300">
                       <Icon className="h-6 w-6" aria-hidden="true" />
                     </div>
-                    <h3 className="mt-4 text-lg font-extrabold text-brand-blue">
+                    <h3 className="mt-4 text-lg font-extrabold text-brand-blue dark:text-sky-200">
                       {card.title}
                     </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-brand-ink-muted">
+                    <p className="mt-2 text-sm leading-relaxed text-brand-ink-muted dark:text-slate-300">
                       {card.desc}
                     </p>
                   </article>
@@ -631,14 +768,14 @@ export function LandingPage() {
         {/* D. How It Works (#how-it-works) */}
         <section
           id="how-it-works"
-          className="border-y border-brand-blue/10 bg-brand-surface py-14 sm:py-16 lg:py-20"
+          className="border-y border-brand-blue/10 bg-brand-surface py-14 dark:border-slate-800 dark:bg-slate-900/60 sm:py-16 lg:py-20"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
-              <h2 className="text-2xl font-black text-brand-blue sm:text-3xl">
+              <h2 className="text-2xl font-black text-brand-blue dark:text-sky-200 sm:text-3xl">
                 {copy.howItWorks.heading}
               </h2>
-              <p className="mt-3 text-base text-brand-ink-muted sm:text-lg">
+              <p className="mt-3 text-base text-brand-ink-muted dark:text-slate-300 sm:text-lg">
                 {copy.howItWorks.subheading}
               </p>
             </div>
@@ -655,26 +792,26 @@ export function LandingPage() {
                     aria-expanded={expanded}
                     className={`relative flex flex-col rounded-card border p-5 text-left shadow-sm transition ${
                       expanded
-                        ? "border-brand-saffron-dark bg-brand-saffron-light/40 ring-2 ring-brand-saffron"
-                        : "border-brand-blue/10 bg-brand-cream hover:border-brand-blue/30"
+                        ? "border-brand-saffron-dark bg-brand-saffron-light/40 ring-2 ring-brand-saffron dark:border-amber-400 dark:bg-amber-950/30"
+                        : "border-brand-blue/10 bg-brand-cream hover:border-brand-blue/30 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-600"
                     }`}
                   >
-                    <div className="flex items-center justify-between w-full">
+                    <div className="flex w-full items-center justify-between">
                       <div className="flex h-11 w-11 items-center justify-center rounded-control bg-brand-blue text-brand-saffron">
                         <Icon className="h-5 w-5" aria-hidden="true" />
                       </div>
-                      <span className="text-xs font-black uppercase tracking-wider text-brand-blue/40">
+                      <span className="text-xs font-black uppercase tracking-wider text-brand-blue/40 dark:text-sky-200/40">
                         0{idx + 1}
                       </span>
                     </div>
-                    <h3 className="mt-4 text-base font-extrabold text-brand-blue">
+                    <h3 className="mt-4 text-base font-extrabold text-brand-blue dark:text-sky-200">
                       {step.title}
                     </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-brand-ink-muted">
+                    <p className="mt-2 text-sm leading-relaxed text-brand-ink-muted dark:text-slate-300">
                       {step.desc}
                     </p>
                     {expanded && (
-                      <p className="mt-3 rounded-lg bg-white p-2.5 text-xs font-semibold text-brand-blue">
+                      <p className="mt-3 rounded-lg bg-brand-surface p-2.5 text-xs font-semibold text-brand-blue dark:bg-slate-800 dark:text-sky-200">
                         {idx === 0 && "Select Odia, Hindi, or English at registration or any page."}
                         {idx === 1 && "Toggle UPI Summary, Ledger, Bill Payments, or Assisted Help individually."}
                         {idx === 2 && "Groq Llama -> NVIDIA NIM -> Deterministic template fallback at temperature 0.2."}
@@ -693,10 +830,10 @@ export function LandingPage() {
         <section id="features" className="py-14 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
-              <h2 className="text-2xl font-black text-brand-blue sm:text-3xl">
+              <h2 className="text-2xl font-black text-brand-blue dark:text-sky-200 sm:text-3xl">
                 {copy.features.heading}
               </h2>
-              <p className="mt-3 text-base text-brand-ink-muted sm:text-lg">
+              <p className="mt-3 text-base text-brand-ink-muted dark:text-slate-300 sm:text-lg">
                 {copy.features.subheading}
               </p>
             </div>
@@ -708,20 +845,20 @@ export function LandingPage() {
                 return (
                   <article
                     key={feature.title}
-                    className="flex flex-col justify-between rounded-card border border-brand-blue/10 bg-brand-surface p-5 shadow-sm transition-shadow hover:shadow-md"
+                    className="flex flex-col justify-between rounded-card border border-brand-blue/10 bg-brand-surface p-5 shadow-sm transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
                   >
                     <div>
-                      <div className="flex h-11 w-11 items-center justify-center rounded-control bg-brand-blue/10 text-brand-blue">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-control bg-brand-blue/10 text-brand-blue dark:bg-sky-500/20 dark:text-sky-200">
                         <Icon className="h-5 w-5" aria-hidden="true" />
                       </div>
-                      <h3 className="mt-4 text-base font-extrabold text-brand-blue">
+                      <h3 className="mt-4 text-base font-extrabold text-brand-blue dark:text-sky-200">
                         {feature.title}
                       </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-brand-ink-muted">
+                      <p className="mt-2 text-sm leading-relaxed text-brand-ink-muted dark:text-slate-300">
                         {feature.desc}
                       </p>
                       {open && (
-                        <p className="mt-3 rounded-control bg-brand-cream p-2.5 text-xs font-semibold text-brand-blue">
+                        <p className="mt-3 rounded-control bg-brand-cream p-2.5 text-xs font-semibold text-brand-blue dark:bg-slate-800 dark:text-sky-200">
                           Available inside the Borrower Dashboard once you sign in with Firebase Auth. Zero raw PII leaves the server.
                         </p>
                       )}
@@ -729,7 +866,7 @@ export function LandingPage() {
                     <button
                       type="button"
                       onClick={() => setActiveFeatureIdx(open ? null : idx)}
-                      className="mt-4 inline-flex items-center gap-1 text-xs font-extrabold text-brand-blue underline"
+                      className="mt-4 inline-flex items-center gap-1 text-xs font-extrabold text-brand-blue underline dark:text-sky-200"
                     >
                       {open ? "Show Less" : "Learn More"}
                     </button>
@@ -741,13 +878,13 @@ export function LandingPage() {
         </section>
 
         {/* F. Who Can Use CreditSetu? */}
-        <section className="border-y border-brand-blue/10 bg-brand-surface py-14 sm:py-16 lg:py-20">
+        <section className="border-y border-brand-blue/10 bg-brand-surface py-14 dark:border-slate-800 dark:bg-slate-900/60 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
-              <h2 className="text-2xl font-black text-brand-blue sm:text-3xl">
+              <h2 className="text-2xl font-black text-brand-blue dark:text-sky-200 sm:text-3xl">
                 {copy.whoCanUse.heading}
               </h2>
-              <p className="mt-3 text-base text-brand-ink-muted sm:text-lg">
+              <p className="mt-3 text-base text-brand-ink-muted dark:text-slate-300 sm:text-lg">
                 {copy.whoCanUse.subheading}
               </p>
             </div>
@@ -760,18 +897,18 @@ export function LandingPage() {
                   <Link
                     key={label}
                     href={`/register?category=${category}`}
-                    className="group flex min-h-touch items-center justify-between gap-3 rounded-card border border-brand-blue/15 bg-brand-cream p-5 transition-all hover:border-brand-saffron-dark hover:bg-brand-saffron-light/40 hover:shadow-sm"
+                    className="group flex min-h-touch items-center justify-between gap-3 rounded-card border border-brand-blue/15 bg-brand-cream p-5 transition-all hover:border-brand-saffron-dark hover:bg-brand-saffron-light/40 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-amber-500/50 dark:hover:bg-slate-800"
                   >
                     <div className="flex items-center gap-3.5">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-brand-surface text-brand-blue shadow-sm group-hover:bg-brand-blue group-hover:text-brand-saffron">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-brand-surface text-brand-blue shadow-sm group-hover:bg-brand-blue group-hover:text-brand-saffron dark:bg-slate-800 dark:text-sky-200">
                         <Icon className="h-5 w-5" aria-hidden="true" />
                       </div>
-                      <span className="text-base font-extrabold text-brand-blue">
+                      <span className="text-base font-extrabold text-brand-blue dark:text-sky-200">
                         {label}
                       </span>
                     </div>
                     <ArrowRight
-                      className="h-4 w-4 shrink-0 text-brand-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand-blue"
+                      className="h-4 w-4 shrink-0 text-brand-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand-blue dark:text-slate-400 dark:group-hover:text-sky-200"
                       aria-hidden="true"
                     />
                   </Link>
@@ -785,14 +922,14 @@ export function LandingPage() {
         <section id="privacy" className="py-14 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
-              <div className="inline-flex items-center gap-2 rounded-full bg-status-success-bg px-3.5 py-1 text-xs font-extrabold uppercase tracking-wide text-status-success">
+              <div className="inline-flex items-center gap-2 rounded-full bg-status-success-bg px-3.5 py-1 text-xs font-extrabold uppercase tracking-wide text-status-success dark:bg-emerald-950/60 dark:text-emerald-300">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 <span>Privacy &amp; Consent First</span>
               </div>
-              <h2 className="mt-3 text-2xl font-black text-brand-blue sm:text-3xl">
+              <h2 className="mt-3 text-2xl font-black text-brand-blue dark:text-sky-200 sm:text-3xl">
                 {copy.privacy.heading}
               </h2>
-              <p className="mt-3 text-base text-brand-ink-muted sm:text-lg">
+              <p className="mt-3 text-base text-brand-ink-muted dark:text-slate-300 sm:text-lg">
                 {copy.privacy.subheading}
               </p>
             </div>
@@ -803,17 +940,17 @@ export function LandingPage() {
                 return (
                   <div
                     key={point}
-                    className="flex items-start gap-3.5 rounded-card border border-brand-blue/10 bg-brand-surface p-5 shadow-sm"
+                    className="flex items-start gap-3.5 rounded-card border border-brand-blue/10 bg-brand-surface p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
                   >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-status-success-bg text-status-success">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-status-success-bg text-status-success dark:bg-emerald-950/60 dark:text-emerald-300">
                       <Icon className="h-5 w-5" aria-hidden="true" />
                     </div>
                     <div className="flex items-start gap-2">
                       <CheckCircle2
-                        className="mt-1 h-4 w-4 shrink-0 text-status-success"
+                        className="mt-1 h-4 w-4 shrink-0 text-status-success dark:text-emerald-400"
                         aria-hidden="true"
                       />
-                      <p className="text-sm font-semibold leading-relaxed text-brand-ink">
+                      <p className="text-sm font-semibold leading-relaxed text-brand-ink dark:text-slate-200">
                         {point}
                       </p>
                     </div>
@@ -824,9 +961,96 @@ export function LandingPage() {
           </div>
         </section>
 
+        {/* G2. Staff & Compliance Portals (#portals) */}
+        <section
+          id="portals"
+          aria-labelledby="portals-heading"
+          className="border-t border-brand-blue/10 bg-brand-surface py-14 dark:border-slate-800 dark:bg-slate-900/60 sm:py-16"
+        >
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-3xl text-center">
+              <div className="inline-flex items-center gap-2 rounded-full border border-brand-blue/20 bg-brand-cream px-3.5 py-1 text-xs font-extrabold uppercase tracking-wide text-brand-blue dark:border-slate-700 dark:bg-slate-800 dark:text-sky-200">
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{copy.portals.heading}</span>
+              </div>
+              <h2
+                id="portals-heading"
+                className="mt-3 text-2xl font-black text-brand-blue dark:text-sky-200 sm:text-3xl"
+              >
+                {copy.portals.heading}
+              </h2>
+              <p className="mt-3 text-base text-brand-ink-muted dark:text-slate-300 sm:text-lg">
+                {copy.portals.subheading}
+              </p>
+            </div>
+
+            <div className="mt-10 grid gap-6 md:grid-cols-2">
+              {/* Officer Portal Card */}
+              <article className="flex flex-col justify-between rounded-card border-2 border-amber-300/80 bg-brand-cream p-6 shadow-sm transition-shadow hover:shadow-md dark:border-amber-500/40 dark:bg-slate-900">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-control bg-brand-saffron-light text-amber-700 ring-1 ring-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/40">
+                      <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+                    </div>
+                    <span className="rounded-full border border-amber-300 bg-brand-saffron-light px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-brand-blue-dark dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200">
+                      Credit Officer
+                    </span>
+                  </div>
+                  <h3 className="mt-4 text-xl font-black text-brand-blue dark:text-sky-200">
+                    {copy.portals.officerTitle}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-brand-ink-muted dark:text-slate-300">
+                    {copy.portals.officerDesc}
+                  </p>
+                </div>
+                <div className="mt-6">
+                  <Link
+                    href="/officer/login"
+                    className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-saffron px-5 py-3 text-sm font-extrabold text-brand-blue-dark shadow-sm transition-colors hover:bg-brand-saffron-dark hover:text-white sm:w-auto"
+                  >
+                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                    <span>{copy.portals.officerCta}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </div>
+              </article>
+
+              {/* Admin Portal Card */}
+              <article className="flex flex-col justify-between rounded-card border-2 border-brand-blue/25 bg-brand-cream p-6 shadow-sm transition-shadow hover:shadow-md dark:border-sky-500/40 dark:bg-slate-900">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-control bg-brand-blue text-white ring-1 ring-brand-blue/30 dark:bg-sky-900 dark:text-sky-200 dark:ring-sky-500/40">
+                      <KeyRound className="h-6 w-6" aria-hidden="true" />
+                    </div>
+                    <span className="rounded-full border border-brand-blue/25 bg-brand-blue/10 px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-brand-blue dark:border-sky-500/40 dark:bg-sky-500/20 dark:text-sky-200">
+                      Compliance Admin
+                    </span>
+                  </div>
+                  <h3 className="mt-4 text-xl font-black text-brand-blue dark:text-sky-200">
+                    {copy.portals.adminTitle}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-brand-ink-muted dark:text-slate-300">
+                    {copy.portals.adminDesc}
+                  </p>
+                </div>
+                <div className="mt-6">
+                  <Link
+                    href="/officer/login?role=admin"
+                    className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-brand-blue-dark dark:bg-sky-700 dark:hover:bg-sky-600 sm:w-auto"
+                  >
+                    <KeyRound className="h-4 w-4" aria-hidden="true" />
+                    <span>{copy.portals.adminCta}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
         {/* H. Final CTA Banner */}
-        <section className="px-4 pb-16 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-7xl overflow-hidden rounded-[24px] bg-gradient-to-r from-brand-blue-dark via-brand-blue to-brand-blue-light px-6 py-12 text-center text-brand-surface shadow-xl sm:px-12">
+        <section className="px-4 py-12 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-7xl overflow-hidden rounded-[24px] bg-gradient-to-r from-brand-blue-dark via-brand-blue to-brand-blue-light px-6 py-12 text-center text-white shadow-xl sm:px-12">
             <h2 className="mx-auto max-w-3xl text-2xl font-black sm:text-3xl">
               {copy.finalCta.heading}
             </h2>
@@ -834,31 +1058,61 @@ export function LandingPage() {
               {copy.finalCta.subtitle}
             </p>
             <div className="mt-7 flex flex-wrap items-center justify-center gap-4">
-              <Link
-                href="/register"
-                className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control bg-brand-saffron px-7 py-3.5 text-base font-extrabold text-brand-blue-dark shadow-md transition-colors hover:bg-brand-saffron-dark hover:text-brand-surface"
-              >
-                <span>{copy.finalCta.button}</span>
-                <ArrowRight className="h-5 w-5" aria-hidden="true" />
-              </Link>
-              <Link
-                href="/login"
-                className="inline-flex min-h-touch items-center justify-center rounded-control border border-white/30 bg-white/10 px-6 py-3.5 text-sm font-bold text-brand-surface transition-colors hover:bg-white/20"
-              >
-                {copy.nav.login}
-              </Link>
+              {authLoading ? (
+                <div
+                  aria-hidden="true"
+                  className="flex items-center gap-3"
+                >
+                  <span className="h-12 w-44 animate-pulse rounded-control bg-white/20" />
+                  <span className="h-12 w-36 animate-pulse rounded-control bg-white/15" />
+                </div>
+              ) : isSignedIn ? (
+                <>
+                  <Link
+                    href={dashboardTarget.href}
+                    className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control bg-brand-saffron px-7 py-3.5 text-base font-extrabold text-brand-blue-dark shadow-md transition-colors hover:bg-brand-saffron-dark hover:text-white"
+                  >
+                    <span>{dashboardTarget.label}</span>
+                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control border border-white/30 bg-white/10 px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-white/20"
+                  >
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                    <span>{copy.nav.signOut}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/register"
+                    className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control bg-brand-saffron px-7 py-3.5 text-base font-extrabold text-brand-blue-dark shadow-md transition-colors hover:bg-brand-saffron-dark hover:text-white"
+                  >
+                    <span>{copy.nav.createAccount}</span>
+                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    href="/login"
+                    className="inline-flex min-h-touch items-center justify-center rounded-control border border-white/30 bg-white/10 px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-white/20"
+                  >
+                    {copy.nav.borrowerSignIn}
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </section>
       </main>
 
       {/* Footer */}
-      <footer id="contact" className="border-t border-brand-blue/15 bg-brand-blue-dark text-white">
+      <footer id="contact" className="border-t border-brand-blue/15 bg-brand-blue-dark text-white dark:border-slate-800">
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
           <div className="grid gap-8 md:grid-cols-12">
             <div className="md:col-span-5">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-control bg-brand-surface text-sm font-black text-brand-blue">
+                <div className="flex h-10 w-10 items-center justify-center rounded-control bg-white text-sm font-black text-brand-blue">
                   <span className="text-brand-saffron-dark">C</span>S
                 </div>
                 <div>
@@ -915,11 +1169,26 @@ export function LandingPage() {
                       {copy.footer.howItWorks}
                     </a>
                   </li>
-                  <li>
-                    <Link href="/login" className="hover:text-white hover:underline">
-                      {copy.nav.login}
-                    </Link>
-                  </li>
+                  {isSignedIn ? (
+                    <li>
+                      <Link href={dashboardTarget.href} className="hover:text-white hover:underline">
+                        {dashboardTarget.label}
+                      </Link>
+                    </li>
+                  ) : (
+                    <>
+                      <li>
+                        <Link href="/login" className="hover:text-white hover:underline">
+                          {copy.nav.borrowerSignIn}
+                        </Link>
+                      </li>
+                      <li>
+                        <Link href="/register" className="hover:text-white hover:underline">
+                          {copy.nav.createAccount}
+                        </Link>
+                      </li>
+                    </>
+                  )}
                 </ul>
               </div>
 
@@ -959,14 +1228,23 @@ export function LandingPage() {
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-brand-saffron">
                   Review Desk
                 </h3>
-                <ul className="mt-3 space-y-2 text-sm text-white/80">
+                <ul className="mt-3 space-y-2.5 text-sm text-white/80">
                   <li>
                     <Link
                       href="/officer/login"
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-control border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-white/20"
                     >
-                      <UserCheck className="h-4 w-4 text-brand-saffron" aria-hidden="true" />
-                      <span>{copy.footer.officerPortal}</span>
+                      <ShieldCheck className="h-4 w-4 text-brand-saffron" aria-hidden="true" />
+                      <span>{copy.portals.officerCta}</span>
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/officer/login?role=admin"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-control border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-white/20"
+                    >
+                      <KeyRound className="h-4 w-4 text-sky-300" aria-hidden="true" />
+                      <span>{copy.portals.adminCta}</span>
                     </Link>
                   </li>
                 </ul>
@@ -976,85 +1254,15 @@ export function LandingPage() {
         </div>
       </footer>
 
-      {/* Interactive AI Assistant Modal */}
+      {/* Interactive AI Assistant Modal (lazy-loaded on demand) */}
       {assistantOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Try CreditSetu AI Assistant"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
-        >
-          <div className="w-full max-w-lg rounded-card bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div className="flex items-center gap-2">
-                <Bot className="h-5 w-5 text-brand-saffron-dark" />
-                <h2 className="text-lg font-black text-brand-blue">
-                  Interactive AI Explainer Preview
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAssistantOpen(false)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                aria-label="Close assistant"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <p className="mt-3 text-xs font-semibold text-brand-ink-muted">
-              Ask a quick question in plain language (preview mode — sign in for consent-driven cash-flow scoring).
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {[
-                {
-                  q: "Why don't I have a CIBIL score?",
-                  a: "No past bank loan or credit card means bureaus have no file yet ('Thin File'). Regular UPI, business ledger, and on-time bills demonstrate readiness.",
-                },
-                {
-                  q: "What is a secured loan?",
-                  a: "A loan backed by a deposit or asset (e.g. small FD-backed loan), which helps first-time borrowers establish formal repayment history.",
-                },
-                {
-                  q: "Is Cash-Flow Readiness a real CIBIL score?",
-                  a: "No. It is an illustrative 0–100 score built from consented synthetic data only, and every lender referral is reviewed by a human officer.",
-                },
-              ].map((item) => (
-                <button
-                  key={item.q}
-                  type="button"
-                  onClick={() => {
-                    setPreviewPrompt(item.q);
-                    setPreviewReply(item.a);
-                  }}
-                  className="rounded-control border border-brand-blue/20 bg-brand-cream px-3 py-1.5 text-xs font-bold text-brand-blue hover:bg-brand-muted"
-                >
-                  {item.q}
-                </button>
-              ))}
-            </div>
-            <div className="mt-4 rounded-control bg-brand-cream p-4">
-              <p className="text-xs font-extrabold text-brand-blue">Q: {previewPrompt}</p>
-              <p className="mt-2 text-sm text-brand-ink">{previewReply}</p>
-            </div>
-            <div className="mt-5 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => speak(previewReply, { lang, rate: 1.0 })}
-                className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-brand-blue/25 px-4 py-2 text-xs font-bold text-brand-blue"
-              >
-                <Volume2 className="h-4 w-4" />
-                Listen
-              </button>
-              <Link
-                href="/register"
-                className="inline-flex min-h-touch items-center gap-1.5 rounded-control bg-brand-saffron px-5 py-2 text-xs font-extrabold text-brand-blue-dark"
-              >
-                Start Full Assessment
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-          </div>
-        </div>
+        <LandingAssistantModal
+          lang={lang}
+          isSignedIn={isSignedIn}
+          ctaHref={isSignedIn ? dashboardTarget.href : "/register"}
+          ctaLabel={dashboardTarget.label}
+          onClose={() => setAssistantOpen(false)}
+        />
       )}
     </div>
   );
