@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Scheduled Firestore automated backup/export pipeline.
 
+## [1.3.0] - 2026-12-11
+
+### Added
+
+- **Dark Mode & Design Tokens (`light` / `dark` / `system`):** CSS custom property tokens across `:root` and `[data-theme="dark"]` (deep navy/slate surfaces with amber accents, WCAG AA-verified contrast `>= 4.5:1`), FOUC-free `<head>` initialization script (`THEME_INIT_SCRIPT`), `localStorage` + cookie sync, `prefers-color-scheme` listener, `<meta name="theme-color">` support, and accessible trilingual `ThemeToggle` across landing, auth, borrower, officer, and admin shells.
+- **Officer & Admin Portal Sign-In on Landing Page:** Distinct Officer Portal (`/officer/login`, shield icon, amber accent) and Admin Portal (`/officer/login?role=admin` & `/admin/login`, key icon, navy accent) sign-in cards, role-aware CTA + Sign out for signed-in visitors with loading skeleton, and `?next=` redirect preservation on protected routes (`/dashboard/*`, `/officer/*`, `/admin/*`).
+- **Redis / In-Memory Cache Layer (`lib/cache/index.ts`):** Unified `get` / `set` / `del` / `invalidateTag` / `invalidatePrefix` / `wrap` interface supporting Upstash Redis (`@upstash/redis`, `UPSTASH_REDIS_REST_*` / `KV_REST_API_*`) with bounded LRU in-memory fallback, `<= 250ms` timeout, and 30s fail-open circuit breaker.
+- **SWR, HTTP Caching, Service Worker & Health Diagnostics:** SWR client hooks (`lib/hooks/useDashboardData.ts`), route-level `loading.tsx` / `error.tsx` boundaries, `Cache-Control: private, no-store` + `Vary: Authorization` on private routes, `GET /api/schemes` (`unstable_cache` + `s-maxage=300`), `public/sw.js` `creditsetu-v2` (cache-first static, SWR public GET, network-only private APIs, "New version available" `SwUpdateBanner`), `cache` status in `GET /api/health`, additional Firestore composite indexes, and `scripts/perf-check.mjs`.
+
+### Changed
+
+- Landing page no longer links directly to `/dashboard` for signed-out visitors; replaced with **Borrower Sign In** (`/login`) and **Create Account** (`/register`).
+- Rate limiting (`consumeRateLimitBucket`) can use atomic Redis `INCR` + `PEXPIRE` counters when Upstash Redis is configured, falling back transparently to Firestore transactions.
+- Removed unused static `firebase/firestore` client import (`getFirebaseDb` is now lazy) and dynamically loaded `firebase/auth` in `AuthProvider` + `LandingAssistantModal` on demand.
+
+### Performance
+
+- **First Load JS (Before `v1.2.0` -> After `v1.3.0`):**
+  - `/login`: `227 kB` -> `184 kB` (`-43 kB`)
+  - `/register`: `238 kB` -> `144 kB` (`-94 kB`)
+  - `/dashboard`: `250 kB` -> `211 kB` (`-39 kB`)
+  - `/officer/dashboard`: `235 kB` -> `194 kB` (`-41 kB`)
+  - `/admin/dashboard`: `233 kB` -> `194 kB` (`-39 kB`)
+  - `/`: `143 kB` -> `152 kB` (with theme system, SW banner, `next/font`, and auth-aware landing)
+- **Lighthouse Mobile:** `/` (`100` Perf / `96` A11y / `96` BP), `/login` (`100` Perf / `100` A11y / `96` BP), `/dashboard` (`84` -> `99` Perf / `100` A11y / `96` BP).
+- **Live Production TTFB (`scripts/perf-check.mjs`):** `/` `991.8ms` cold -> `335.9ms` warm; `/login` `552.9ms` cold -> `96.9ms` warm.
+
 ## [1.2.0] - 2026-12-11
 
 ### BREAKING CHANGES
