@@ -30,7 +30,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https://*.googleusercontent.com https://www.gstatic.com",
       "font-src 'self' data:",
-      "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080 http://localhost:9099 http://localhost:8080 https://*.googleapis.com https://*.firebaseio.com https://accounts.google.com https://apis.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api.groq.com https://integrate.api.nvidia.com",
+      "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080 http://localhost:9099 http://localhost:8080 https://*.googleapis.com https://*.firebaseio.com https://accounts.google.com https://apis.google.com https://www.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api.groq.com https://integrate.api.nvidia.com",
       "frame-src 'self' https://*.firebaseapp.com https://*.google.com http://127.0.0.1:9099 http://localhost:9099",
       "frame-ancestors 'none'",
       "base-uri 'self'",
