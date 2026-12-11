@@ -32,19 +32,19 @@ export default function ApplicationsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
-        <h1 className="text-2xl font-black text-brand-blue">{copy.heading}</h1>
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
+        <h1 className="text-2xl font-black text-brand-heading">{copy.heading}</h1>
         <p className="mt-1 text-sm text-brand-ink-muted">{copy.subtitle}</p>
 
         {activeCase && profile ? (
-          <div className="mt-5 rounded-control border border-brand-blue/15 bg-brand-cream p-4 space-y-3">
-            <h2 className="text-sm font-extrabold text-brand-blue">{copy.submitCardTitle}</h2>
+          <div className="mt-5 space-y-3 rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20">
+            <h2 className="text-sm font-extrabold text-brand-heading">{copy.submitCardTitle}</h2>
             <div className="flex flex-col gap-3 sm:flex-row">
               <select
                 aria-label={copy.chooseLender}
                 value={selectedLender}
                 onChange={(e) => setSelectedLender(e.target.value)}
-                className="min-h-touch flex-1 rounded-control border border-brand-blue/25 bg-white px-3.5 py-2 text-sm font-bold text-brand-ink"
+                className="min-h-touch flex-1 rounded-control border border-brand-blue/25 bg-brand-surface px-3.5 py-2 text-sm font-bold text-brand-ink dark:border-sky-300/25"
               >
                 {PARTNER_LENDERS.map((l) => (
                   <option key={l.id} value={l.id}>
@@ -87,11 +87,11 @@ export default function ApplicationsPage() {
           const decided = c.status === "APPROVED" || c.status === "REJECTED" || c.status === "INFO_REQUESTED";
           const underReview = c.status === "NEEDS_OFFICER" || decided;
           return (
-            <article key={c.id} className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm space-y-4">
+            <article key={c.id} className="space-y-4 rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="flex items-center gap-2 text-sm font-extrabold text-brand-blue">
-                    <ClipboardList className="h-4 w-4 text-brand-saffron-dark" />
+                  <p className="flex items-center gap-2 text-sm font-extrabold text-brand-heading">
+                    <ClipboardList className="h-4 w-4 text-status-warning" />
                     {copy.refLabel}: <span className="font-mono">{c.referral?.externalRef ?? c.id.slice(0, 8)}</span>
                   </p>
                   <p className="mt-0.5 text-xs text-brand-ink-muted">
@@ -117,7 +117,7 @@ export default function ApplicationsPage() {
                       className={`flex items-center gap-2 rounded-control border px-3 py-2 text-xs font-bold ${
                         done
                           ? "border-status-success/40 bg-status-success-bg text-status-success"
-                          : "border-slate-200 bg-slate-50 text-slate-500"
+                          : "border-brand-blue/15 bg-brand-muted text-brand-ink-muted dark:border-sky-300/20"
                       }`}
                     >
                       {done ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <Clock className="h-4 w-4 shrink-0" />}
@@ -128,8 +128,8 @@ export default function ApplicationsPage() {
               </div>
 
               {c.referral?.reason && (
-                <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3 text-xs">
-                  <p className="font-extrabold text-brand-blue">{copy.officerRemarks}:</p>
+                <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3 text-xs dark:border-sky-300/20">
+                  <p className="font-extrabold text-brand-heading">{copy.officerRemarks}:</p>
                   <p className="mt-1 text-brand-ink">{c.referral.reason}</p>
                 </div>
               )}
@@ -144,9 +144,9 @@ export default function ApplicationsPage() {
 
       {/* 7.1 Prepare Referral Summary Confirmation Modal */}
       {confirmOpen && profile && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="w-full max-w-md rounded-card bg-white p-6 shadow-2xl space-y-3">
-            <h2 className="text-lg font-black text-brand-blue">Confirm Referral Submission</h2>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
+          <div className="w-full max-w-md space-y-3 rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-2xl dark:border-sky-300/25">
+            <h2 className="text-lg font-black text-brand-heading">Confirm Referral Submission</h2>
             <div className="rounded-control bg-brand-cream p-3 text-xs space-y-1.5">
               <p><strong>Lender Desk:</strong> {lenderName}</p>
               <p><strong>Consent Status:</strong> {activeConsent?.status ?? "ACTIVE"} ({activeConsent?.scopes.join(", ")})</p>
@@ -155,15 +155,15 @@ export default function ApplicationsPage() {
                 {profile.score !== null ? `${profile.score}/100 (${profile.band})` : "Insufficient Data (Escalated)"}
               </p>
             </div>
-            <p className="flex items-start gap-2 rounded-control bg-brand-saffron-light/70 p-3 text-xs font-bold text-brand-ink">
-              <ShieldAlert className="h-4 w-4 shrink-0 text-brand-saffron-dark" />
+            <p className="flex items-start gap-2 rounded-control bg-brand-saffron-light p-3 text-xs font-bold text-brand-ink">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-status-warning" />
               Loan approval is NOT guaranteed. A human officer will review your referral and record a written decision.
             </p>
             <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setConfirmOpen(false)}
-                className="min-h-touch rounded-control border border-slate-300 px-4 py-2 text-xs font-bold text-brand-ink"
+                className="min-h-touch rounded-control border border-brand-blue/25 px-4 py-2 text-xs font-bold text-brand-ink dark:border-sky-300/25"
               >
                 Cancel
               </button>

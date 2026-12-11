@@ -21,6 +21,7 @@ import {
 import { LANGS, type Lang, type SyncStatus } from "@/lib/contracts";
 import type { AssistedSessionState } from "@/lib/api/userClient";
 import { getSyncLabel, getUiExtras, t } from "@/lib/i18n/ui";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export interface AppShellProps {
   lang: Lang;
@@ -90,7 +91,7 @@ function SyncPill({
           <button
             type="button"
             onClick={onRetrySync}
-            className="inline-flex min-h-touch min-w-touch items-center gap-1 rounded-control bg-brand-surface px-2.5 py-1 text-sm font-bold text-brand-blue underline decoration-2 hover:bg-brand-muted"
+            className="inline-flex min-h-touch min-w-touch items-center gap-1 rounded-control bg-brand-surface px-2.5 py-1 text-sm font-bold text-brand-heading underline decoration-2 hover:bg-brand-muted"
             aria-label={ui.syncRetry}
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -130,23 +131,23 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-brand-cream text-brand-ink">
       {/* Persistent Top Bar */}
-      <header className="sticky top-0 z-30 border-b-2 border-brand-blue/15 bg-brand-surface shadow-sm">
+      <header className="sticky top-0 z-30 border-b-2 border-brand-blue/15 bg-brand-surface shadow-sm dark:border-sky-300/20">
         <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <span
-                className="inline-flex h-10 w-10 items-center justify-center rounded-control bg-brand-blue font-bold text-brand-surface"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-control bg-brand-blue font-bold text-white"
                 aria-hidden="true"
               >
                 CS
               </span>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-lg font-extrabold text-brand-blue">
+                  <span className="text-lg font-extrabold text-brand-heading">
                     {t(lang, "app.name")}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-control border border-brand-saffron-dark/40 bg-brand-saffron-light px-2 py-0.5 text-xs font-extrabold tracking-wide text-brand-ink">
-                    <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1 rounded-control border border-status-warning/40 bg-brand-saffron-light px-2 py-0.5 text-xs font-extrabold tracking-wide text-brand-ink">
+                    <ShieldAlert className="h-3.5 w-3.5 text-status-warning" aria-hidden="true" />
                     <span>{ui.syntheticBadge}</span>
                   </span>
                 </div>
@@ -156,34 +157,38 @@ export function AppShell({
               </div>
             </div>
 
-            {/* Persistent Language Switcher */}
-            <div
-              role="group"
-              aria-label={t(lang, "lang.switchLabel")}
-              className="flex items-center gap-1 rounded-control border border-brand-blue/20 bg-brand-cream p-1"
-            >
-              <Globe
-                className="ml-1.5 h-4 w-4 text-brand-blue"
-                aria-hidden="true"
-              />
-              {LANGS.map((code) => {
-                const active = lang === code;
-                return (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => onLangChange(code)}
-                    aria-pressed={active}
-                    className={`min-h-touch min-w-touch rounded-control px-3 py-2 text-sm font-bold transition-colors ${
-                      active
-                        ? "bg-brand-blue text-brand-surface"
-                        : "text-brand-blue hover:bg-brand-muted"
-                    }`}
-                  >
-                    {ui.languageButtons[code]}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2">
+              <ThemeToggle lang={lang} compact />
+
+              {/* Persistent Language Switcher */}
+              <div
+                role="group"
+                aria-label={t(lang, "lang.switchLabel")}
+                className="flex items-center gap-1 rounded-control border border-brand-blue/20 bg-brand-cream p-1 dark:border-sky-300/25"
+              >
+                <Globe
+                  className="ml-1.5 h-4 w-4 text-brand-heading"
+                  aria-hidden="true"
+                />
+                {LANGS.map((code) => {
+                  const active = lang === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => onLangChange(code)}
+                      aria-pressed={active}
+                      className={`min-h-touch min-w-touch rounded-control px-3 py-2 text-sm font-bold transition-colors ${
+                        active
+                          ? "bg-brand-blue text-white"
+                          : "text-brand-heading hover:bg-brand-muted"
+                      }`}
+                    >
+                      {ui.languageButtons[code]}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -194,8 +199,8 @@ export function AppShell({
                 href="/"
                 className={`inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control border px-3 py-2 text-sm font-bold ${
                   activeRoute === "home"
-                    ? "border-brand-blue bg-brand-blue text-brand-surface"
-                    : "border-brand-blue/25 bg-brand-surface text-brand-blue hover:bg-brand-muted"
+                    ? "border-brand-blue bg-brand-blue text-white"
+                    : "border-brand-blue/25 bg-brand-surface text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
                 }`}
               >
                 <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -205,8 +210,8 @@ export function AppShell({
                 href="/timeline"
                 className={`inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control border px-3 py-2 text-sm font-bold ${
                   activeRoute === "timeline"
-                    ? "border-brand-blue bg-brand-blue text-brand-surface"
-                    : "border-brand-blue/25 bg-brand-surface text-brand-blue hover:bg-brand-muted"
+                    ? "border-brand-blue bg-brand-blue text-white"
+                    : "border-brand-blue/25 bg-brand-surface text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
                 }`}
               >
                 <History className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -214,7 +219,7 @@ export function AppShell({
               </Link>
               <Link
                 href="/officer"
-                className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm font-bold text-brand-blue hover:bg-brand-muted"
+                className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
               >
                 <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Officer Portal</span>
@@ -233,7 +238,7 @@ export function AppShell({
                   type="button"
                   onClick={onToggleOffline}
                   aria-pressed={isOfflineSimulated}
-                  className="inline-flex min-h-touch min-w-touch items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-2 text-sm font-semibold text-brand-blue hover:bg-brand-muted"
+                  className="inline-flex min-h-touch min-w-touch items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-2 text-sm font-semibold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
                 >
                   {isOfflineSimulated ? (
                     <Wifi className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -250,7 +255,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={onRequestWithdraw}
-                  className="inline-flex min-h-touch min-w-touch items-center gap-1.5 rounded-control border-2 border-status-danger bg-status-danger-bg px-3 py-2 text-sm font-bold text-status-danger hover:bg-status-danger hover:text-brand-surface"
+                  className="inline-flex min-h-touch min-w-touch items-center gap-1.5 rounded-control border-2 border-status-danger bg-status-danger-bg px-3 py-2 text-sm font-bold text-status-danger hover:bg-red-700 hover:text-white dark:hover:bg-red-600"
                 >
                   <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{ui.withdraw.buttonLabel}</span>
@@ -273,7 +278,7 @@ export function AppShell({
                 <span>
                   {ui.assisted.bannerPrefix} {assistedSession.helperId}
                 </span>
-                <span className="rounded-control bg-brand-surface/80 px-2 py-0.5 text-sm font-bold text-brand-blue">
+                <span className="rounded-control bg-white/90 px-2 py-0.5 text-sm font-bold text-[#071D40]">
                   {ui.assisted.centrePrefix}: {assistedSession.centreCode}
                 </span>
               </div>
@@ -281,7 +286,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={onEndAssistedSession}
-                  className="inline-flex min-h-touch min-w-touch items-center gap-1.5 rounded-control bg-brand-blue px-3 py-2 text-sm font-bold text-brand-surface hover:bg-brand-blue-dark"
+                  className="inline-flex min-h-touch min-w-touch items-center gap-1.5 rounded-control bg-brand-blue px-3 py-2 text-sm font-bold text-white hover:bg-brand-blue-dark"
                 >
                   <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{t(lang, "assisted.endLabel")}</span>
@@ -297,10 +302,10 @@ export function AppShell({
       <footer className="mx-auto max-w-3xl px-4 pb-8 pt-2">
         <div
           role="note"
-          className="flex items-center justify-center gap-2 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-center text-sm font-semibold text-brand-blue"
+          className="flex items-center justify-center gap-2 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-center text-sm font-semibold text-brand-heading dark:border-sky-300/20"
         >
           <ShieldAlert
-            className="h-4 w-4 shrink-0 text-brand-saffron-dark"
+            className="h-4 w-4 shrink-0 text-status-warning"
             aria-hidden="true"
           />
           <span>

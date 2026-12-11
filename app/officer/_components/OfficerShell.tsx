@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { signOutOfficer, type OfficerSession } from "../_lib/auth";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 interface OfficerShellProps {
   session: OfficerSession;
@@ -39,7 +40,7 @@ export function OfficerShell({
 
   return (
     <div className="min-h-screen bg-brand-cream text-brand-ink">
-      <header className="border-b border-brand-blue-dark bg-brand-blue text-white shadow-sm">
+      <header className="border-b border-brand-blue-dark bg-[#0B2A5B] text-white shadow-sm dark:border-sky-300/15 dark:bg-[#07152E]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-saffron text-brand-blue-dark">
@@ -81,7 +82,7 @@ export function OfficerShell({
               className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition ${
                 activeNav === "overview"
                   ? "bg-brand-saffron text-brand-blue-dark"
-                  : "bg-brand-blue-light/60 text-white hover:bg-brand-blue-light"
+                  : "bg-white/10 text-white hover:bg-white/20"
               }`}
             >
               <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
@@ -93,7 +94,7 @@ export function OfficerShell({
               className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition ${
                 activeNav === "queue" || activeNav === "case"
                   ? "bg-brand-saffron text-brand-blue-dark"
-                  : "bg-brand-blue-light/60 text-white hover:bg-brand-blue-light"
+                  : "bg-white/10 text-white hover:bg-white/20"
               }`}
             >
               <ClipboardList className="h-4 w-4" aria-hidden="true" />
@@ -105,7 +106,7 @@ export function OfficerShell({
               className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition ${
                 activeNav === "admin"
                   ? "bg-brand-saffron text-brand-blue-dark"
-                  : "bg-brand-blue-light/60 text-white hover:bg-brand-blue-light"
+                  : "bg-white/10 text-white hover:bg-white/20"
               }`}
             >
               <Activity className="h-4 w-4" aria-hidden="true" />
@@ -117,7 +118,7 @@ export function OfficerShell({
               className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition ${
                 activeNav === "audit"
                   ? "bg-brand-saffron text-brand-blue-dark"
-                  : "bg-brand-blue-light/60 text-white hover:bg-brand-blue-light"
+                  : "bg-white/10 text-white hover:bg-white/20"
               }`}
             >
               <FileText className="h-4 w-4" aria-hidden="true" />
@@ -131,6 +132,8 @@ export function OfficerShell({
               <Home className="h-4 w-4" aria-hidden="true" />
               Borrower Home
             </Link>
+
+            <ThemeToggle tone="on-dark" compact />
 
             <button
               type="button"

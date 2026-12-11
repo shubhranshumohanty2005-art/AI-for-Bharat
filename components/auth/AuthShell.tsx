@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, Globe, ShieldCheck } from "lucide-react";
 import type { Lang } from "@/lib/contracts";
 import { savePreferredLang } from "@/lib/api/borrowerSession";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export interface AuthShellProps {
   lang: Lang;
@@ -30,15 +31,15 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
   return (
     <div className="min-h-screen bg-brand-cream lg:flex">
       {/* Left Column (45%): Deep Blue Gradient Brand & Illustration */}
-      <aside className="relative flex flex-col justify-between bg-gradient-to-br from-brand-blue-dark via-brand-blue to-brand-blue-light px-6 py-8 text-brand-surface sm:px-10 lg:w-[45%] lg:px-12 lg:py-10">
+      <aside className="relative flex flex-col justify-between bg-gradient-to-br from-brand-blue-dark via-brand-blue to-brand-blue-light px-6 py-8 text-white sm:px-10 lg:w-[45%] lg:px-12 lg:py-10">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <Link
               href="/"
               className="inline-flex min-h-touch items-center gap-3 focus-visible:rounded-control"
             >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-brand-surface text-base font-black text-brand-blue shadow-sm">
-                <span className="text-brand-saffron-dark">C</span>S
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-white text-base font-black text-[#0B2A5B] shadow-sm">
+                <span className="text-[#D97706]">C</span>S
               </div>
               <div className="leading-tight">
                 <span className="block text-lg font-extrabold">{copy.nav.brand}</span>
@@ -190,40 +191,43 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
       {/* Right Column (55%): Warm Off-White Container with White Rounded Card */}
       <main className="flex flex-1 flex-col justify-center bg-brand-cream px-4 py-8 sm:px-8 lg:w-[55%] lg:px-12 lg:py-10">
         <div className="mx-auto w-full max-w-xl">
-          {/* Top Language Selector Bar */}
+          {/* Top Language & Theme Bar */}
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-brand-ink-muted">
-              <Globe className="h-4 w-4 text-brand-blue" aria-hidden="true" />
+              <Globe className="h-4 w-4 text-brand-heading" aria-hidden="true" />
               <span>{copy.auth.preferredLangLabel}</span>
             </div>
-            <div
-              className="inline-flex items-center rounded-control border border-brand-blue/15 bg-brand-surface p-1 shadow-sm"
-              role="group"
-              aria-label="Language selector"
-            >
-              {LANG_OPTIONS.map((opt) => {
-                const active = lang === opt.code;
-                return (
-                  <button
-                    key={opt.code}
-                    type="button"
-                    onClick={() => handleSelectLang(opt.code)}
-                    aria-pressed={active}
-                    className={`min-h-[38px] rounded-[9px] px-3 py-1 text-xs font-bold transition-colors sm:text-sm ${
-                      active
-                        ? "bg-brand-blue text-brand-surface shadow-sm"
-                        : "text-brand-ink-muted hover:bg-brand-cream hover:text-brand-blue"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="inline-flex items-center rounded-control border border-brand-blue/15 bg-brand-surface p-1 shadow-sm dark:border-sky-300/20"
+                role="group"
+                aria-label="Language selector"
+              >
+                {LANG_OPTIONS.map((opt) => {
+                  const active = lang === opt.code;
+                  return (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      onClick={() => handleSelectLang(opt.code)}
+                      aria-pressed={active}
+                      className={`min-h-[38px] rounded-[9px] px-3 py-1 text-xs font-bold transition-colors sm:text-sm ${
+                        active
+                          ? "bg-brand-blue text-white shadow-sm"
+                          : "text-brand-ink-muted hover:bg-brand-cream hover:text-brand-heading"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <ThemeToggle lang={lang} />
             </div>
           </div>
 
-          {/* White Rounded Card */}
-          <div className="rounded-card border border-brand-blue/10 bg-brand-surface p-6 shadow-lg sm:p-8">
+          {/* Rounded Card */}
+          <div className="rounded-card border border-brand-blue/10 bg-brand-surface p-6 shadow-lg dark:border-sky-300/20 sm:p-8">
             {children}
           </div>
         </div>

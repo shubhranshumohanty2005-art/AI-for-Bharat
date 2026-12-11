@@ -38,12 +38,12 @@ export function TimelineView({
 
   if (!caseSummary) {
     return (
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 text-center shadow-sm">
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 text-center shadow-sm dark:border-sky-300/20">
         <Clock
-          className="mx-auto h-12 w-12 text-brand-blue"
+          className="mx-auto h-12 w-12 text-brand-heading"
           aria-hidden="true"
         />
-        <h1 className="mt-3 text-2xl font-extrabold text-brand-blue">
+        <h1 className="mt-3 text-2xl font-extrabold text-brand-heading">
           {ui.timeline.emptyTitle}
         </h1>
         <p className="mt-2 text-base text-brand-ink-muted">
@@ -51,7 +51,7 @@ export function TimelineView({
         </p>
         <Link
           href="/"
-          className="mt-5 inline-flex min-h-touch min-w-touch items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3 text-base font-extrabold text-brand-surface hover:bg-brand-blue-dark"
+          className="mt-5 inline-flex min-h-touch min-w-touch items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3 text-base font-extrabold text-white hover:bg-brand-blue-dark"
         >
           <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>{ui.timeline.startJourney}</span>
@@ -119,10 +119,10 @@ export function TimelineView({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm">
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-extrabold text-brand-blue">
+            <h1 className="text-2xl font-extrabold text-brand-heading">
               {ui.timeline.title}
             </h1>
             <p className="mt-1 text-sm text-brand-ink-muted">
@@ -130,14 +130,14 @@ export function TimelineView({
             </p>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-1.5 text-sm font-extrabold text-brand-blue">
+          <span className="inline-flex items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-1.5 text-sm font-extrabold text-brand-heading dark:border-sky-300/25">
             <span>{getStatusLabel(lang, caseSummary.status)}</span>
           </span>
         </div>
 
         {caseSummary.referral && (
-          <div className="mt-4 rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 text-sm">
-            <p className="font-bold text-brand-blue">
+          <div className="mt-4 rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 text-sm dark:border-sky-300/20">
+            <p className="font-bold text-brand-heading">
               {caseSummary.referral.lenderRef}
             </p>
             {caseSummary.referral.externalRef && (
@@ -167,25 +167,25 @@ export function TimelineView({
                 key={stage.key}
                 className={`flex items-start gap-3 rounded-control border-2 p-3.5 ${
                   isCurrent
-                    ? "border-brand-blue bg-brand-blue/5"
+                    ? "border-brand-blue bg-brand-blue/10 dark:border-sky-400 dark:bg-sky-400/10"
                     : isDone
                       ? "border-status-success/40 bg-status-success-bg/40"
-                      : "border-brand-blue/10 bg-brand-cream/60 opacity-75"
+                      : "border-brand-blue/10 bg-brand-cream/60 opacity-75 dark:border-sky-300/15"
                 }`}
               >
                 <span
                   className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                     isCurrent
-                      ? "bg-brand-blue text-brand-surface"
+                      ? "bg-brand-blue text-white"
                       : isDone
-                        ? "bg-status-success text-brand-surface"
+                        ? "bg-emerald-700 text-white dark:bg-emerald-600"
                         : "bg-brand-muted text-brand-ink-muted"
                   }`}
                 >
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <div className="flex-1">
-                  <p className="text-base font-extrabold text-brand-blue">
+                  <p className="text-base font-extrabold text-brand-heading">
                     {idx + 1}. {stage.label}
                   </p>
                   {reachedAt && (
@@ -204,9 +204,9 @@ export function TimelineView({
           <div
             role="region"
             aria-label={ui.timeline.officerReasonTitle}
-            className="mt-5 rounded-control border-2 border-brand-blue/25 bg-status-info-bg p-4"
+            className="mt-5 rounded-control border-2 border-status-info/30 bg-status-info-bg p-4"
           >
-            <h2 className="text-base font-extrabold text-brand-blue">
+            <h2 className="text-base font-extrabold text-brand-heading">
               {ui.timeline.officerReasonTitle}
             </h2>
             <p className="mt-1.5 text-base font-medium text-brand-ink">
@@ -233,7 +233,7 @@ export function TimelineView({
         {showBackToJourney && (
           <Link
             href="/"
-            className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control border-2 border-brand-blue bg-brand-surface px-5 py-3 text-base font-bold text-brand-blue hover:bg-brand-muted"
+            className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control border-2 border-brand-blue bg-brand-surface px-5 py-3 text-base font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/35"
           >
             <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{ui.navBackToJourney}</span>
@@ -243,7 +243,7 @@ export function TimelineView({
           <button
             type="button"
             onClick={onStartFresh}
-            className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-base font-extrabold text-brand-surface hover:bg-brand-blue-dark"
+            className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-base font-extrabold text-white hover:bg-brand-blue-dark"
           >
             <span>{ui.withdraw.startFreshButton}</span>
           </button>

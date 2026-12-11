@@ -88,7 +88,7 @@ export default function RecommendationsPage() {
       {casesLoading && (
         <div
           aria-busy="true"
-          className="flex items-center gap-2 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-xs font-bold text-brand-blue"
+          className="flex items-center gap-2 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-xs font-bold text-brand-heading dark:border-sky-300/20"
         >
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           <span>Loading personalized recommendations...</span>
@@ -104,7 +104,7 @@ export default function RecommendationsPage() {
           <button
             type="button"
             onClick={() => void refreshCases()}
-            className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-white px-3 py-1 text-xs font-extrabold text-status-danger"
+            className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-brand-surface px-3 py-1 text-xs font-extrabold text-status-danger"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Retry
@@ -112,11 +112,11 @@ export default function RecommendationsPage() {
         </div>
       )}
 
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
-        <h1 className="text-2xl font-black text-brand-blue">{copy.heading}</h1>
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
+        <h1 className="text-2xl font-black text-brand-heading">{copy.heading}</h1>
         <p className="mt-1 text-sm text-brand-ink-muted">{copy.subtitle}</p>
-        <div className="mt-3 flex items-center gap-2 rounded-control bg-brand-saffron-light/60 px-3.5 py-2 text-xs font-bold text-brand-ink">
-          <ShieldAlert className="h-4 w-4 text-brand-saffron-dark shrink-0" />
+        <div className="mt-3 flex items-center gap-2 rounded-control bg-brand-saffron-light px-3.5 py-2 text-xs font-bold text-brand-ink">
+          <ShieldAlert className="h-4 w-4 shrink-0 text-status-warning" />
           <span>{copy.noGuaranteeNote}</span>
         </div>
       </section>
@@ -127,20 +127,20 @@ export default function RecommendationsPage() {
           return (
             <article
               key={rec.id}
-              className="flex flex-col justify-between rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm"
+              className="flex flex-col justify-between rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <h2 className="flex items-center gap-2 text-base font-extrabold text-brand-blue">
-                    <Lightbulb className="h-5 w-5 text-brand-saffron-dark shrink-0" />
+                  <h2 className="flex items-center gap-2 text-base font-extrabold text-brand-heading">
+                    <Lightbulb className="h-5 w-5 shrink-0 text-status-warning" />
                     {rec.title}
                   </h2>
-                  <span className="rounded bg-brand-cream px-2.5 py-0.5 text-xs font-extrabold uppercase text-brand-blue">
+                  <span className="rounded bg-brand-cream px-2.5 py-0.5 text-xs font-extrabold uppercase text-brand-heading">
                     {rec.effort}
                   </span>
                 </div>
                 <p className="mt-2 text-sm text-brand-ink">
-                  <strong className="text-brand-blue">{copy.whyMatters}: </strong>
+                  <strong className="text-brand-heading">{copy.whyMatters}: </strong>
                   {rec.why}
                 </p>
                 {open && (
@@ -154,7 +154,7 @@ export default function RecommendationsPage() {
               <button
                 type="button"
                 onClick={() => setExpandedId(open ? null : rec.id)}
-                className="mt-4 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-control border border-brand-blue/25 bg-white px-4 py-2 text-xs font-extrabold text-brand-blue hover:bg-brand-cream"
+                className="mt-4 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-xs font-extrabold text-brand-heading hover:bg-brand-cream dark:border-sky-300/25"
               >
                 {copy.learnMore}
                 {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -165,10 +165,10 @@ export default function RecommendationsPage() {
       </div>
 
       {/* 5.2 90-Day Financial Improvement Plan */}
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm space-y-5">
+      <section className="space-y-5 rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-black text-brand-blue">90-Day Financial Improvement Plan</h2>
+            <h2 className="text-xl font-black text-brand-heading">90-Day Financial Improvement Plan</h2>
             <p className="text-xs text-brand-ink-muted">
               Educational action plan — mark steps complete as you practice them (does not guarantee bureau score changes).
             </p>
@@ -184,8 +184,8 @@ export default function RecommendationsPage() {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {PLAN_STAGES.map((stage) => (
-            <div key={stage.stage} className="rounded-control border border-brand-blue/15 bg-brand-cream p-4 space-y-2.5">
-              <h3 className="text-sm font-black uppercase text-brand-blue">{stage.stage}</h3>
+            <div key={stage.stage} className="space-y-2.5 rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20">
+              <h3 className="text-sm font-black uppercase text-brand-heading">{stage.stage}</h3>
               {stage.tasks.map((task) => {
                 const done = doneTasks.includes(task.id);
                 return (
@@ -196,10 +196,10 @@ export default function RecommendationsPage() {
                     className={`flex w-full items-start gap-2.5 rounded-lg border p-2.5 text-left text-xs font-semibold transition ${
                       done
                         ? "border-status-success/40 bg-status-success-bg/60 text-status-success line-through"
-                        : "border-brand-blue/10 bg-white text-brand-ink"
+                        : "border-brand-blue/10 bg-brand-surface text-brand-ink dark:border-sky-300/20"
                     }`}
                   >
-                    {done ? <CheckSquare className="h-4 w-4 shrink-0" /> : <Square className="h-4 w-4 shrink-0 text-brand-blue" />}
+                    {done ? <CheckSquare className="h-4 w-4 shrink-0" /> : <Square className="h-4 w-4 shrink-0 text-brand-heading" />}
                     <span>{task.label}</span>
                   </button>
                 );

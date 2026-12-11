@@ -39,15 +39,15 @@ export default function ConsentCenterPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
-        <h1 className="text-2xl font-black text-brand-blue">{copy.heading}</h1>
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
+        <h1 className="text-2xl font-black text-brand-heading">{copy.heading}</h1>
         <p className="mt-1 text-sm text-brand-ink-muted">{copy.subtitle}</p>
 
         {/* Active Consent Banner */}
-        <div className="mt-5 rounded-control border border-brand-blue/15 bg-brand-cream p-4">
+        <div className="mt-5 rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-extrabold uppercase text-brand-blue">
+              <p className="text-xs font-extrabold uppercase text-brand-heading">
                 {copy.activeCardTitle}
               </p>
               {activeConsent ? (
@@ -64,7 +64,7 @@ export default function ConsentCenterPage() {
               <button
                 type="button"
                 onClick={() => setConfirmWithdraw(true)}
-                className="inline-flex min-h-touch items-center gap-2 rounded-control border-2 border-status-danger bg-status-danger-bg px-4 py-2 text-xs font-extrabold text-status-danger hover:bg-status-danger hover:text-white"
+                className="inline-flex min-h-touch items-center gap-2 rounded-control border-2 border-status-danger bg-status-danger-bg px-4 py-2 text-xs font-extrabold text-status-danger hover:bg-red-700 hover:text-white dark:hover:bg-red-600"
               >
                 <Trash2 className="h-4 w-4" />
                 {copy.withdrawBtn}
@@ -75,21 +75,21 @@ export default function ConsentCenterPage() {
 
         {/* Disclosure Table */}
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-control bg-slate-50 p-3 text-xs">
-            <p className="font-extrabold text-brand-blue">{copy.accessedLabel}</p>
-            <p className="mt-1 text-slate-700">{t(lang, "consent.dataTypesDesc")}</p>
+          <div className="rounded-control bg-brand-muted p-3 text-xs">
+            <p className="font-extrabold text-brand-heading">{copy.accessedLabel}</p>
+            <p className="mt-1 text-brand-ink-muted">{t(lang, "consent.dataTypesDesc")}</p>
           </div>
-          <div className="rounded-control bg-slate-50 p-3 text-xs">
-            <p className="font-extrabold text-brand-blue">{copy.whyLabel}</p>
-            <p className="mt-1 text-slate-700">{t(lang, "consent.purposeText")}</p>
+          <div className="rounded-control bg-brand-muted p-3 text-xs">
+            <p className="font-extrabold text-brand-heading">{copy.whyLabel}</p>
+            <p className="mt-1 text-brand-ink-muted">{t(lang, "consent.purposeText")}</p>
           </div>
-          <div className="rounded-control bg-slate-50 p-3 text-xs">
-            <p className="font-extrabold text-brand-blue">{copy.retentionLabel}</p>
-            <p className="mt-1 text-slate-700">90 days profile · 1 year masked audit log</p>
+          <div className="rounded-control bg-brand-muted p-3 text-xs">
+            <p className="font-extrabold text-brand-heading">{copy.retentionLabel}</p>
+            <p className="mt-1 text-brand-ink-muted">90 days profile · 1 year masked audit log</p>
           </div>
-          <div className="rounded-control bg-slate-50 p-3 text-xs">
-            <p className="font-extrabold text-brand-blue">{copy.whoLabel}</p>
-            <p className="mt-1 text-slate-700">{t(lang, "consent.whoCanSeeText")}</p>
+          <div className="rounded-control bg-brand-muted p-3 text-xs">
+            <p className="font-extrabold text-brand-heading">{copy.whoLabel}</p>
+            <p className="mt-1 text-brand-ink-muted">{t(lang, "consent.whoCanSeeText")}</p>
           </div>
         </div>
 
@@ -106,19 +106,19 @@ export default function ConsentCenterPage() {
                 onClick={() => toggleScope(scope)}
                 className={`flex min-h-touch w-full items-center justify-between gap-3 rounded-control border-2 p-4 text-left transition ${
                   on
-                    ? "border-brand-blue bg-brand-cream"
-                    : "border-slate-200 bg-white opacity-80"
+                    ? "border-brand-blue bg-brand-cream dark:border-sky-400"
+                    : "border-brand-blue/20 bg-brand-surface opacity-85 dark:border-sky-300/20"
                 }`}
               >
                 <div>
-                  <p className="text-sm font-extrabold text-brand-blue">
+                  <p className="text-sm font-extrabold text-brand-heading">
                     {t(lang, `consent.scopes.${scope}.label`)}
                   </p>
                   <p className="text-xs text-brand-ink-muted">
                     {t(lang, `consent.scopes.${scope}.description`)}
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1 text-xs font-black text-brand-blue">
+                <span className="inline-flex items-center gap-1 text-xs font-black text-brand-heading">
                   {on ? <CheckSquare className="h-5 w-5 text-status-success" /> : <Square className="h-5 w-5" />}
                   {on ? "ON" : "OFF"}
                 </span>
@@ -140,12 +140,12 @@ export default function ConsentCenterPage() {
 
       {/* Consent History */}
       {consentHistory.length > 0 && (
-        <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
-          <h2 className="text-base font-extrabold text-brand-blue">{copy.historyTitle}</h2>
+        <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
+          <h2 className="text-base font-extrabold text-brand-heading">{copy.historyTitle}</h2>
           <div className="mt-3 space-y-2">
             {consentHistory.map((item) => (
               <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-brand-cream p-3 text-xs">
-                <span className="font-mono font-bold text-brand-blue">{item.id.slice(0, 8)}</span>
+                <span className="font-mono font-bold text-brand-heading">{item.id.slice(0, 8)}</span>
                 <span>{item.scopes.join(", ")}</span>
                 <span
                   className={`rounded px-2 py-0.5 font-extrabold ${
@@ -163,8 +163,8 @@ export default function ConsentCenterPage() {
       )}
 
       {confirmWithdraw && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="w-full max-w-md rounded-card bg-white p-6 shadow-xl">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
+          <div className="w-full max-w-md rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-xl dark:border-sky-300/25">
             <h2 className="text-lg font-black text-status-danger">{t(lang, "withdraw.title")}</h2>
             <p className="mt-2 text-sm text-brand-ink">{t(lang, "withdraw.description")}</p>
             <p className="mt-1 text-xs font-bold text-status-danger">{t(lang, "withdraw.warning")}</p>
@@ -172,7 +172,7 @@ export default function ConsentCenterPage() {
               <button
                 type="button"
                 onClick={() => setConfirmWithdraw(false)}
-                className="min-h-touch rounded-control border border-slate-300 px-4 py-2 text-sm font-bold text-brand-ink"
+                className="min-h-touch rounded-control border border-brand-blue/25 px-4 py-2 text-sm font-bold text-brand-ink dark:border-sky-300/25"
               >
                 {t(lang, "withdraw.cancelBtn")}
               </button>
@@ -182,7 +182,7 @@ export default function ConsentCenterPage() {
                   setConfirmWithdraw(false);
                   await withdrawActiveConsent();
                 }}
-                className="min-h-touch rounded-control bg-status-danger px-4 py-2 text-sm font-extrabold text-white"
+                className="min-h-touch rounded-control bg-red-700 px-4 py-2 text-sm font-extrabold text-white dark:bg-red-600"
               >
                 {t(lang, "withdraw.confirmBtn")}
               </button>

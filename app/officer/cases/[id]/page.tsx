@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   AlertOctagon,
   AlertTriangle,
@@ -49,7 +49,6 @@ import {
   LiveSlaBadge,
   StatusPill,
 } from "../../_components/Badges";
-import { OfficerLoginCard } from "../../_components/OfficerLoginCard";
 import { OfficerShell } from "../../_components/OfficerShell";
 
 type OfficerDecisionChoice = "APPROVED" | "REJECTED" | "INFO_REQUESTED";
@@ -69,13 +68,13 @@ const DECISION_META: Record<
   APPROVED: {
     label: "Approve Referral",
     buttonClass:
-      "bg-status-success text-white hover:bg-green-800 border-status-success",
+      "bg-emerald-700 text-white hover:bg-emerald-800 border-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-700",
     badgeClass: "bg-status-success-bg text-status-success",
   },
   REJECTED: {
     label: "Reject Referral",
     buttonClass:
-      "bg-status-danger text-white hover:bg-red-800 border-status-danger",
+      "bg-red-700 text-white hover:bg-red-800 border-red-700 dark:bg-red-600 dark:hover:bg-red-700",
     badgeClass: "bg-status-danger-bg text-status-danger",
   },
   INFO_REQUESTED: {
@@ -87,10 +86,18 @@ const DECISION_META: Record<
 };
 
 export default function OfficerCaseDetailPage() {
+  const router = useRouter();
   const params = useParams<{ id: string }>();
   const caseId = decodeURIComponent(params?.id ?? "");
   const auth = useAuth();
   const effectiveRole = auth.role ?? auth.profile?.role ?? null;
+
+  useEffect(() => {
+    if (!auth.loading && !auth.user) {
+      const target = caseId ? `/officer/cases/${encodeURIComponent(caseId)}` : "/officer/queue";
+      router.replace(`/officer/login?next=${encodeURIComponent(target)}`);
+    }
+  }, [auth.loading, auth.user, caseId, router]);
 
   const session: OfficerSession | null = useMemo(() => {
     if (!auth.user || effectiveRole !== "officer") {
@@ -283,19 +290,20 @@ export default function OfficerCaseDetailPage() {
     }
   }
 
-  if (auth.loading) {
+  if (auth.loading || !auth.user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink">
-        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm">
-          <Loader2 className="h-5 w-5 animate-spin text-brand-blue" aria-hidden="true" />
-          <p className="text-lg font-medium text-brand-blue">Loading case...</p>
+      <div
+        aria-busy="true"
+        className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink"
+      >
+        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm dark:border-sky-300/20">
+          <Loader2 className="h-5 w-5 animate-spin text-brand-heading" aria-hidden="true" />
+          <p className="text-lg font-medium text-brand-heading">
+            {auth.loading ? "Loading case..." : "Redirecting to Officer Sign In..."}
+          </p>
         </div>
       </div>
     );
-  }
-
-  if (!auth.user) {
-    return <OfficerLoginCard onSignedIn={() => {}} />;
   }
 
   if (!session) {
@@ -303,7 +311,7 @@ export default function OfficerCaseDetailPage() {
       <div className="flex min-h-screen items-center justify-center bg-brand-cream px-4 text-brand-ink">
         <div className="max-w-md space-y-4 rounded-card border border-red-300 bg-brand-surface p-6 text-center shadow-sm">
           <ShieldAlert className="mx-auto h-10 w-10 text-status-danger" aria-hidden="true" />
-          <h1 className="text-xl font-bold text-brand-blue">
+          <h1 className="text-xl font-bold text-brand-heading">
             Officer Role Required
           </h1>
           <p className="text-sm text-brand-ink-muted">
@@ -313,7 +321,7 @@ export default function OfficerCaseDetailPage() {
             {effectiveRole === "admin" && (
               <Link
                 href="/admin/dashboard"
-                className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-white px-4 py-2 text-sm font-bold text-brand-blue hover:bg-brand-muted"
+                className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
               >
                 Back to Admin Dashboard
               </Link>
@@ -342,7 +350,7 @@ export default function OfficerCaseDetailPage() {
       <div className="mb-4">
         <Link
           href="/officer"
-          className="inline-flex min-h-touch items-center gap-2 rounded-control border border-slate-300 bg-brand-surface px-4 py-2 text-sm font-semibold text-brand-blue transition hover:bg-brand-muted"
+          className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-semibold text-brand-heading transition hover:bg-brand-muted dark:border-sky-300/25"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to Review Queue
@@ -354,22 +362,22 @@ export default function OfficerCaseDetailPage() {
           aria-busy="true"
           className="space-y-4"
         >
-          <div className="h-32 animate-pulse rounded-card bg-white" />
-          <div className="h-56 animate-pulse rounded-card bg-white" />
+          <div className="h-32 animate-pulse rounded-card bg-brand-surface" />
+          <div className="h-56 animate-pulse rounded-card bg-brand-surface" />
         </div>
       )}
 
       {!loading && loadError && (
         <div
           role="alert"
-          className="rounded-card border border-red-300 bg-status-danger-bg p-6 text-status-danger"
+          className="rounded-card border border-red-300 bg-status-danger-bg p-6 text-status-danger dark:border-red-500/50"
         >
           <h1 className="text-xl font-bold">Unable to load case</h1>
           <p className="mt-1 text-sm">{loadError}</p>
           <button
             type="button"
             onClick={() => void loadDetail()}
-            className="mt-4 min-h-touch rounded-control border border-red-400 bg-white px-4 py-2 text-sm font-bold text-status-danger"
+            className="mt-4 min-h-touch rounded-control border border-red-400 bg-brand-surface px-4 py-2 text-sm font-bold text-status-danger"
           >
             Retry
           </button>
@@ -377,8 +385,8 @@ export default function OfficerCaseDetailPage() {
       )}
 
       {!loading && !loadError && !caseData && (
-        <div className="rounded-card border border-slate-200 bg-brand-surface p-8 text-center shadow-sm">
-          <h1 className="text-xl font-bold text-brand-blue">Case not found</h1>
+        <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-8 text-center shadow-sm dark:border-sky-300/20">
+          <h1 className="text-xl font-bold text-brand-heading">Case not found</h1>
           <p className="mt-1 text-sm text-brand-ink-muted">
             No case record was returned for ID <code>{caseId}</code>.
           </p>
@@ -422,7 +430,7 @@ export default function OfficerCaseDetailPage() {
               </div>
               <Link
                 href="/officer"
-                className="inline-flex min-h-touch items-center rounded-control bg-status-success px-4 py-2 text-sm font-bold text-white hover:bg-green-800"
+                className="inline-flex min-h-touch items-center rounded-control bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800 dark:bg-emerald-600"
               >
                 Return to Queue
               </Link>
@@ -432,18 +440,18 @@ export default function OfficerCaseDetailPage() {
           {/* Case Header Summary */}
           <section
             aria-labelledby="case-header-title"
-            className="rounded-card border border-slate-200 bg-brand-surface p-6 shadow-sm"
+            className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20"
           >
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-3">
                   <h1
                     id="case-header-title"
-                    className="text-2xl font-bold text-brand-blue"
+                    className="text-2xl font-bold text-brand-heading"
                   >
                     {caseData.maskedUserRef}
                   </h1>
-                  <span className="rounded bg-slate-100 px-2.5 py-1 font-mono text-xs text-brand-ink-muted">
+                  <span className="rounded bg-brand-muted px-2.5 py-1 font-mono text-xs text-brand-ink-muted">
                     Case: {caseData.id}
                   </span>
                   <StatusPill status={caseData.status} />
@@ -466,14 +474,14 @@ export default function OfficerCaseDetailPage() {
                   />
                   <ConfidenceBadge confidence={caseData.confidence} />
                   <AiTierBadge tier={caseData.aiTier} />
-                  <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-brand-ink-muted">
+                  <span className="rounded-md border border-brand-blue/15 bg-brand-muted px-2.5 py-0.5 text-xs font-semibold text-brand-ink-muted dark:border-sky-300/20">
                     Persona: {caseData.personaRef} (Synthetic)
                   </span>
                 </div>
 
                 {caseData.userQuery && (
-                  <div className="rounded-control border border-slate-200 bg-brand-cream p-3.5 text-sm">
-                    <span className="font-semibold text-brand-blue">
+                  <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 text-sm dark:border-sky-300/20">
+                    <span className="font-semibold text-brand-heading">
                       Borrower Query:
                     </span>{" "}
                     <span className="text-brand-ink">{caseData.userQuery}</span>
@@ -482,7 +490,7 @@ export default function OfficerCaseDetailPage() {
               </div>
 
               {/* Score Card */}
-              <div className="min-w-[220px] rounded-card border border-brand-blue/20 bg-brand-cream p-4 text-left lg:text-right">
+              <div className="min-w-[220px] rounded-card border border-brand-blue/20 bg-brand-cream p-4 text-left dark:border-sky-300/25 lg:text-right">
                 <div className="text-xs font-bold uppercase tracking-wider text-brand-ink-muted">
                   Deterministic Cash-Flow Score
                 </div>
@@ -490,13 +498,13 @@ export default function OfficerCaseDetailPage() {
                 caseData.profile.dataSufficient &&
                 caseData.profile.score !== null ? (
                   <>
-                    <div className="mt-1 text-3xl font-extrabold text-brand-blue">
+                    <div className="mt-1 text-3xl font-extrabold text-brand-heading">
                       {caseData.profile.score}
                       <span className="text-base font-semibold text-brand-ink-muted">
                         /100
                       </span>
                     </div>
-                    <div className="mt-0.5 text-sm font-bold text-brand-saffron-dark">
+                    <div className="mt-0.5 text-sm font-bold text-status-warning">
                       Band: {formatBandLabel(caseData.profile.band)}
                     </div>
                   </>
@@ -519,7 +527,7 @@ export default function OfficerCaseDetailPage() {
               {/* Why Was This Flagged */}
               <section
                 aria-labelledby="flagged-heading"
-                className="rounded-card border border-amber-300 bg-brand-surface p-6 shadow-sm"
+                className="rounded-card border border-amber-300 bg-brand-surface p-6 shadow-sm dark:border-amber-500/40"
               >
                 <div className="flex items-center gap-2.5">
                   <ShieldAlert
@@ -528,18 +536,18 @@ export default function OfficerCaseDetailPage() {
                   />
                   <h2
                     id="flagged-heading"
-                    className="text-xl font-bold text-brand-blue"
+                    className="text-xl font-bold text-brand-heading"
                   >
                     Why Was This Flagged?
                   </h2>
                 </div>
 
                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div className="rounded-control border border-slate-200 bg-brand-cream p-3.5">
+                  <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 dark:border-sky-300/20">
                     <div className="text-xs font-semibold uppercase text-brand-ink-muted">
                       Confidence vs Threshold
                     </div>
-                    <div className="mt-1 text-lg font-bold text-brand-blue">
+                    <div className="mt-1 text-lg font-bold text-brand-heading">
                       {caseData.confidence !== null &&
                       caseData.confidence !== undefined
                         ? `${Math.round(caseData.confidence * 100)}%`
@@ -550,11 +558,11 @@ export default function OfficerCaseDetailPage() {
                     </div>
                   </div>
 
-                  <div className="rounded-control border border-slate-200 bg-brand-cream p-3.5">
+                  <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 dark:border-sky-300/20">
                     <div className="text-xs font-semibold uppercase text-brand-ink-muted">
                       Data Sufficiency
                     </div>
-                    <div className="mt-1 text-lg font-bold text-brand-blue">
+                    <div className="mt-1 text-lg font-bold text-brand-heading">
                       {caseData.profile?.dataSufficient
                         ? "Sufficient"
                         : "Insufficient Data"}
@@ -567,11 +575,11 @@ export default function OfficerCaseDetailPage() {
                     )}
                   </div>
 
-                  <div className="rounded-control border border-slate-200 bg-brand-cream p-3.5">
+                  <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 dark:border-sky-300/20">
                     <div className="text-xs font-semibold uppercase text-brand-ink-muted">
                       Human Review Flag
                     </div>
-                    <div className="mt-1 text-lg font-bold text-brand-blue">
+                    <div className="mt-1 text-lg font-bold text-brand-heading">
                       {caseData.needsHuman ? "Required" : "Not Required"}
                     </div>
                     <div className="text-xs text-brand-ink-muted">
@@ -580,8 +588,8 @@ export default function OfficerCaseDetailPage() {
                   </div>
                 </div>
 
-                <p className="mt-4 rounded-control border border-amber-200 bg-brand-saffron-light/60 p-3.5 text-sm font-medium text-brand-ink">
-                  <span className="font-bold text-brand-blue-dark">
+                <p className="mt-4 rounded-control border border-amber-300/60 bg-brand-saffron-light p-3.5 text-sm font-medium text-brand-ink">
+                  <span className="font-bold text-status-warning">
                     Escalation Reason:{" "}
                   </span>
                   {caseData.escalationReason ??
@@ -592,17 +600,17 @@ export default function OfficerCaseDetailPage() {
               {/* Consent Record Summary */}
               <section
                 aria-labelledby="consent-heading"
-                className="rounded-card border border-slate-200 bg-brand-surface p-6 shadow-sm"
+                className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <FileCheck2
-                      className="h-6 w-6 text-brand-blue"
+                      className="h-6 w-6 text-brand-heading"
                       aria-hidden="true"
                     />
                     <h2
                       id="consent-heading"
-                      className="text-xl font-bold text-brand-blue"
+                      className="text-xl font-bold text-brand-heading"
                     >
                       Consent Record Summary
                     </h2>
@@ -611,8 +619,8 @@ export default function OfficerCaseDetailPage() {
                     <span
                       className={`rounded-full border px-3 py-1 text-xs font-bold uppercase ${
                         consent.status === "ACTIVE"
-                          ? "border-green-300 bg-status-success-bg text-status-success"
-                          : "border-red-300 bg-status-danger-bg text-status-danger"
+                          ? "border-green-300 bg-status-success-bg text-status-success dark:border-emerald-500/50"
+                          : "border-red-300 bg-status-danger-bg text-status-danger dark:border-red-500/50"
                       }`}
                     >
                       {consent.status}
@@ -627,7 +635,7 @@ export default function OfficerCaseDetailPage() {
                         Consent ID &amp; Purpose
                       </dt>
                       <dd className="mt-1 font-medium text-brand-ink">
-                        <code className="mr-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs">
+                        <code className="mr-2 rounded bg-brand-muted px-1.5 py-0.5 text-xs">
                           {consent.id}
                         </code>
                         {consent.purpose}
@@ -650,7 +658,7 @@ export default function OfficerCaseDetailPage() {
                         {consent.scopes.map((scope) => (
                           <span
                             key={scope}
-                            className="rounded-md border border-brand-blue/25 bg-brand-blue/5 px-2.5 py-1 text-xs font-semibold text-brand-blue"
+                            className="rounded-md border border-brand-blue/25 bg-brand-blue/5 px-2.5 py-1 text-xs font-semibold text-brand-heading dark:border-sky-300/30 dark:bg-sky-400/10"
                           >
                             {scope}
                           </span>
@@ -668,11 +676,11 @@ export default function OfficerCaseDetailPage() {
               {/* Deterministic ReasonCodes & Factor Sub-Scores */}
               <section
                 aria-labelledby="scoring-heading"
-                className="rounded-card border border-slate-200 bg-brand-surface p-6 shadow-sm"
+                className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20"
               >
                 <h2
                   id="scoring-heading"
-                  className="text-xl font-bold text-brand-blue"
+                  className="text-xl font-bold text-brand-heading"
                 >
                   Deterministic ReasonCodes &amp; Factor Sub-Scores
                 </h2>
@@ -687,9 +695,9 @@ export default function OfficerCaseDetailPage() {
                         {caseData.profile.reasons.map((r) => (
                           <li
                             key={r.code}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-slate-200 bg-brand-cream px-4 py-2.5 text-sm"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-brand-blue/15 bg-brand-cream px-4 py-2.5 text-sm dark:border-sky-300/20"
                           >
-                            <span className="font-mono font-bold text-brand-blue">
+                            <span className="font-mono font-bold text-brand-heading">
                               {r.code}
                             </span>
                             <div className="flex items-center gap-3">
@@ -705,7 +713,7 @@ export default function OfficerCaseDetailPage() {
                                     ? "bg-status-success-bg text-status-success"
                                     : r.direction === "negative"
                                     ? "bg-status-danger-bg text-status-danger"
-                                    : "bg-slate-200 text-slate-800"
+                                    : "bg-brand-muted text-brand-ink"
                                 }`}
                               >
                                 {r.direction}
@@ -726,7 +734,7 @@ export default function OfficerCaseDetailPage() {
                             {caseData.profile.subScores.map((sub) => (
                               <div
                                 key={sub.factor}
-                                className="rounded-control border border-slate-200 p-3.5"
+                                className="rounded-control border border-brand-blue/15 p-3.5 dark:border-sky-300/20"
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                                   <span className="font-semibold text-brand-ink">
@@ -734,7 +742,7 @@ export default function OfficerCaseDetailPage() {
                                   </span>
                                   <span className="text-brand-ink-muted">
                                     Raw:{" "}
-                                    <strong className="text-brand-blue">
+                                    <strong className="text-brand-heading">
                                       {sub.rawScore}/100
                                     </strong>{" "}
                                     · Weight:{" "}
@@ -748,7 +756,7 @@ export default function OfficerCaseDetailPage() {
                                   </span>
                                 </div>
                                 <div
-                                  className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200"
+                                  className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-brand-muted"
                                   role="progressbar"
                                   aria-valuenow={sub.rawScore}
                                   aria-valuemin={0}
@@ -756,7 +764,7 @@ export default function OfficerCaseDetailPage() {
                                   aria-label={`${FACTOR_LABELS[sub.factor] ?? sub.factor} score ${sub.rawScore} out of 100`}
                                 >
                                   <div
-                                    className="h-full rounded-full bg-brand-blue"
+                                    className="h-full rounded-full bg-brand-blue dark:bg-sky-400"
                                     style={{
                                       width: `${Math.min(
                                         100,
@@ -782,12 +790,12 @@ export default function OfficerCaseDetailPage() {
               {/* AI Explanation & Connector Call Log */}
               <section
                 aria-labelledby="explanation-heading"
-                className="rounded-card border border-slate-200 bg-brand-surface p-6 shadow-sm"
+                className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2
                     id="explanation-heading"
-                    className="text-xl font-bold text-brand-blue"
+                    className="text-xl font-bold text-brand-heading"
                   >
                     AI Explanation &amp; Connector Call Log
                   </h2>
@@ -796,7 +804,7 @@ export default function OfficerCaseDetailPage() {
 
                 {caseData.explanation ? (
                   <div className="mt-4 space-y-4">
-                    <p className="rounded-control border border-slate-200 bg-brand-cream p-4 text-base text-brand-ink">
+                    <p className="rounded-control border border-brand-blue/15 bg-brand-cream p-4 text-base text-brand-ink dark:border-sky-300/20">
                       {caseData.explanation.explanation}
                     </p>
 
@@ -809,11 +817,11 @@ export default function OfficerCaseDetailPage() {
                           {caseData.explanation.next_steps.map((step) => (
                             <li
                               key={step.id}
-                              className="rounded-control border border-slate-200 p-3 text-sm"
+                              className="rounded-control border border-brand-blue/15 p-3 text-sm dark:border-sky-300/20"
                             >
-                              <div className="font-bold text-brand-blue">
+                              <div className="font-bold text-brand-heading">
                                 {step.title}{" "}
-                                <span className="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-brand-ink-muted">
+                                <span className="ml-2 rounded bg-brand-muted px-2 py-0.5 text-xs font-medium text-brand-ink-muted">
                                   Effort: {step.effort}
                                 </span>
                               </div>
@@ -832,16 +840,16 @@ export default function OfficerCaseDetailPage() {
                   </p>
                 )}
 
-                <div className="mt-6 border-t border-slate-200 pt-5">
+                <div className="mt-6 border-t border-brand-blue/15 pt-5 dark:border-sky-300/20">
                   <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-brand-ink-muted">
-                    <Cpu className="h-4 w-4 text-brand-blue" aria-hidden="true" />
+                    <Cpu className="h-4 w-4 text-brand-heading" aria-hidden="true" />
                     Connector Call Log Summary
                   </h3>
                   {connectorLogs.length > 0 ? (
                     <div className="mt-3 overflow-x-auto">
                       <table className="w-full border-collapse text-left text-sm">
                         <thead>
-                          <tr className="border-b border-slate-200 text-xs uppercase text-brand-ink-muted">
+                          <tr className="border-b border-brand-blue/15 text-xs uppercase text-brand-ink-muted dark:border-sky-300/20">
                             <th className="py-2 pr-4">Connector</th>
                             <th className="py-2 pr-4">Status</th>
                             <th className="py-2 pr-4">Latency</th>
@@ -852,7 +860,7 @@ export default function OfficerCaseDetailPage() {
                           {connectorLogs.map((log, idx) => (
                             <tr
                               key={`${log.name}-${idx}`}
-                              className="border-b border-slate-100"
+                              className="border-b border-brand-blue/10 dark:border-sky-300/15"
                             >
                               <td className="py-2.5 pr-4 font-mono font-semibold text-brand-ink">
                                 {log.name}
@@ -893,11 +901,11 @@ export default function OfficerCaseDetailPage() {
               {/* Officer Decision Panel */}
               <section
                 aria-labelledby="decision-heading"
-                className="rounded-card border-2 border-brand-blue bg-brand-surface p-6 shadow-sm"
+                className="rounded-card border-2 border-brand-blue bg-brand-surface p-6 shadow-sm dark:border-sky-300/40"
               >
                 <h2
                   id="decision-heading"
-                  className="text-xl font-bold text-brand-blue"
+                  className="text-xl font-bold text-brand-heading"
                 >
                   Officer Decision Panel
                 </h2>
@@ -910,7 +918,7 @@ export default function OfficerCaseDetailPage() {
                 {session.role !== "officer" && (
                   <div
                     role="note"
-                    className="mt-4 rounded-control border border-amber-300 bg-brand-saffron-light p-3.5 text-sm text-brand-blue-dark"
+                    className="mt-4 rounded-control border border-amber-300 bg-brand-saffron-light p-3.5 text-sm text-brand-ink"
                   >
                     <p className="font-semibold">
                       Signed in as Admin (read-only for decisions).
@@ -954,7 +962,7 @@ export default function OfficerCaseDetailPage() {
                       if (decisionError) setDecisionError(null);
                     }}
                     placeholder="Enter clear, objective cash-flow rationale (minimum 15 characters)..."
-                    className="mt-1.5 w-full rounded-control border border-slate-300 bg-white p-3 text-sm text-brand-ink disabled:bg-slate-100"
+                    className="mt-1.5 w-full rounded-control border border-brand-blue/25 bg-brand-surface p-3 text-sm text-brand-ink disabled:bg-brand-muted disabled:opacity-60 dark:border-sky-300/25"
                     aria-describedby="reason-counter"
                   />
                   <div
@@ -983,7 +991,7 @@ export default function OfficerCaseDetailPage() {
                     type="button"
                     disabled={!canDecide || submitting}
                     onClick={() => openConfirmDialog("APPROVED")}
-                    className="flex min-h-touch w-full items-center justify-center gap-2 rounded-control border bg-status-success px-4 py-3 text-base font-bold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex min-h-touch w-full items-center justify-center gap-2 rounded-control border border-emerald-700 bg-emerald-700 px-4 py-3 text-base font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-700"
                   >
                     <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                     Approve
@@ -1003,7 +1011,7 @@ export default function OfficerCaseDetailPage() {
                     type="button"
                     disabled={!canDecide || submitting}
                     onClick={() => openConfirmDialog("REJECTED")}
-                    className="flex min-h-touch w-full items-center justify-center gap-2 rounded-control border bg-status-danger px-4 py-3 text-base font-bold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex min-h-touch w-full items-center justify-center gap-2 rounded-control border border-red-700 bg-red-700 px-4 py-3 text-base font-bold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-600 dark:bg-red-600 dark:hover:bg-red-700"
                   >
                     <XCircle className="h-5 w-5" aria-hidden="true" />
                     Reject
@@ -1011,8 +1019,8 @@ export default function OfficerCaseDetailPage() {
                 </div>
 
                 {caseData.referral && (
-                  <div className="mt-5 rounded-control border border-slate-200 bg-brand-cream p-3.5 text-xs">
-                    <div className="font-bold uppercase text-brand-blue">
+                  <div className="mt-5 rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 text-xs dark:border-sky-300/20">
+                    <div className="font-bold uppercase text-brand-heading">
                       Current Referral Record
                     </div>
                     <div className="mt-1 text-brand-ink">
@@ -1031,29 +1039,29 @@ export default function OfficerCaseDetailPage() {
               {/* Full Case Audit Trail Timeline */}
               <section
                 aria-labelledby="timeline-heading"
-                className="rounded-card border border-slate-200 bg-brand-surface p-6 shadow-sm"
+                className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20"
               >
                 <h2
                   id="timeline-heading"
-                  className="text-xl font-bold text-brand-blue"
+                  className="text-xl font-bold text-brand-heading"
                 >
                   Case Audit Trail Timeline
                 </h2>
 
                 {auditEvents.length > 0 ? (
-                  <ol className="mt-4 space-y-4 border-l-2 border-brand-blue/25 pl-4">
+                  <ol className="mt-4 space-y-4 border-l-2 border-brand-blue/25 pl-4 dark:border-sky-300/25">
                     {auditEvents.map((ev) => (
                       <li key={ev.id} className="relative">
                         <span
-                          className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-brand-saffron ring-2 ring-white"
+                          className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-brand-saffron ring-2 ring-brand-surface"
                           aria-hidden="true"
                         />
                         <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-brand-ink-muted">
-                          <span className="flex items-center gap-1 font-semibold text-brand-blue">
+                          <span className="flex items-center gap-1 font-semibold text-brand-heading">
                             <Clock className="h-3 w-3" aria-hidden="true" />
                             {formatShortDateTime(ev.ts)}
                           </span>
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">
+                          <span className="rounded bg-brand-muted px-1.5 py-0.5 font-mono">
                             {ensureMaskedRef(ev.actorRef)}
                           </span>
                         </div>
@@ -1067,17 +1075,17 @@ export default function OfficerCaseDetailPage() {
                     ))}
                   </ol>
                 ) : (
-                  <ol className="mt-4 space-y-3 border-l-2 border-brand-blue/25 pl-4">
+                  <ol className="mt-4 space-y-3 border-l-2 border-brand-blue/25 pl-4 dark:border-sky-300/25">
                     {caseData.timeline.map((item, idx) => (
                       <li key={`${item.status}-${idx}`} className="relative">
                         <span
-                          className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-brand-saffron ring-2 ring-white"
+                          className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-brand-saffron ring-2 ring-brand-surface"
                           aria-hidden="true"
                         />
                         <div className="text-xs text-brand-ink-muted">
                           {formatShortDateTime(item.at)}
                         </div>
-                        <div className="text-sm font-bold text-brand-blue">
+                        <div className="text-sm font-bold text-brand-heading">
                           {item.status}
                         </div>
                         {item.note && (
@@ -1098,14 +1106,14 @@ export default function OfficerCaseDetailPage() {
       {/* Confirmation Dialog */}
       {pendingDecision && caseData && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="confirm-dialog-title"
         >
-          <div className="w-full max-w-lg rounded-card border border-slate-200 bg-brand-surface p-6 shadow-xl">
-            <div className="flex items-center gap-2.5 text-brand-blue">
-              <MessageSquareWarning className="h-6 w-6 text-brand-saffron-dark" aria-hidden="true" />
+          <div className="w-full max-w-lg rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-xl dark:border-sky-300/25">
+            <div className="flex items-center gap-2.5 text-brand-heading">
+              <MessageSquareWarning className="h-6 w-6 text-status-warning" aria-hidden="true" />
               <h2 id="confirm-dialog-title" className="text-xl font-bold">
                 Confirm Officer Decision
               </h2>
@@ -1113,11 +1121,11 @@ export default function OfficerCaseDetailPage() {
 
             <p className="mt-3 text-sm text-brand-ink-muted">
               You are about to record an immutable decision for{" "}
-              <strong className="text-brand-blue">{caseData.maskedUserRef}</strong>{" "}
+              <strong className="text-brand-heading">{caseData.maskedUserRef}</strong>{" "}
               (<code className="text-xs">{caseData.id}</code>).
             </p>
 
-            <div className="mt-4 space-y-2 rounded-control border border-slate-200 bg-brand-cream p-4 text-sm">
+            <div className="mt-4 space-y-2 rounded-control border border-brand-blue/15 bg-brand-cream p-4 text-sm dark:border-sky-300/20">
               <div>
                 <span className="font-semibold text-brand-ink-muted">
                   Decision:{" "}
@@ -1142,7 +1150,7 @@ export default function OfficerCaseDetailPage() {
               <button
                 type="button"
                 onClick={() => setPendingDecision(null)}
-                className="min-h-touch rounded-control border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-brand-ink hover:bg-slate-100"
+                className="min-h-touch rounded-control border border-brand-blue/25 bg-brand-surface px-5 py-2.5 text-sm font-semibold text-brand-ink hover:bg-brand-muted dark:border-sky-300/25"
               >
                 Cancel
               </button>

@@ -35,10 +35,10 @@ export function StepProgress({
               aria-current={isCurrent ? "step" : undefined}
               className={`flex min-h-touch items-center justify-center gap-2 rounded-control border-2 px-3 py-2.5 text-sm font-bold sm:text-base ${
                 isCurrent
-                  ? "border-brand-blue bg-brand-blue text-brand-surface shadow-sm"
+                  ? "border-brand-blue bg-brand-blue text-white shadow-sm"
                   : isDone
                     ? "border-status-success bg-status-success-bg text-status-success"
-                    : "border-brand-blue/20 bg-brand-surface text-brand-ink-muted"
+                    : "border-brand-blue/20 bg-brand-surface text-brand-ink-muted dark:border-sky-300/20"
               }`}
             >
               {isDone ? (

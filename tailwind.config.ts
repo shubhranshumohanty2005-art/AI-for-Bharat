@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+  darkMode: ["selector", '[data-theme="dark"]'],
   content: [
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -10,27 +11,28 @@ const config: Config = {
     extend: {
       colors: {
         brand: {
-          blue: "#0B2A5B",
-          "blue-dark": "#071D40",
-          "blue-light": "#164085",
-          saffron: "#F59E0B",
-          "saffron-dark": "#D97706",
-          "saffron-light": "#FEF3C7",
-          cream: "#FFF9F0",
-          surface: "#FFFFFF",
-          muted: "#F3EDE2",
-          ink: "#0F172A",
-          "ink-muted": "#475569",
+          blue: "rgb(var(--color-brand-blue) / <alpha-value>)",
+          "blue-dark": "rgb(var(--color-brand-blue-dark) / <alpha-value>)",
+          "blue-light": "rgb(var(--color-brand-blue-light) / <alpha-value>)",
+          heading: "rgb(var(--color-brand-heading) / <alpha-value>)",
+          saffron: "rgb(var(--color-brand-saffron) / <alpha-value>)",
+          "saffron-dark": "rgb(var(--color-brand-saffron-dark) / <alpha-value>)",
+          "saffron-light": "rgb(var(--color-brand-saffron-light) / <alpha-value>)",
+          cream: "rgb(var(--color-brand-cream) / <alpha-value>)",
+          surface: "rgb(var(--color-brand-surface) / <alpha-value>)",
+          muted: "rgb(var(--color-brand-muted) / <alpha-value>)",
+          ink: "rgb(var(--color-brand-ink) / <alpha-value>)",
+          "ink-muted": "rgb(var(--color-brand-ink-muted) / <alpha-value>)",
         },
         status: {
-          success: "#15803D",
-          "success-bg": "#DCFCE7",
-          danger: "#B91C1C",
-          "danger-bg": "#FEE2E2",
-          warning: "#B45309",
-          "warning-bg": "#FEF3C7",
-          info: "#1D4ED8",
-          "info-bg": "#DBEAFE",
+          success: "rgb(var(--color-status-success) / <alpha-value>)",
+          "success-bg": "rgb(var(--color-status-success-bg) / <alpha-value>)",
+          danger: "rgb(var(--color-status-danger) / <alpha-value>)",
+          "danger-bg": "rgb(var(--color-status-danger-bg) / <alpha-value>)",
+          warning: "rgb(var(--color-status-warning) / <alpha-value>)",
+          "warning-bg": "rgb(var(--color-status-warning-bg) / <alpha-value>)",
+          info: "rgb(var(--color-status-info) / <alpha-value>)",
+          "info-bg": "rgb(var(--color-status-info-bg) / <alpha-value>)",
         },
       },
       fontSize: {

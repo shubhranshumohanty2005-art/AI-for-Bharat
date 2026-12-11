@@ -48,11 +48,11 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
-        <h1 className="text-2xl font-black text-brand-blue">{copy.heading}</h1>
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
+        <h1 className="text-2xl font-black text-brand-heading">{copy.heading}</h1>
         <form onSubmit={handleSaveProfile} className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="set-name" className="block text-sm font-bold text-brand-blue">
+            <label htmlFor="set-name" className="block text-sm font-bold text-brand-heading">
               {copy.personalInfo}
             </label>
             <input
@@ -60,19 +60,19 @@ export default function SettingsPage() {
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-white px-3.5 py-2 text-sm font-bold"
+              className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface px-3.5 py-2 text-sm font-bold text-brand-ink dark:border-sky-300/25"
             />
           </div>
 
           <div>
-            <label htmlFor="set-lang" className="block text-sm font-bold text-brand-blue">
+            <label htmlFor="set-lang" className="block text-sm font-bold text-brand-heading">
               Preferred Language
             </label>
             <select
               id="set-lang"
               value={lang}
               onChange={(e) => setLang(e.target.value as Lang)}
-              className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-white px-3.5 py-2 text-sm font-bold"
+              className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface px-3.5 py-2 text-sm font-bold text-brand-ink dark:border-sky-300/25"
             >
               {LANGS.map((l) => (
                 <option key={l} value={l}>
@@ -83,14 +83,14 @@ export default function SettingsPage() {
           </div>
 
           <div>
-            <label htmlFor="set-persona" className="block text-sm font-bold text-brand-blue">
+            <label htmlFor="set-persona" className="block text-sm font-bold text-brand-heading">
               {copy.personaSwitch}
             </label>
             <select
               id="set-persona"
               value={session.personaRef}
               onChange={(e) => updateSessionSettings({ personaRef: e.target.value })}
-              className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-white px-3.5 py-2 text-sm font-bold"
+              className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface px-3.5 py-2 text-sm font-bold text-brand-ink dark:border-sky-300/25"
             >
               {PERSONA_SUMMARIES.map((p) => (
                 <option key={p.ref} value={p.ref}>
@@ -101,7 +101,7 @@ export default function SettingsPage() {
           </div>
 
           <div>
-            <label htmlFor="set-sim" className="block text-sm font-bold text-brand-blue">
+            <label htmlFor="set-sim" className="block text-sm font-bold text-brand-heading">
               {copy.devFailSim}
             </label>
             <select
@@ -110,7 +110,7 @@ export default function SettingsPage() {
               onChange={(e) =>
                 updateSessionSettings({ simulateMode: e.target.value as SimulateFailureMode })
               }
-              className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-white px-3.5 py-2 text-sm font-bold"
+              className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface px-3.5 py-2 text-sm font-bold text-brand-ink dark:border-sky-300/25"
             >
               <option value="none">none (Groq primary)</option>
               <option value="groq_fail">groq_fail (Fallback to NVIDIA NIM)</option>
@@ -155,13 +155,13 @@ export default function SettingsPage() {
       </section>
 
       {/* Assisted Mode */}
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm space-y-3">
-        <h2 className="flex items-center gap-2 text-base font-extrabold text-brand-blue">
-          <UserCheck className="h-5 w-5 text-brand-saffron-dark" />
+      <section className="space-y-3 rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
+        <h2 className="flex items-center gap-2 text-base font-extrabold text-brand-heading">
+          <UserCheck className="h-5 w-5 text-status-warning" />
           {copy.assistedTitle}
         </h2>
         {assistedSession?.active ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-brand-saffron-light p-4 text-sm font-bold text-brand-blue-dark">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-brand-saffron-light p-4 text-sm font-bold text-brand-ink">
             <span>
               Active: {assistedSession.helperId} ({assistedSession.centreCode})
             </span>
@@ -180,14 +180,14 @@ export default function SettingsPage() {
               value={helperId}
               onChange={(e) => setHelperId(e.target.value)}
               aria-label="Helper ID"
-              className="min-h-touch rounded-control border border-brand-blue/25 px-3 py-2 text-sm font-bold"
+              className="min-h-touch rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm font-bold text-brand-ink dark:border-sky-300/25"
             />
             <input
               type="text"
               value={centreCode}
               onChange={(e) => setCentreCode(e.target.value)}
               aria-label="Centre Code"
-              className="min-h-touch rounded-control border border-brand-blue/25 px-3 py-2 text-sm font-bold"
+              className="min-h-touch rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm font-bold text-brand-ink dark:border-sky-300/25"
             />
             <button
               type="button"
@@ -204,7 +204,7 @@ export default function SettingsPage() {
         <button
           type="button"
           onClick={() => updateSessionSettings({ personaRef: "gig-rider", simulateMode: "none" })}
-          className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-white px-4 py-2 text-sm font-bold text-brand-blue"
+          className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-bold text-brand-heading dark:border-sky-300/25"
         >
           <RefreshCw className="h-4 w-4" />
           {copy.resetAccount}
@@ -212,7 +212,7 @@ export default function SettingsPage() {
         <button
           type="button"
           onClick={logout}
-          className="inline-flex min-h-touch items-center gap-2 rounded-control bg-status-danger px-4 py-2 text-sm font-extrabold text-white"
+          className="inline-flex min-h-touch items-center gap-2 rounded-control bg-red-700 px-4 py-2 text-sm font-extrabold text-white dark:bg-red-600"
         >
           <LogOut className="h-4 w-4" />
           {copy.logoutBtn}

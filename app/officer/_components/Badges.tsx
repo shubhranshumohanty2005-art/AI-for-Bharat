@@ -8,15 +8,15 @@ import {
 } from "../_lib/utils";
 
 const STATUS_STYLES: Record<CaseStatus, string> = {
-  SUBMITTED: "bg-slate-100 text-slate-800 border-slate-300",
-  CONSENT_RECORDED: "bg-status-info-bg text-status-info border-blue-300",
-  PROFILE_BUILT: "bg-status-info-bg text-status-info border-blue-300",
-  EXPLAINED: "bg-indigo-100 text-indigo-800 border-indigo-300",
-  NEEDS_OFFICER: "bg-brand-saffron-light text-status-warning border-amber-400",
-  APPROVED: "bg-status-success-bg text-status-success border-green-400",
-  REJECTED: "bg-status-danger-bg text-status-danger border-red-300",
-  INFO_REQUESTED: "bg-amber-100 text-amber-900 border-amber-400",
-  WITHDRAWN: "bg-rose-100 text-rose-900 border-rose-400",
+  SUBMITTED: "bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-100 dark:border-slate-600",
+  CONSENT_RECORDED: "bg-status-info-bg text-status-info border-blue-300 dark:border-sky-400/40",
+  PROFILE_BUILT: "bg-status-info-bg text-status-info border-blue-300 dark:border-sky-400/40",
+  EXPLAINED: "bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950 dark:text-indigo-200 dark:border-indigo-700",
+  NEEDS_OFFICER: "bg-brand-saffron-light text-status-warning border-amber-400 dark:border-amber-500/50",
+  APPROVED: "bg-status-success-bg text-status-success border-green-400 dark:border-emerald-500/50",
+  REJECTED: "bg-status-danger-bg text-status-danger border-red-300 dark:border-red-500/50",
+  INFO_REQUESTED: "bg-amber-100 text-amber-900 border-amber-400 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-600",
+  WITHDRAWN: "bg-rose-100 text-rose-900 border-rose-400 dark:bg-rose-950 dark:text-rose-200 dark:border-rose-600",
 };
 
 export function StatusPill({ status }: { status: CaseStatus }) {
@@ -31,10 +31,10 @@ export function StatusPill({ status }: { status: CaseStatus }) {
 }
 
 const TIER_STYLES: Record<AiTier | "none", string> = {
-  groq: "bg-emerald-50 text-emerald-900 border-emerald-300",
-  nvidia: "bg-sky-50 text-sky-900 border-sky-300",
-  template: "bg-slate-100 text-slate-800 border-slate-300",
-  none: "bg-slate-100 text-slate-600 border-slate-200",
+  groq: "bg-emerald-50 text-emerald-900 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-200 dark:border-emerald-700",
+  nvidia: "bg-sky-50 text-sky-900 border-sky-300 dark:bg-sky-950 dark:text-sky-200 dark:border-sky-700",
+  template: "bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600",
+  none: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
 };
 
 export function AiTierBadge({ tier }: { tier?: AiTier | "none" }) {
@@ -59,7 +59,7 @@ export function ConfidenceBadge({
   if (confidence === null || confidence === undefined) {
     return (
       <span
-        className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-sm font-medium text-slate-700"
+        className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
         aria-label="Confidence not available"
       >
         Conf: N/A
@@ -72,8 +72,8 @@ export function ConfidenceBadge({
     <span
       className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-sm font-semibold ${
         low
-          ? "border-red-300 bg-status-danger-bg text-status-danger"
-          : "border-green-300 bg-status-success-bg text-status-success"
+          ? "border-red-300 bg-status-danger-bg text-status-danger dark:border-red-500/50"
+          : "border-green-300 bg-status-success-bg text-status-success dark:border-emerald-500/50"
       }`}
       aria-label={`AI confidence ${pct}%${low ? " (below threshold)" : ""}`}
     >
@@ -90,7 +90,7 @@ export function LangBadge({ lang }: { lang: Lang }) {
   };
   return (
     <span
-      className="inline-flex items-center rounded-md border border-brand-blue/25 bg-brand-blue/5 px-2.5 py-0.5 text-sm font-semibold text-brand-blue"
+      className="inline-flex items-center rounded-md border border-brand-blue/25 bg-brand-blue/5 px-2.5 py-0.5 text-sm font-semibold text-brand-heading dark:border-sky-300/30 dark:bg-sky-400/10"
       aria-label={`Language: ${labels[lang]}`}
     >
       {labels[lang]}
@@ -108,7 +108,7 @@ export function AssistedBadge({
   if (!assistedMode) return null;
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-md border border-amber-400 bg-brand-saffron-light px-2.5 py-0.5 text-sm font-semibold text-brand-blue-dark"
+      className="inline-flex items-center gap-1 rounded-md border border-amber-400 bg-brand-saffron-light px-2.5 py-0.5 text-sm font-semibold text-brand-ink dark:border-amber-500/50"
       aria-label={`Assisted mode${helperId ? ` by helper ${helperId}` : ""}`}
     >
       Assisted{helperId ? ` · ${helperId}` : ""}
@@ -138,10 +138,10 @@ export function LiveSlaBadge({
 
   const tone =
     sla.urgency === "overdue"
-      ? "border-red-400 bg-status-danger-bg text-status-danger font-bold"
+      ? "border-red-400 bg-status-danger-bg text-status-danger font-bold dark:border-red-500/50"
       : sla.urgency === "warning"
-      ? "border-amber-400 bg-brand-saffron-light text-status-warning font-semibold"
-      : "border-slate-300 bg-slate-100 text-brand-ink font-medium";
+      ? "border-amber-400 bg-brand-saffron-light text-status-warning font-semibold dark:border-amber-500/50"
+      : "border-slate-300 bg-slate-100 text-brand-ink font-medium dark:border-slate-600 dark:bg-slate-800";
 
   return (
     <span

@@ -12,6 +12,34 @@ export interface RedesignCopy {
     login: string;
     getStarted: string;
     officerLogin: string;
+    borrowerSignIn: string;
+    createAccount: string;
+    goToDashboard: string;
+    officerDashboard: string;
+    adminDashboard: string;
+    signOut: string;
+  };
+  theme: {
+    label: string;
+    light: string;
+    dark: string;
+    system: string;
+    toggleTooltip: string;
+  };
+  portals: {
+    heading: string;
+    subheading: string;
+    borrowerTitle: string;
+    officerTitle: string;
+    officerDesc: string;
+    officerCta: string;
+    adminTitle: string;
+    adminDesc: string;
+    adminCta: string;
+  };
+  offlineSw: {
+    newVersionAvailable: string;
+    refreshNow: string;
   };
   hero: {
     badge: string;
@@ -276,6 +304,34 @@ const EN: RedesignCopy = {
     login: "Login",
     getStarted: "Get Started",
     officerLogin: "Officer Portal",
+    borrowerSignIn: "Borrower Sign In",
+    createAccount: "Create Account",
+    goToDashboard: "Go to my dashboard",
+    officerDashboard: "Officer dashboard",
+    adminDashboard: "Admin dashboard",
+    signOut: "Sign out",
+  },
+  theme: {
+    label: "Theme",
+    light: "Light",
+    dark: "Dark",
+    system: "System",
+    toggleTooltip: "Switch theme (Light / Dark / System)",
+  },
+  portals: {
+    heading: "Staff & Compliance Portals",
+    subheading: "Authorized credit officers and compliance admins sign in separately with organization credentials.",
+    borrowerTitle: "Borrower Access",
+    officerTitle: "Officer Portal — Sign In",
+    officerDesc: "Review escalated thin-file referrals, verify eligibility, and manage 24h SLA queues.",
+    officerCta: "Officer Sign In",
+    adminTitle: "Admin Portal — Sign In",
+    adminDesc: "Monitor system health, officer SLA metrics, user rosters, and append-only masked audit logs.",
+    adminCta: "Admin Sign In",
+  },
+  offlineSw: {
+    newVersionAvailable: "A new version of CreditSetu Lite is available.",
+    refreshNow: "Refresh",
   },
   hero: {
     badge: "AI for Bharat · Cash-Flow Readiness Platform",
@@ -645,6 +701,34 @@ const HI: RedesignCopy = {
     login: "लॉगिन",
     getStarted: "शुरू करें",
     officerLogin: "अधिकारी पोर्टल",
+    borrowerSignIn: "उधारकर्ता साइन इन",
+    createAccount: "खाता बनाएँ",
+    goToDashboard: "मेरे डैशबोर्ड पर जाएँ",
+    officerDashboard: "अधिकारी डैशबोर्ड",
+    adminDashboard: "एडमिन डैशबोर्ड",
+    signOut: "साइन आउट",
+  },
+  theme: {
+    label: "थीम",
+    light: "लाइट",
+    dark: "डार्क",
+    system: "सिस्टम",
+    toggleTooltip: "थीम बदलें (लाइट / डार्क / सिस्टम)",
+  },
+  portals: {
+    heading: "अधिकारी एवं अनुपालन पोर्टल",
+    subheading: "अधिकृत क्रेडिट अधिकारी और अनुपालन एडमिन संगठन क्रेडेंशियल से अलग साइन इन करें।",
+    borrowerTitle: "उधारकर्ता प्रवेश",
+    officerTitle: "अधिकारी पोर्टल — साइन इन",
+    officerDesc: "रेफरल की समीक्षा करें, पात्रता जाँचें और 24 घंटे की SLA कतार प्रबंधित करें।",
+    officerCta: "अधिकारी साइन इन",
+    adminTitle: "एडमिन पोर्टल — साइन इन",
+    adminDesc: "सिस्टम स्वास्थ्य, अधिकारी SLA, उपयोगकर्ता सूची और मास्क किए गए ऑडिट लॉग देखें।",
+    adminCta: "एडमिन साइन इन",
+  },
+  offlineSw: {
+    newVersionAvailable: "CreditSetu Lite का नया संस्करण उपलब्ध है।",
+    refreshNow: "रीफ़्रेश करें",
   },
   hero: {
     badge: "AI फॉर भारत · कैश-फ़्लो तैयारी प्लेटफ़ॉर्म",
@@ -784,6 +868,34 @@ const OR: RedesignCopy = {
     login: "ଲଗଇନ୍",
     getStarted: "ଆରମ୍ଭ କରନ୍ତୁ",
     officerLogin: "ଅଧିକାରୀ ପୋର୍ଟାଲ୍",
+    borrowerSignIn: "ଋଣଗ୍ରହୀତା ସାଇନ୍ ଇନ୍",
+    createAccount: "ଆକାଉଣ୍ଟ ଖୋଲନ୍ତୁ",
+    goToDashboard: "ମୋ ଡ୍ୟାଶବୋର୍ଡକୁ ଯାଆନ୍ତୁ",
+    officerDashboard: "ଅଧିକାରୀ ଡ୍ୟାଶବୋର୍ଡ",
+    adminDashboard: "ଆଡମିନ୍ ଡ୍ୟାଶବୋର୍ଡ",
+    signOut: "ସାଇନ୍ ଆଉଟ୍",
+  },
+  theme: {
+    label: "ଥିମ୍",
+    light: "ଲାଇଟ୍",
+    dark: "ଡାର୍କ",
+    system: "ସିଷ୍ଟମ୍",
+    toggleTooltip: "ଥିମ୍ ବଦଳାନ୍ତୁ (ଲାଇଟ୍ / ଡାର୍କ / ସିଷ୍ଟମ୍)",
+  },
+  portals: {
+    heading: "ଅଧିକାରୀ ଓ ଅନୁପାଳନ ପୋର୍ଟାଲ୍",
+    subheading: "ଅଧିକୃତ କ୍ରେଡିଟ୍ ଅଧିକାରୀ ଏବଂ ଅନୁପାଳନ ଆଡମିନ୍ ସଂସ୍ଥା ପରିଚୟପତ୍ର ସହିତ ଅଲଗା ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।",
+    borrowerTitle: "ଋଣଗ୍ରହୀତା ପ୍ରବେଶ",
+    officerTitle: "ଅଧିକାରୀ ପୋର୍ଟାଲ୍ — ସାଇନ୍ ଇନ୍",
+    officerDesc: "ରେଫରାଲ୍ ସମୀକ୍ଷା କରନ୍ତୁ, ଯୋଗ୍ୟତା ଯାଞ୍ଚ କରନ୍ତୁ ଏବଂ ୨୪ ଘଣ୍ଟା SLA ଧାଡ଼ି ପରିଚାଳନା କରନ୍ତୁ।",
+    officerCta: "ଅଧିକାରୀ ସାଇନ୍ ଇନ୍",
+    adminTitle: "ଆଡମିନ୍ ପୋର୍ଟାଲ୍ — ସାଇନ୍ ଇନ୍",
+    adminDesc: "ସିଷ୍ଟମ୍ ସ୍ୱାସ୍ଥ୍ୟ, ଅଧିକାରୀ SLA, ବ୍ୟବହାରକାରୀ ତାଲିକା ଏବଂ ମାସ୍କ ଅଡିଟ୍ ଲଗ୍ ଦେଖନ୍ତୁ।",
+    adminCta: "ଆଡମିନ୍ ସାଇନ୍ ଇନ୍",
+  },
+  offlineSw: {
+    newVersionAvailable: "CreditSetu Lite ର ନୂଆ ସଂସ୍କରଣ ଉପଲବ୍ଧ।",
+    refreshNow: "ରିଫ୍ରେସ୍ କରନ୍ତୁ",
   },
   hero: {
     badge: "AI ଫର୍ ଭାରତ · କ୍ୟାସ୍-ଫ୍ଲୋ ପ୍ରସ୍ତୁତି ପ୍ଲାଟଫର୍ମ",

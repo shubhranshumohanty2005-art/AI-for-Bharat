@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -16,9 +16,9 @@ import {
   TrendingUp,
   UserCheck,
 } from "lucide-react";
-import { getCurrentIdToken } from "@/lib/firebase/client";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { getBandLabel, getStatusLabel } from "@/lib/i18n/ui";
+import { usePersonaStats } from "@/lib/hooks/useDashboardData";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
 
 interface MonthlyStatRow {
@@ -29,64 +29,27 @@ interface MonthlyStatRow {
   counterpartyCount: number;
 }
 
-interface PersonaStatsPayload {
-  personaRef: string;
-  occupation: string;
-  monthlySeries: MonthlyStatRow[];
-  billPayments: { totalBills: number; onTimeBills: number; categories: string[] };
-}
-
 export default function DashboardOverviewPage() {
   const { lang, session, activeConsent, activeCase, profile, casesLoading } = useBorrower();
   const copy = getRedesignCopy(lang);
   const ov = copy.dashboard.overview;
 
-  const [stats, setStats] = useState<PersonaStatsPayload | null>(null);
-  const [statsLoading, setStatsLoading] = useState(false);
-  const [statsError, setStatsError] = useState<string | null>(null);
+  const {
+    stats,
+    isLoading: statsLoading,
+    error: statsFetchError,
+    mutate: mutateStats,
+  } = usePersonaStats(session?.personaRef);
+  const statsError = statsFetchError ? statsFetchError.message : null;
+  const loadStats = () => mutateStats();
   const [selectedMonth, setSelectedMonth] = useState<MonthlyStatRow | null>(null);
   const [selectedChartTitle, setSelectedChartTitle] = useState<string>("");
 
-  const loadStats = useCallback(async () => {
-    if (!session) return;
-    setStatsLoading(true);
-    setStatsError(null);
-    try {
-      const token = await getCurrentIdToken();
-      const headers: Record<string, string> = token
-        ? { Authorization: `Bearer ${token}` }
-        : {};
-      const r = await fetch(
-        `/api/persona-stats?ref=${encodeURIComponent(session.personaRef)}`,
-        {
-          headers,
-          cache: "no-store",
-        }
-      );
-      if (!r.ok) {
-        throw new Error(`HTTP ${r.status}`);
-      }
-      const data = (await r.json()) as PersonaStatsPayload | null;
-      if (data?.monthlySeries) {
-        setStats(data);
-        setSelectedMonth(data.monthlySeries[data.monthlySeries.length - 1] ?? null);
-      } else {
-        setStats(null);
-      }
-    } catch (err) {
-      setStatsError(
-        err instanceof Error ? err.message : "Failed to load cash-flow trends."
-      );
-    } finally {
-      setStatsLoading(false);
-    }
-  }, [session]);
-
   useEffect(() => {
-    if (session) {
-      void loadStats();
+    if (stats?.monthlySeries?.length && !selectedMonth) {
+      setSelectedMonth(stats.monthlySeries[stats.monthlySeries.length - 1] ?? null);
     }
-  }, [session, loadStats]);
+  }, [stats, selectedMonth]);
 
   const creditProfileLabel = profile?.bureauScenario
     ? profile.bureauScenario.replace("_", " ")
@@ -118,7 +81,7 @@ export default function DashboardOverviewPage() {
       {casesLoading && (
         <div
           aria-busy="true"
-          className="flex items-center gap-2 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-xs font-bold text-brand-blue"
+          className="flex items-center gap-2 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-xs font-bold text-brand-heading dark:border-sky-300/20"
         >
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           <span>Syncing your latest cases and cash-flow profile...</span>
@@ -127,31 +90,31 @@ export default function DashboardOverviewPage() {
 
       {/* 4 Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm">
+        <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20">
           <p className="text-xs font-extrabold uppercase tracking-wide text-brand-ink-muted">
             {ov.cards.creditProfile}
           </p>
-          <p className="mt-2 text-xl font-black text-brand-blue">{creditProfileLabel}</p>
+          <p className="mt-2 text-xl font-black text-brand-heading">{creditProfileLabel}</p>
           <p className="mt-1 text-xs text-brand-ink-muted">Bureau &amp; history snapshot</p>
         </div>
 
         <div className="rounded-card border-2 border-brand-saffron bg-brand-surface p-5 shadow-sm">
-          <p className="text-xs font-extrabold uppercase tracking-wide text-brand-saffron-dark">
+          <p className="text-xs font-extrabold uppercase tracking-wide text-status-warning">
             {ov.cards.cashflowReadiness}
           </p>
-          <p className="mt-2 text-xl font-black text-brand-blue">{readinessLabel}</p>
-          <p className="mt-1 text-[11px] font-bold text-brand-saffron-dark">
+          <p className="mt-2 text-xl font-black text-brand-heading">{readinessLabel}</p>
+          <p className="mt-1 text-[11px] font-bold text-status-warning">
             Illustrative · NOT a real CIBIL score
           </p>
         </div>
 
-        <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm">
+        <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20">
           <p className="text-xs font-extrabold uppercase tracking-wide text-brand-ink-muted">
             {ov.cards.profileStatus}
           </p>
-          <p className="mt-2 flex items-center gap-2 text-xl font-black text-brand-blue">
+          <p className="mt-2 flex items-center gap-2 text-xl font-black text-brand-heading">
             <CheckCircle2
-              className={`h-5 w-5 ${profile ? "text-status-success" : "text-brand-saffron-dark"}`}
+              className={`h-5 w-5 ${profile ? "text-status-success" : "text-status-warning"}`}
               aria-hidden="true"
             />
             {profileStatusLabel}
@@ -161,11 +124,11 @@ export default function DashboardOverviewPage() {
           </p>
         </div>
 
-        <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm">
+        <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20">
           <p className="text-xs font-extrabold uppercase tracking-wide text-brand-ink-muted">
             {ov.cards.referralStatus}
           </p>
-          <p className="mt-2 text-xl font-black text-brand-blue">{referralStatusLabel}</p>
+          <p className="mt-2 text-xl font-black text-brand-heading">{referralStatusLabel}</p>
           <p className="mt-1 text-xs text-brand-ink-muted">Human officer review required</p>
         </div>
       </div>
@@ -186,7 +149,7 @@ export default function DashboardOverviewPage() {
           <button
             type="button"
             onClick={() => void loadStats()}
-            className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-white px-3 py-1.5 text-xs font-extrabold text-status-danger hover:bg-red-50"
+            className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-brand-surface px-3 py-1.5 text-xs font-extrabold text-status-danger hover:bg-brand-muted"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Retry
@@ -199,10 +162,10 @@ export default function DashboardOverviewPage() {
         </div>
       )}
       {stats && (
-        <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm space-y-4">
+        <section className="space-y-4 rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-lg font-extrabold text-brand-blue">
-              <BarChart3 className="h-5 w-5 text-brand-saffron-dark" />
+            <h2 className="flex items-center gap-2 text-lg font-extrabold text-brand-heading">
+              <BarChart3 className="h-5 w-5 text-status-warning" />
               Interactive Cash-Flow Trends ({stats.occupation} · Synthetic)
             </h2>
             <span className="text-xs font-semibold text-brand-ink-muted">
@@ -212,8 +175,8 @@ export default function DashboardOverviewPage() {
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* 1. Monthly Income Trend */}
-            <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4">
-              <p className="text-xs font-extrabold uppercase text-brand-blue">1. Monthly Income Trend</p>
+            <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20">
+              <p className="text-xs font-extrabold uppercase text-brand-heading">1. Monthly Income Trend</p>
               <div className="mt-3 flex h-28 items-end gap-1.5">
                 {series.map((m) => (
                   <button
@@ -224,10 +187,10 @@ export default function DashboardOverviewPage() {
                       setSelectedChartTitle("Monthly Income Trend");
                     }}
                     title={`${m.month}: ₹${m.inflow}`}
-                    className="group flex flex-1 flex-col items-center justify-end gap-1 h-full"
+                    className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
                   >
                     <div
-                      className="w-full rounded-t bg-brand-blue transition group-hover:bg-brand-saffron"
+                      className="w-full rounded-t bg-brand-blue transition group-hover:bg-brand-saffron dark:bg-sky-400"
                       style={{ height: `${Math.max(10, Math.round((m.inflow / maxVal) * 100))}%` }}
                     />
                     <span className="text-[10px] font-bold text-brand-ink-muted">
@@ -239,8 +202,8 @@ export default function DashboardOverviewPage() {
             </div>
 
             {/* 2. Monthly Expenditure Trend */}
-            <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4">
-              <p className="text-xs font-extrabold uppercase text-brand-blue">2. Monthly Expenditure Trend</p>
+            <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20">
+              <p className="text-xs font-extrabold uppercase text-brand-heading">2. Monthly Expenditure Trend</p>
               <div className="mt-3 flex h-28 items-end gap-1.5">
                 {series.map((m) => (
                   <button
@@ -251,10 +214,10 @@ export default function DashboardOverviewPage() {
                       setSelectedChartTitle("Monthly Expenditure Trend");
                     }}
                     title={`${m.month}: ₹${m.outflow}`}
-                    className="group flex flex-1 flex-col items-center justify-end gap-1 h-full"
+                    className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
                   >
                     <div
-                      className="w-full rounded-t bg-brand-saffron-dark transition group-hover:bg-brand-blue"
+                      className="w-full rounded-t bg-brand-saffron transition group-hover:bg-brand-blue dark:group-hover:bg-sky-400"
                       style={{ height: `${Math.max(10, Math.round((m.outflow / maxVal) * 100))}%` }}
                     />
                     <span className="text-[10px] font-bold text-brand-ink-muted">
@@ -266,8 +229,8 @@ export default function DashboardOverviewPage() {
             </div>
 
             {/* 3. Savings Consistency */}
-            <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4">
-              <p className="text-xs font-extrabold uppercase text-brand-blue">3. Savings Consistency (Net Monthly)</p>
+            <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20">
+              <p className="text-xs font-extrabold uppercase text-brand-heading">3. Savings Consistency (Net Monthly)</p>
               <div className="mt-3 flex h-24 items-end gap-1.5">
                 {series.map((m) => {
                   const pos = m.netSavings >= 0;
@@ -300,25 +263,25 @@ export default function DashboardOverviewPage() {
             {/* 4. Bill Payment Consistency */}
             <div
               onClick={() => setSelectedChartTitle("Bill Payment Consistency")}
-              className="cursor-pointer rounded-control border border-brand-blue/15 bg-brand-cream p-4"
+              className="cursor-pointer rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20"
             >
-              <p className="text-xs font-extrabold uppercase text-brand-blue">4. Bill Payment Consistency</p>
-              <p className="mt-3 text-3xl font-black text-brand-blue">{billPct}%</p>
+              <p className="text-xs font-extrabold uppercase text-brand-heading">4. Bill Payment Consistency</p>
+              <p className="mt-3 text-3xl font-black text-brand-heading">{billPct}%</p>
               <p className="text-xs font-semibold text-brand-ink-muted">
                 {stats.billPayments.onTimeBills} of {stats.billPayments.totalBills} bills paid on time
               </p>
-              <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-white">
+              <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-brand-surface">
                 <div className="h-full rounded-full bg-status-success" style={{ width: `${billPct}%` }} />
               </div>
-              <p className="mt-2 text-[11px] font-semibold text-brand-blue">
+              <p className="mt-2 text-[11px] font-semibold text-brand-heading">
                 Categories: {stats.billPayments.categories.join(", ")}
               </p>
             </div>
           </div>
 
           {selectedMonth && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-brand-blue/20 bg-white px-4 py-3 text-xs">
-              <span className="font-extrabold text-brand-blue">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-brand-blue/20 bg-brand-surface px-4 py-3 text-xs dark:border-sky-300/25">
+              <span className="font-extrabold text-brand-heading">
                 {selectedChartTitle || "Selected Month"} ({selectedMonth.month}):
               </span>
               <span>Inflow: <strong>₹{selectedMonth.inflow.toLocaleString("en-IN")}</strong></span>
@@ -336,21 +299,21 @@ export default function DashboardOverviewPage() {
       )}
 
       {/* Important Non-CIBIL Reminder */}
-      <div className="flex items-start gap-3 rounded-card border border-brand-saffron-dark/40 bg-brand-saffron-light/60 p-4 text-sm font-semibold text-brand-ink">
-        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-brand-saffron-dark" aria-hidden="true" />
+      <div className="flex items-start gap-3 rounded-card border border-status-warning/40 bg-brand-saffron-light p-4 text-sm font-semibold text-brand-ink">
+        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-status-warning" aria-hidden="true" />
         <span>{ov.notCibilWarning}</span>
       </div>
 
       {/* Quick Actions */}
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
-        <h1 className="text-lg font-extrabold text-brand-blue">{ov.quickActionsTitle}</h1>
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
+        <h1 className="text-lg font-extrabold text-brand-heading">{ov.quickActionsTitle}</h1>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Link
             href="/dashboard/consent"
-            className="flex min-h-touch items-center justify-between rounded-control border-2 border-brand-blue/20 bg-brand-cream px-4 py-3 text-sm font-extrabold text-brand-blue hover:bg-brand-muted"
+            className="flex min-h-touch items-center justify-between rounded-control border-2 border-brand-blue/20 bg-brand-cream px-4 py-3 text-sm font-extrabold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
           >
             <span className="flex items-center gap-2">
-              <FileCheck2 className="h-4 w-4 text-brand-saffron-dark" />
+              <FileCheck2 className="h-4 w-4 text-status-warning" />
               {ov.ctaConsent}
             </span>
             <ArrowRight className="h-4 w-4" />
@@ -380,10 +343,10 @@ export default function DashboardOverviewPage() {
 
           <Link
             href="/dashboard/applications"
-            className="flex min-h-touch items-center justify-between rounded-control border-2 border-brand-blue/20 bg-white px-4 py-3 text-sm font-extrabold text-brand-blue hover:bg-brand-cream"
+            className="flex min-h-touch items-center justify-between rounded-control border-2 border-brand-blue/20 bg-brand-surface px-4 py-3 text-sm font-extrabold text-brand-heading hover:bg-brand-cream dark:border-sky-300/25"
           >
             <span className="flex items-center gap-2">
-              <ClipboardList className="h-4 w-4 text-brand-blue" />
+              <ClipboardList className="h-4 w-4 text-brand-heading" />
               {ov.ctaReferral}
             </span>
             <ArrowRight className="h-4 w-4" />
