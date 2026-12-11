@@ -3,6 +3,7 @@ import { z } from "zod";
 import { LANGS, type Lang } from "@/lib/contracts";
 import { requireAuth } from "@/lib/auth/session";
 import {
+  PRIVATE_NO_STORE_HEADERS,
   enforceRateLimit,
   handleRouteError,
   parseJsonBody,
@@ -54,7 +55,10 @@ export async function GET(req: Request) {
         emailVerified: session.emailVerified,
       }));
 
-    return NextResponse.json({ profile }, { status: 200 });
+    return NextResponse.json(
+      { profile },
+      { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   } catch (err) {
     return handleRouteError(err);
   }
@@ -82,7 +86,10 @@ export async function POST(req: Request) {
       personaRef: parsed.personaRef,
     });
 
-    return NextResponse.json({ profile }, { status: 200 });
+    return NextResponse.json(
+      { profile },
+      { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   } catch (err) {
     return handleRouteError(err);
   }
@@ -110,7 +117,10 @@ export async function PATCH(req: Request) {
     if (parsed.personaRef !== undefined) patch.personaRef = parsed.personaRef;
 
     const profile = await updateUserProfile(session.userId, patch);
-    return NextResponse.json({ profile }, { status: 200 });
+    return NextResponse.json(
+      { profile },
+      { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   } catch (err) {
     return handleRouteError(err);
   }

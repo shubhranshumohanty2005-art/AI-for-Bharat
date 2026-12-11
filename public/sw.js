@@ -1,4 +1,4 @@
-const CACHE_VERSION = "creditsetu-v1";
+const CACHE_VERSION = "creditsetu-v2";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const ACTIVE_CACHES = new Set([SHELL_CACHE, RUNTIME_CACHE]);
@@ -9,6 +9,23 @@ const APP_SHELL_URLS = [
   "/manifest.json",
   "/icons/icon-192.svg",
   "/icons/icon-512.svg",
+];
+
+const PUBLIC_SWR_PATHS = new Set(["/api/schemes", "/manifest.json"]);
+
+const PRIVATE_API_PREFIXES = [
+  "/api/cases",
+  "/api/auth",
+  "/api/consent",
+  "/api/profile",
+  "/api/explain",
+  "/api/referrals",
+  "/api/officer",
+  "/api/admin",
+  "/api/assist",
+  "/api/persona-stats",
+  "/api/transcribe",
+  "/api/health",
 ];
 
 self.addEventListener("install", (event) => {
@@ -28,7 +45,6 @@ self.addEventListener("install", (event) => {
       );
     })
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
@@ -46,27 +62,50 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-function isStaticOrJsonAsset(url) {
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
+function isStaticAsset(url) {
   return (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
-    /\.(?:js|css|svg|png|jpg|jpeg|webp|woff2|json)$/i.test(url.pathname)
+    /\.(?:woff2|css|js|svg|png|jpg|jpeg|webp|ico)$/i.test(url.pathname)
   );
 }
 
-async function networkFirstApi(request) {
-  const cache = await caches.open(RUNTIME_CACHE);
+function isPrivateOrAuthApi(request, url) {
+  if (request.headers.has("authorization")) {
+    return true;
+  }
+  if (!url.pathname.startsWith("/api/")) {
+    return false;
+  }
+  if (PUBLIC_SWR_PATHS.has(url.pathname)) {
+    return false;
+  }
+  if (PRIVATE_API_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
+    return true;
+  }
+  return true;
+}
+
+function isCacheablePublicResponse(response) {
+  if (!response || !response.ok) return false;
+  if (response.headers.has("set-cookie")) return false;
+  const cacheControl = (response.headers.get("cache-control") || "").toLowerCase();
+  if (cacheControl.includes("no-store") || cacheControl.includes("private")) {
+    return false;
+  }
+  return true;
+}
+
+async function networkOnlyApi(request) {
   try {
-    const response = await fetch(request);
-    if (response.ok) {
-      await cache.put(request, response.clone());
-    }
-    return response;
+    return await fetch(request, { cache: "no-store" });
   } catch {
-    const cached = await cache.match(request);
-    if (cached) {
-      return cached;
-    }
     return new Response(
       JSON.stringify({
         code: "NETWORK_OFFLINE",
@@ -74,9 +113,29 @@ async function networkFirstApi(request) {
       }),
       {
         status: 503,
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "private, no-store",
+        },
       }
     );
+  }
+}
+
+async function cacheFirst(request) {
+  const cached = await caches.match(request);
+  if (cached) {
+    return cached;
+  }
+  try {
+    const response = await fetch(request);
+    if (isCacheablePublicResponse(response)) {
+      const cache = await caches.open(RUNTIME_CACHE);
+      await cache.put(request, response.clone());
+    }
+    return response;
+  } catch {
+    return new Response("", { status: 504, statusText: "Gateway Timeout" });
   }
 }
 
@@ -86,7 +145,7 @@ async function staleWhileRevalidate(request) {
 
   const networkPromise = fetch(request)
     .then(async (response) => {
-      if (response && response.ok) {
+      if (isCacheablePublicResponse(response)) {
         await cache.put(request, response.clone());
       }
       return response;
@@ -106,10 +165,10 @@ async function staleWhileRevalidate(request) {
 }
 
 async function navigationHandler(request) {
-  const cache = await caches.open(RUNTIME_CACHE);
   try {
     const response = await fetch(request);
-    if (response.ok) {
+    if (isCacheablePublicResponse(response)) {
+      const cache = await caches.open(RUNTIME_CACHE);
       await cache.put(request, response.clone());
     }
     return response;
@@ -140,8 +199,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.startsWith("/api/")) {
-    event.respondWith(networkFirstApi(request));
+  if (isPrivateOrAuthApi(request, url)) {
+    event.respondWith(networkOnlyApi(request));
+    return;
+  }
+
+  if (PUBLIC_SWR_PATHS.has(url.pathname)) {
+    event.respondWith(staleWhileRevalidate(request));
     return;
   }
 
@@ -150,7 +214,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isStaticOrJsonAsset(url)) {
-    event.respondWith(staleWhileRevalidate(request));
+  if (isStaticAsset(url)) {
+    event.respondWith(cacheFirst(request));
   }
 });

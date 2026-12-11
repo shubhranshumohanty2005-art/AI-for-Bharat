@@ -3,6 +3,7 @@ import { z } from "zod";
 import { writeAuditEvent } from "@/lib/audit/logger";
 import { requireAuth } from "@/lib/auth/session";
 import {
+  PRIVATE_NO_STORE_HEADERS,
   enforceRateLimit,
   handleRouteError,
   parseJsonBody,
@@ -42,7 +43,10 @@ export async function POST(req: Request) {
       },
     });
 
-    return NextResponse.json({ ok: true }, { status: 200 });
+    return NextResponse.json(
+      { ok: true },
+      { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   } catch (err) {
     return handleRouteError(err);
   }

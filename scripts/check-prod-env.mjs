@@ -68,6 +68,23 @@ export function checkAndSanitizeProdEnv(env = process.env, logger = console) {
     );
   }
 
+  const hasRedisUrl =
+    Boolean(String(env.UPSTASH_REDIS_REST_URL || "").trim()) ||
+    Boolean(String(env.KV_REST_API_URL || "").trim());
+  const hasRedisToken =
+    Boolean(String(env.UPSTASH_REDIS_REST_TOKEN || "").trim()) ||
+    Boolean(String(env.KV_REST_API_TOKEN || "").trim());
+
+  if (!hasRedisUrl || !hasRedisToken) {
+    const missingRedis = [
+      ...(!hasRedisUrl ? ["UPSTASH_REDIS_REST_URL"] : []),
+      ...(!hasRedisToken ? ["UPSTASH_REDIS_REST_TOKEN"] : []),
+    ];
+    warnings.push(
+      `Optional Redis cache env vars not configured (${missingRedis.join(", ")}); runtime will use bounded in-memory LRU and Firestore rate limiting.`
+    );
+  }
+
   for (const warn of warnings) {
     logger.warn(`[prebuild] WARNING: ${warn}`);
   }

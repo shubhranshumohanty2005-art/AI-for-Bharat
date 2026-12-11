@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth/session";
-import { enforceRateLimit, handleRouteError } from "@/lib/api/middleware";
+import {
+  PRIVATE_NO_STORE_HEADERS,
+  enforceRateLimit,
+  handleRouteError,
+} from "@/lib/api/middleware";
 import {
   listOfficerQueue,
   type OfficerQueueFilter,
@@ -45,7 +49,10 @@ export async function GET(req: Request) {
       sort: parsed.data.sort as OfficerQueueSort,
     });
 
-    return NextResponse.json(data, { status: 200 });
+    return NextResponse.json(data, {
+      status: 200,
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
   } catch (err) {
     return handleRouteError(err);
   }

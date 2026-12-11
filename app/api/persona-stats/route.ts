@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getPersonaByRef, PERSONAS } from "@/data/personas";
 import { requireAuth } from "@/lib/auth/session";
-import { enforceRateLimit, handleRouteError } from "@/lib/api/middleware";
+import {
+  PRIVATE_NO_STORE_HEADERS,
+  enforceRateLimit,
+  handleRouteError,
+} from "@/lib/api/middleware";
 
 export const runtime = "nodejs";
 
@@ -16,7 +20,7 @@ export async function GET(req: Request) {
     if (!persona) {
       return NextResponse.json(
         { code: "NOT_FOUND", message_key: "errors.not_found" },
-        { status: 404 }
+        { status: 404, headers: PRIVATE_NO_STORE_HEADERS }
       );
     }
 
@@ -28,16 +32,19 @@ export async function GET(req: Request) {
       counterpartyCount: m.counterparties.length,
     }));
 
-    return NextResponse.json({
-      personaRef: persona.ref,
-      occupation: persona.occupation,
-      category: persona.category,
-      monthsInActivity: persona.monthsInActivity,
-      monthlySeries,
-      billPayments: persona.billPayments,
-      bureauScenario: persona.bureauScenario,
-      synthetic: true,
-    });
+    return NextResponse.json(
+      {
+        personaRef: persona.ref,
+        occupation: persona.occupation,
+        category: persona.category,
+        monthsInActivity: persona.monthsInActivity,
+        monthlySeries,
+        billPayments: persona.billPayments,
+        bureauScenario: persona.bureauScenario,
+        synthetic: true,
+      },
+      { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   } catch (err) {
     return handleRouteError(err);
   }
