@@ -166,10 +166,10 @@ export default function AiExplainerPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-black text-brand-blue">{copy.heading}</h1>
+            <h1 className="text-2xl font-black text-brand-heading">{copy.heading}</h1>
             <p className="mt-1 text-sm text-brand-ink-muted">{copy.subtitle}</p>
           </div>
           <div className="flex items-center gap-2">
@@ -179,7 +179,7 @@ export default function AiExplainerPage() {
                 type="button"
                 onClick={() => setSpeed(r)}
                 className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
-                  speed === r ? "bg-brand-blue text-white" : "bg-brand-cream text-brand-blue"
+                  speed === r ? "bg-brand-blue text-white" : "bg-brand-cream text-brand-heading"
                 }`}
               >
                 {r}x
@@ -193,7 +193,7 @@ export default function AiExplainerPage() {
                   setSpeakingId(null);
                   setMessages([]);
                 }}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-control border border-slate-300 px-3 py-1 text-xs font-bold text-brand-ink hover:bg-brand-muted"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-control border border-brand-blue/25 px-3 py-1 text-xs font-bold text-brand-ink hover:bg-brand-muted dark:border-sky-300/25"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Clear
@@ -232,7 +232,7 @@ export default function AiExplainerPage() {
                   className={`max-w-[85%] rounded-card p-4 text-sm shadow-sm ${
                     m.role === "user"
                       ? "bg-brand-blue text-white"
-                      : "border border-brand-blue/15 bg-white text-brand-ink"
+                      : "border border-brand-blue/15 bg-brand-surface text-brand-ink dark:border-sky-300/20"
                   }`}
                 >
                   <div className="mb-1 flex flex-wrap items-center gap-2 text-xs font-extrabold">
@@ -243,10 +243,10 @@ export default function AiExplainerPage() {
                       </>
                     ) : (
                       <>
-                        <Bot className="h-3.5 w-3.5 text-brand-saffron-dark" />
-                        <span className="text-brand-blue">CreditSetu AI ({m.tier ?? "template"})</span>
+                        <Bot className="h-3.5 w-3.5 text-status-warning" />
+                        <span className="text-brand-heading">CreditSetu AI ({m.tier ?? "template"})</span>
                         {m.confidence !== undefined && (
-                          <span className="rounded bg-brand-cream px-2 py-0.5 text-[11px] text-brand-blue">
+                          <span className="rounded bg-brand-cream px-2 py-0.5 text-[11px] text-brand-heading">
                             {Math.round(m.confidence * 100)}%
                           </span>
                         )}
@@ -264,7 +264,7 @@ export default function AiExplainerPage() {
                     <div className="mt-2 space-y-1">
                       {m.reasons.map((r) => (
                         <p key={r.code} className="rounded bg-brand-cream px-2.5 py-1 text-xs">
-                          <strong className="text-brand-blue">{r.code}:</strong> {r.plain_text}
+                          <strong className="text-brand-heading">{r.code}:</strong> {r.plain_text}
                         </p>
                       ))}
                     </div>
@@ -278,7 +278,7 @@ export default function AiExplainerPage() {
                             stopSpeaking();
                             setSpeakingId(null);
                           }}
-                          className="inline-flex items-center gap-1 rounded bg-status-danger px-2.5 py-1 text-xs font-bold text-white"
+                          className="inline-flex items-center gap-1 rounded bg-red-700 px-2.5 py-1 text-xs font-bold text-white dark:bg-red-600"
                         >
                           <Square className="h-3 w-3" /> Stop
                         </button>
@@ -309,13 +309,13 @@ export default function AiExplainerPage() {
               aria-label={listening ? "Stop voice capture" : "Start voice capture"}
               className={`flex h-16 w-16 items-center justify-center rounded-full shadow-md transition ${
                 listening
-                  ? "bg-status-danger text-white motion-safe:animate-pulse"
+                  ? "bg-red-700 text-white motion-safe:animate-pulse dark:bg-red-600"
                   : "bg-brand-saffron text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-white"
               }`}
             >
               {listening ? <MicOff className="h-7 w-7" /> : <Mic className="h-7 w-7" />}
             </button>
-            <p className="mt-2 text-xs font-bold text-brand-blue">
+            <p className="mt-2 text-xs font-bold text-brand-heading">
               {listening ? "Listening..." : "Tap mic to speak"}
             </p>
             {speechFailed && (
@@ -332,7 +332,7 @@ export default function AiExplainerPage() {
                   key={sq}
                   type="button"
                   onClick={() => void handleAsk(sq)}
-                  className="rounded-control border border-brand-blue/20 bg-brand-cream px-3 py-1.5 text-xs font-bold text-brand-blue hover:bg-brand-muted"
+                  className="rounded-control border border-brand-blue/20 bg-brand-cream px-3 py-1.5 text-xs font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
                 >
                   {sq}
                 </button>
@@ -350,7 +350,7 @@ export default function AiExplainerPage() {
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder={copy.askPlaceholder}
-                className="min-h-touch flex-1 rounded-control border-2 border-brand-blue/25 bg-white px-4 py-2 text-sm font-medium text-brand-ink"
+                className="min-h-touch flex-1 rounded-control border-2 border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-medium text-brand-ink dark:border-sky-300/25"
               />
               <button
                 type="submit"
@@ -364,8 +364,8 @@ export default function AiExplainerPage() {
           </div>
         </div>
 
-        <div className="mt-5 rounded-control border border-brand-blue/10 bg-slate-50 p-4 text-xs text-slate-700 space-y-1">
-          <p className="font-extrabold text-brand-blue">{t(lang, "jargon.title")}:</p>
+        <div className="mt-5 space-y-1 rounded-control border border-brand-blue/10 bg-brand-muted p-4 text-xs text-brand-ink-muted dark:border-sky-300/20">
+          <p className="font-extrabold text-brand-heading">{t(lang, "jargon.title")}:</p>
           {(["utilisation", "bureau", "secured_loan", "thin_file"] as const).map((k) => (
             <p key={k}>{t(lang, `jargon.${k}`)}</p>
           ))}

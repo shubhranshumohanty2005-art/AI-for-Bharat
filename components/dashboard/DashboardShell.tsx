@@ -35,6 +35,7 @@ import { getSyncLabel, getUiExtras } from "@/lib/i18n/ui";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { CompleteProfileCard } from "@/components/auth/CompleteProfileCard";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 function SyncBadge({
   lang,
@@ -67,7 +68,7 @@ function SyncBadge({
         <button
           type="button"
           onClick={onRetry}
-          className="ml-1 inline-flex items-center gap-1 rounded bg-white/90 px-2 py-0.5 text-xs font-extrabold text-brand-blue underline"
+          className="ml-1 inline-flex items-center gap-1 rounded bg-brand-surface px-2 py-0.5 text-xs font-extrabold text-brand-heading underline"
         >
           <RefreshCw className="h-3 w-3" aria-hidden="true" />
           Sync
@@ -119,9 +120,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   if (auth.loading || !ready || !auth.user || !session) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-blue">
-        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm">
-          <Loader2 className="h-5 w-5 animate-spin text-brand-blue" aria-hidden="true" />
+      <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-heading">
+        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm dark:border-sky-300/20">
+          <Loader2 className="h-5 w-5 animate-spin text-brand-heading" aria-hidden="true" />
           <span className="font-bold">Loading CreditSetu Dashboard...</span>
         </div>
       </div>
@@ -133,8 +134,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     const staffHref = effectiveRole === "admin" ? "/admin/dashboard" : "/officer/dashboard";
     return (
       <div className="flex min-h-screen items-center justify-center bg-brand-cream px-4 text-brand-ink">
-        <div className="max-w-md space-y-4 rounded-card border border-brand-blue/20 bg-brand-surface p-6 text-center shadow-sm">
-          <h1 className="text-xl font-black text-brand-blue">Borrower Role Required</h1>
+        <div className="max-w-md space-y-4 rounded-card border border-brand-blue/20 bg-brand-surface p-6 text-center shadow-sm dark:border-sky-300/20">
+          <h1 className="text-xl font-black text-brand-heading">Borrower Role Required</h1>
           <p className="text-sm text-brand-ink-muted">
             You are signed in with staff role <code>{effectiveRole}</code>. The Borrower Dashboard is restricted to borrower accounts.
           </p>
@@ -148,7 +149,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => void logout()}
-              className="inline-flex min-h-touch items-center rounded-control border border-brand-blue/25 bg-white px-4 py-2 text-sm font-bold text-brand-blue"
+              className="inline-flex min-h-touch items-center rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-bold text-brand-heading dark:border-sky-300/25"
             >
               Sign Out
             </button>
@@ -169,11 +170,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className={`min-h-screen bg-brand-cream text-brand-ink ${session.highContrastText ? "font-medium text-slate-950" : ""}`}>
+    <div className={`min-h-screen bg-brand-cream text-brand-ink ${session.highContrastText ? "font-semibold" : ""}`}>
       {/* Mobile Sidebar Backdrop */}
       {mobileNavOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/50 lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-950/60 lg:hidden"
           onClick={() => setMobileNavOpen(false)}
         />
       )}
@@ -181,7 +182,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Sidebar */}
       <aside
         aria-label="Dashboard Sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-brand-blue/15 bg-brand-blue text-white transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-brand-blue/15 bg-[#0B2A5B] text-white transition-transform duration-200 dark:border-sky-300/15 dark:bg-[#07152E] lg:translate-x-0 ${
           mobileNavOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -251,37 +252,39 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <div className="lg:pl-72">
-        <header className="sticky top-0 z-30 border-b border-brand-blue/15 bg-brand-surface/95 backdrop-blur">
+        <header className="sticky top-0 z-30 border-b border-brand-blue/15 bg-brand-surface/95 backdrop-blur dark:border-sky-300/15">
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
-                className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-control border border-brand-blue/20 bg-brand-cream text-brand-blue lg:hidden"
+                className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-control border border-brand-blue/20 bg-brand-cream text-brand-heading dark:border-sky-300/25 lg:hidden"
                 aria-label="Open navigation menu"
               >
                 <Menu className="h-5 w-5" />
               </button>
               <div>
-                <p className="text-base font-extrabold text-brand-blue sm:text-lg">
+                <p className="text-base font-extrabold text-brand-heading sm:text-lg">
                   {copy.dashboard.topbar.welcomePrefix} {session.fullName}
                   {copy.dashboard.topbar.welcomeSuffix}
                 </p>
                 <p className="text-xs font-semibold text-brand-ink-muted">
                   Persona: {session.personaRef} · {copy.auth.categories[session.userCategory]} ·{" "}
-                  <span className="text-brand-saffron-dark">SYNTHETIC DATA</span>
+                  <span className="text-status-warning">SYNTHETIC DATA</span>
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <ThemeToggle lang={lang} />
+
               {/* Language Switcher */}
               <div
                 role="group"
                 aria-label="Language selector"
-                className="flex items-center gap-1 rounded-control border border-brand-blue/20 bg-brand-cream p-1"
+                className="flex items-center gap-1 rounded-control border border-brand-blue/20 bg-brand-cream p-1 dark:border-sky-300/25"
               >
-                <Globe className="ml-1.5 h-4 w-4 text-brand-blue" aria-hidden="true" />
+                <Globe className="ml-1.5 h-4 w-4 text-brand-heading" aria-hidden="true" />
                 {LANGS.map((code) => (
                   <button
                     key={code}
@@ -291,7 +294,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     className={`min-h-[38px] rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                       lang === code
                         ? "bg-brand-blue text-white"
-                        : "text-brand-blue hover:bg-brand-muted"
+                        : "text-brand-heading hover:bg-brand-muted"
                     }`}
                   >
                     {ui.languageButtons[code].split(" ")[0]}
@@ -305,7 +308,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={toggleOfflineSimulation}
                 aria-pressed={offlineSimulated}
-                className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-1.5 text-xs font-bold text-brand-blue hover:bg-brand-muted"
+                className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-1.5 text-xs font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
               >
                 {offlineSimulated ? (
                   <Wifi className="h-4 w-4" aria-hidden="true" />
@@ -325,7 +328,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => setNotifOpen((o) => !o)}
                   aria-label={copy.dashboard.topbar.notifications}
-                  className="relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-control border border-brand-blue/20 bg-white text-brand-blue hover:bg-brand-muted"
+                  className="relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-control border border-brand-blue/20 bg-brand-surface text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
                   {notifications.length > 0 && (
@@ -333,8 +336,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   )}
                 </button>
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-72 rounded-card border border-brand-blue/15 bg-white p-3 shadow-lg z-50">
-                    <p className="text-xs font-extrabold uppercase text-brand-blue">
+                  <div className="absolute right-0 z-50 mt-2 w-72 rounded-card border border-brand-blue/15 bg-brand-surface p-3 shadow-lg dark:border-sky-300/25">
+                    <p className="text-xs font-extrabold uppercase text-brand-heading">
                       {copy.dashboard.topbar.notifications}
                     </p>
                     <div className="mt-2 space-y-2">
@@ -386,7 +389,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => void refreshCases()}
-                className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-white px-3 py-1 text-xs font-extrabold text-status-danger hover:bg-red-50"
+                className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-brand-surface px-3 py-1 text-xs font-extrabold text-status-danger hover:bg-brand-muted"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 Retry
@@ -409,8 +412,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
           {children}
-          <footer className="mt-10 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-center text-xs font-semibold text-brand-blue">
-            <ShieldAlert className="mr-1.5 inline h-4 w-4 text-brand-saffron-dark" aria-hidden="true" />
+          <footer className="mt-10 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-center text-xs font-semibold text-brand-heading dark:border-sky-300/20">
+            <ShieldAlert className="mr-1.5 inline h-4 w-4 text-status-warning" aria-hidden="true" />
             {copy.dashboard.overview.notCibilWarning}
           </footer>
         </main>

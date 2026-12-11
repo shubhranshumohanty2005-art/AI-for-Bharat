@@ -47,7 +47,7 @@ const BAND_STYLE: Record<ScoreBand, string> = {
   EARLY: "border-status-warning bg-status-warning-bg text-status-warning",
   BUILDING: "border-status-info bg-status-info-bg text-status-info",
   READY: "border-status-success bg-status-success-bg text-status-success",
-  STRONG: "border-brand-blue bg-brand-blue text-brand-surface",
+  STRONG: "border-brand-blue bg-brand-blue text-white",
 };
 
 function ReadinessGauge({
@@ -79,14 +79,14 @@ function ReadinessGauge({
           <path
             d="M 16 70 A 54 54 0 0 1 124 70"
             fill="none"
-            stroke="#F3EDE2"
+            className="stroke-brand-muted"
             strokeWidth="14"
             strokeLinecap="round"
           />
           <path
             d="M 16 70 A 54 54 0 0 1 124 70"
             fill="none"
-            stroke="#0B2A5B"
+            className="stroke-brand-heading"
             strokeWidth="14"
             strokeLinecap="round"
             strokeDasharray={circumference}
@@ -94,7 +94,7 @@ function ReadinessGauge({
           />
         </svg>
         <div className="-mt-12 text-center">
-          <span className="block text-3xl font-extrabold text-brand-blue">
+          <span className="block text-3xl font-extrabold text-brand-heading">
             {score !== null ? score : "--"}
           </span>
           <span className="block text-xs font-bold text-brand-ink-muted">
@@ -166,9 +166,9 @@ export function ResultScreen({
       <StepProgress lang={lang} currentStep={3} />
 
       {/* Synthetic Disclaimer & Readiness Gauge */}
-      <section className="rounded-card border-2 border-brand-blue/20 bg-brand-surface p-5 shadow-sm">
+      <section className="rounded-card border-2 border-brand-blue/20 bg-brand-surface p-5 shadow-sm dark:border-sky-300/25">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-extrabold text-brand-blue">
+          <h1 className="text-2xl font-extrabold text-brand-heading">
             {ui.result.title}
           </h1>
           <span className="inline-flex items-center gap-1.5 rounded-control border border-brand-saffron-dark bg-brand-saffron px-3 py-1 text-xs font-extrabold text-brand-blue-dark">
@@ -205,7 +205,7 @@ export function ResultScreen({
 
         {/* Reason Chips */}
         <div className="mt-5">
-          <h2 className="text-base font-extrabold text-brand-blue">
+          <h2 className="text-base font-extrabold text-brand-heading">
             {ui.result.reasonsTitle}
           </h2>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -218,10 +218,10 @@ export function ResultScreen({
             ).map((r) => (
               <span
                 key={r.code}
-                className="inline-flex items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-1.5 text-sm font-semibold text-brand-ink"
+                className="inline-flex items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-1.5 text-sm font-semibold text-brand-ink dark:border-sky-300/25"
               >
                 <Info
-                  className="h-4 w-4 shrink-0 text-brand-blue"
+                  className="h-4 w-4 shrink-0 text-brand-heading"
                   aria-hidden="true"
                 />
                 <span>{r.plain_text || getReasonLabel(lang, r.code)}</span>
@@ -234,11 +234,11 @@ export function ResultScreen({
       {/* Scheme Eligibility Cards */}
       <section
         aria-labelledby="schemes-heading"
-        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm"
+        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20"
       >
         <h2
           id="schemes-heading"
-          className="flex items-center gap-2 text-lg font-extrabold text-brand-blue"
+          className="flex items-center gap-2 text-lg font-extrabold text-brand-heading"
         >
           <Award className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>{ui.result.schemesTitle}</span>
@@ -248,10 +248,10 @@ export function ResultScreen({
           {schemes.map((scheme) => (
             <div
               key={scheme.id}
-              className="rounded-control border-2 border-brand-blue/15 bg-brand-cream p-4"
+              className="rounded-control border-2 border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-extrabold text-brand-blue">
+                <h3 className="text-base font-extrabold text-brand-heading">
                   {scheme.name}
                 </h3>
                 <span
@@ -307,11 +307,11 @@ export function ResultScreen({
       {/* 90-Day Next-Step Checklist */}
       <section
         aria-labelledby="checklist-heading"
-        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm"
+        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20"
       >
         <h2
           id="checklist-heading"
-          className="text-lg font-extrabold text-brand-blue"
+          className="text-lg font-extrabold text-brand-heading"
         >
           {ui.result.checklistTitle}
         </h2>
@@ -328,7 +328,7 @@ export function ResultScreen({
                 className={`flex min-h-touch w-full items-start gap-3 rounded-control border-2 p-3.5 text-left transition-colors ${
                   done
                     ? "border-status-success bg-status-success-bg/50"
-                    : "border-brand-blue/15 bg-brand-cream hover:bg-brand-muted"
+                    : "border-brand-blue/15 bg-brand-cream hover:bg-brand-muted dark:border-sky-300/20"
                 }`}
               >
                 {done ? (
@@ -338,7 +338,7 @@ export function ResultScreen({
                   />
                 ) : (
                   <Square
-                    className="mt-0.5 h-5 w-5 shrink-0 text-brand-blue"
+                    className="mt-0.5 h-5 w-5 shrink-0 text-brand-heading"
                     aria-hidden="true"
                   />
                 )}
@@ -348,12 +348,12 @@ export function ResultScreen({
                       className={`text-base font-extrabold ${
                         done
                           ? "text-brand-ink-muted line-through"
-                          : "text-brand-blue"
+                          : "text-brand-heading"
                       }`}
                     >
                       {step.title}
                     </span>
-                    <span className="rounded-control border border-brand-blue/20 bg-brand-surface px-2 py-0.5 text-xs font-bold text-brand-blue">
+                    <span className="rounded-control border border-brand-blue/20 bg-brand-surface px-2 py-0.5 text-xs font-bold text-brand-heading dark:border-sky-300/25">
                       {ui.result.effortLabels[step.effort]}
                     </span>
                   </div>
@@ -370,10 +370,10 @@ export function ResultScreen({
       {/* SMS-Style Summary (<= 300 chars) */}
       <section
         aria-labelledby="sms-heading"
-        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm"
+        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="sms-heading" className="text-base font-extrabold text-brand-blue">
+          <h2 id="sms-heading" className="text-base font-extrabold text-brand-heading">
             {ui.result.smsTitle}
           </h2>
           <span className="text-xs font-bold text-brand-ink-muted">
@@ -381,7 +381,7 @@ export function ResultScreen({
           </span>
         </div>
 
-        <div className="mt-2.5 rounded-control border border-brand-blue/20 bg-brand-cream p-3.5 font-mono text-sm text-brand-ink">
+        <div className="mt-2.5 rounded-control border border-brand-blue/20 bg-brand-cream p-3.5 font-mono text-sm text-brand-ink dark:border-sky-300/25">
           {smsText}
         </div>
 
@@ -389,7 +389,7 @@ export function ResultScreen({
           <button
             type="button"
             onClick={handleCopySms}
-            className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control border-2 border-brand-blue bg-brand-surface px-4 py-2 text-sm font-extrabold text-brand-blue hover:bg-brand-muted"
+            className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control border-2 border-brand-blue bg-brand-surface px-4 py-2 text-sm font-extrabold text-brand-heading hover:bg-brand-muted dark:border-sky-300/40"
           >
             {copied ? (
               <Check
@@ -413,11 +413,11 @@ export function ResultScreen({
       {/* Send it — Send for Officer Review */}
       <section
         aria-labelledby="send-officer-heading"
-        className="rounded-card border-2 border-brand-blue bg-brand-surface p-5 shadow-sm"
+        className="rounded-card border-2 border-brand-blue bg-brand-surface p-5 shadow-sm dark:border-sky-300/40"
       >
         <h2
           id="send-officer-heading"
-          className="text-lg font-extrabold text-brand-blue"
+          className="text-lg font-extrabold text-brand-heading"
         >
           {ui.result.sendToOfficerTitle}
         </h2>
@@ -425,7 +425,7 @@ export function ResultScreen({
         <div className="mt-3">
           <label
             htmlFor="lender-select"
-            className="mb-1.5 block text-sm font-bold text-brand-blue"
+            className="mb-1.5 block text-sm font-bold text-brand-heading"
           >
             {ui.result.lenderLabel}
           </label>
@@ -433,7 +433,7 @@ export function ResultScreen({
             id="lender-select"
             value={selectedLender}
             onChange={(e) => setSelectedLender(e.target.value)}
-            className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream px-3.5 py-2.5 text-base font-semibold text-brand-ink"
+            className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream px-3.5 py-2.5 text-base font-semibold text-brand-ink dark:border-sky-300/25"
           >
             {PARTNER_LENDERS.map((lender) => (
               <option key={lender.id} value={lender.name}>
@@ -447,7 +447,7 @@ export function ResultScreen({
           type="button"
           disabled={isSubmittingReferral}
           onClick={() => onSendForOfficerReview(selectedLender)}
-          className="mt-4 inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-saffron px-6 py-4 text-base font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-brand-surface disabled:opacity-60"
+          className="mt-4 inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-saffron px-6 py-4 text-base font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-white disabled:opacity-60"
         >
           <Send className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>{ui.result.sendItButton}</span>

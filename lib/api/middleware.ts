@@ -23,6 +23,11 @@ export function formatZodError(err: ZodError): ApiError {
   };
 }
 
+export const PRIVATE_NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store",
+  Vary: "Authorization",
+} as const;
+
 export function jsonError(
   status: number,
   code: string,
@@ -34,18 +39,27 @@ export function jsonError(
     message_key: messageKey,
     ...(details ? { details } : {}),
   };
-  return NextResponse.json(payload, { status });
+  return NextResponse.json(payload, {
+    status,
+    headers: PRIVATE_NO_STORE_HEADERS,
+  });
 }
 
 export function handleRouteError(err: unknown): NextResponse<ApiError> {
   if (err instanceof AppError) {
-    return NextResponse.json(err.toApiError(), { status: err.status });
+    return NextResponse.json(err.toApiError(), {
+      status: err.status,
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
   }
   if (err instanceof StoreStateError) {
     return jsonError(err.status, err.code, err.messageKey);
   }
   if (err instanceof ZodError) {
-    return NextResponse.json(formatZodError(err), { status: 400 });
+    return NextResponse.json(formatZodError(err), {
+      status: 400,
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
   }
   if (err instanceof Error && err.message === "STT_UNAVAILABLE") {
     return jsonError(503, "STT_UNAVAILABLE", "errors.stt_unavailable");
@@ -151,7 +165,10 @@ export async function runProtectedMutation<TBody extends Record<string, unknown>
       if (existing) {
         return NextResponse.json(existing.responseBody, {
           status: existing.statusCode,
-          headers: { "x-idempotent-replay": "true" },
+          headers: {
+            ...PRIVATE_NO_STORE_HEADERS,
+            "x-idempotent-replay": "true",
+          },
         });
       }
 
@@ -165,11 +182,17 @@ export async function runProtectedMutation<TBody extends Record<string, unknown>
           responseBody: result.body,
         });
       }
-      return NextResponse.json(result.body, { status: result.status });
+      return NextResponse.json(result.body, {
+        status: result.status,
+        headers: PRIVATE_NO_STORE_HEADERS,
+      });
     }
 
     const result = await params.handler({ session });
-    return NextResponse.json(result.body, { status: result.status });
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
   } catch (err) {
     return handleRouteError(err);
   }

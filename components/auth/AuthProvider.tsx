@@ -10,24 +10,10 @@ import React, {
   useState,
 } from "react";
 import type { FirebaseError } from "firebase/app";
-import {
-  GoogleAuthProvider,
-  createUserWithEmailAndPassword,
-  fetchSignInMethodsForEmail,
-  getAdditionalUserInfo,
-  getRedirectResult,
-  linkWithCredential,
-  onAuthStateChanged,
-  onIdTokenChanged,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signInWithRedirect,
-  signOut as firebaseSignOut,
-  updateProfile,
-  type AuthCredential,
-  type User,
-  type UserCredential,
+import type {
+  AuthCredential,
+  User,
+  UserCredential,
 } from "firebase/auth";
 import type { Lang, Role } from "@/lib/contracts";
 import {
@@ -36,14 +22,27 @@ import {
   saveUiPreferences,
   type BorrowerCategory,
 } from "@/lib/api/borrowerSession";
-import {
-  extractFirebaseErrorCode,
-  formatFirebaseAuthError,
-  getCurrentIdToken,
-  getFirebaseAuth,
-  getGoogleAuthProvider,
-  isFirebaseClientConfigured,
-} from "@/lib/firebase/client";
+
+type FirebaseAuthModule = typeof import("firebase/auth");
+type FirebaseClientModule = typeof import("@/lib/firebase/client");
+
+let firebaseModulesPromise: Promise<{
+  firebaseAuth: FirebaseAuthModule;
+  client: FirebaseClientModule;
+}> | null = null;
+
+function loadFirebaseModules(): Promise<{
+  firebaseAuth: FirebaseAuthModule;
+  client: FirebaseClientModule;
+}> {
+  if (!firebaseModulesPromise) {
+    firebaseModulesPromise = Promise.all([
+      import("firebase/auth"),
+      import("@/lib/firebase/client"),
+    ]).then(([firebaseAuth, client]) => ({ firebaseAuth, client }));
+  }
+  return firebaseModulesPromise;
+}
 
 export interface UserProfile {
   id: string;
@@ -150,6 +149,20 @@ async function fetchProfileWithToken(
 }
 
 const REDIRECT_STORAGE_KEY = "creditsetu_google_redirect_ctx_v1";
+export const AUTH_SESSION_HINT_KEY = "creditsetu_auth_hint_v1";
+
+function setAuthSessionHint(signedIn: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (signedIn) {
+      window.localStorage.setItem(AUTH_SESSION_HINT_KEY, "1");
+    } else {
+      window.localStorage.removeItem(AUTH_SESSION_HINT_KEY);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function isMobileOrInAppBrowser(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -239,9 +252,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       result: UserCredential,
       options?: GoogleSignInOptions
     ): Promise<GoogleSignInResult> => {
-      const auth = getFirebaseAuth();
+      const { firebaseAuth, client } = await loadFirebaseModules();
+      const auth = client.getFirebaseAuth();
       const preferredLang: Lang = options?.preferredLang ?? loadSavedLang();
-      const additionalInfo = getAdditionalUserInfo(result);
+      const additionalInfo = firebaseAuth.getAdditionalUserInfo(result);
       const isNewUser = additionalInfo?.isNewUser === true;
 
       if (options?.allowedRoles && options.allowedRoles.length > 0) {
@@ -249,7 +263,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const initialTokenResult = await result.user.getIdTokenResult(false);
         const initialRole = normalizeRole(initialTokenResult.claims?.role);
         if (!options.allowedRoles.includes(initialRole)) {
-          await firebaseSignOut(auth);
+          await firebaseAuth.signOut(auth);
           hydratedUidRef.current = null;
           inFlightHydrateRef.current = null;
           setUser(null);
@@ -338,84 +352,96 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => {
-    if (!isFirebaseClientConfigured()) {
-      setLoading(false);
-      return;
-    }
-
     let active = true;
-    const auth = getFirebaseAuth();
+    let unsubAuth: (() => void) | undefined;
+    let unsubToken: (() => void) | undefined;
 
-    void (async () => {
-      try {
-        const redirectResult = await getRedirectResult(auth);
-        if (!active || !redirectResult?.user) return;
-        let storedPreferredLang: Lang | undefined;
-        let storedAllowedRoles: Role[] | undefined;
-        if (typeof window !== "undefined") {
-          try {
-            const rawCtx = window.sessionStorage.getItem(REDIRECT_STORAGE_KEY);
-            window.sessionStorage.removeItem(REDIRECT_STORAGE_KEY);
-            if (rawCtx) {
-              const parsed = JSON.parse(rawCtx) as {
-                preferredLang?: Lang;
-                allowedRoles?: Role[];
-              };
-              storedPreferredLang = parsed.preferredLang;
-              storedAllowedRoles = parsed.allowedRoles;
-            }
-          } catch {
-            // Ignore malformed redirect context
-          }
-        }
-        const outcome = await finalizeGoogleCredential(redirectResult, {
-          preferredLang: storedPreferredLang,
-          allowedRoles: storedAllowedRoles,
-        });
-        if (active) {
-          setGoogleRedirectResult(outcome);
-        }
-      } catch (err) {
+    void loadFirebaseModules()
+      .then(({ firebaseAuth, client }) => {
         if (!active) return;
-        const code = extractFirebaseErrorCode(err);
-        if (code !== "auth/popup-closed-by-user") {
-          setError(
-            formatFirebaseAuthError(
-              err,
-              "Google sign-in could not be completed.",
-              loadSavedLang()
-            )
-          );
+        if (!client.isFirebaseClientConfigured()) {
+          setLoading(false);
+          return;
         }
-      }
-    })();
 
-    const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
-      if (!active) return;
-      if (!nextUser) {
-        hydratedUidRef.current = null;
-        inFlightHydrateRef.current = null;
-        setUser(null);
-        setRole(null);
-        setProfile(null);
-        setLoading(false);
-        return;
-      }
-      void hydrateFromUser(nextUser, true).finally(() => {
+        const auth = client.getFirebaseAuth();
+
+        void (async () => {
+          try {
+            const redirectResult = await firebaseAuth.getRedirectResult(auth);
+            if (!active || !redirectResult?.user) return;
+            let storedPreferredLang: Lang | undefined;
+            let storedAllowedRoles: Role[] | undefined;
+            if (typeof window !== "undefined") {
+              try {
+                const rawCtx = window.sessionStorage.getItem(REDIRECT_STORAGE_KEY);
+                window.sessionStorage.removeItem(REDIRECT_STORAGE_KEY);
+                if (rawCtx) {
+                  const parsed = JSON.parse(rawCtx) as {
+                    preferredLang?: Lang;
+                    allowedRoles?: Role[];
+                  };
+                  storedPreferredLang = parsed.preferredLang;
+                  storedAllowedRoles = parsed.allowedRoles;
+                }
+              } catch {
+                // Ignore malformed redirect context
+              }
+            }
+            const outcome = await finalizeGoogleCredential(redirectResult, {
+              preferredLang: storedPreferredLang,
+              allowedRoles: storedAllowedRoles,
+            });
+            if (active) {
+              setGoogleRedirectResult(outcome);
+            }
+          } catch (err) {
+            if (!active) return;
+            const code = client.extractFirebaseErrorCode(err);
+            if (code !== "auth/popup-closed-by-user") {
+              setError(
+                client.formatFirebaseAuthError(
+                  err,
+                  "Google sign-in could not be completed.",
+                  loadSavedLang()
+                )
+              );
+            }
+          }
+        })();
+
+        unsubAuth = firebaseAuth.onAuthStateChanged(auth, (nextUser) => {
+          if (!active) return;
+          if (!nextUser) {
+            setAuthSessionHint(false);
+            hydratedUidRef.current = null;
+            inFlightHydrateRef.current = null;
+            setUser(null);
+            setRole(null);
+            setProfile(null);
+            setLoading(false);
+            return;
+          }
+          setAuthSessionHint(true);
+          void hydrateFromUser(nextUser, true).finally(() => {
+            if (active) setLoading(false);
+          });
+        });
+
+        unsubToken = firebaseAuth.onIdTokenChanged(auth, (nextUser) => {
+          if (!active || !nextUser) return;
+          const needsProfileFetch = hydratedUidRef.current !== nextUser.uid;
+          void hydrateFromUser(nextUser, needsProfileFetch);
+        });
+      })
+      .catch(() => {
         if (active) setLoading(false);
       });
-    });
-
-    const unsubToken = onIdTokenChanged(auth, (nextUser) => {
-      if (!active || !nextUser) return;
-      const needsProfileFetch = hydratedUidRef.current !== nextUser.uid;
-      void hydrateFromUser(nextUser, needsProfileFetch);
-    });
 
     return () => {
       active = false;
-      unsubAuth();
-      unsubToken();
+      unsubAuth?.();
+      unsubToken?.();
     };
   }, [finalizeGoogleCredential, hydrateFromUser]);
 
@@ -423,10 +449,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string): Promise<User> => {
       setError(null);
       const activeLang = loadSavedLang();
+      const { firebaseAuth, client } = await loadFirebaseModules();
       try {
-        const auth = getFirebaseAuth();
+        const auth = client.getFirebaseAuth();
         const trimmedEmail = email.trim();
-        const cred = await signInWithEmailAndPassword(
+        const cred = await firebaseAuth.signInWithEmailAndPassword(
           auth,
           trimmedEmail,
           password
@@ -439,7 +466,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             pending.email.toLowerCase() === trimmedEmail.toLowerCase())
         ) {
           try {
-            await linkWithCredential(cred.user, pending.credential);
+            await firebaseAuth.linkWithCredential(cred.user, pending.credential);
             await cred.user.getIdToken(true);
             setPendingGoogleLink(null);
           } catch {
@@ -450,7 +477,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await hydrateFromUser(cred.user, true);
         return cred.user;
       } catch (err) {
-        const message = formatFirebaseAuthError(
+        const message = client.formatFirebaseAuthError(
           err,
           "Sign-in failed.",
           activeLang
@@ -468,14 +495,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     ): Promise<GoogleSignInResult | null> => {
       setError(null);
       const activeLang: Lang = options?.preferredLang ?? loadSavedLang();
-      const auth = getFirebaseAuth();
-      const provider = getGoogleAuthProvider();
+      const { firebaseAuth, client } = await loadFirebaseModules();
+      const auth = client.getFirebaseAuth();
+      const provider = client.getGoogleAuthProvider();
 
       let cred: UserCredential;
       try {
-        cred = await signInWithPopup(auth, provider);
+        cred = await firebaseAuth.signInWithPopup(auth, provider);
       } catch (err) {
-        const code = extractFirebaseErrorCode(err);
+        const code = client.extractFirebaseErrorCode(err);
 
         if (code === "auth/popup-closed-by-user") {
           return null;
@@ -495,14 +523,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               // Ignore storage quota issues
             }
           }
-          await signInWithRedirect(auth, provider);
+          await firebaseAuth.signInWithRedirect(auth, provider);
           return null;
         }
 
         if (code === "auth/account-exists-with-different-credential") {
           const credential =
             typeof err === "object" && err !== null && "code" in err
-              ? GoogleAuthProvider.credentialFromError(err as FirebaseError)
+              ? firebaseAuth.GoogleAuthProvider.credentialFromError(
+                  err as FirebaseError
+                )
               : null;
           const customEmail =
             typeof (err as { customData?: { email?: unknown } })?.customData
@@ -512,10 +542,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               : null;
           let signInMethods: string[] = [];
           if (customEmail) {
-            signInMethods = await fetchSignInMethodsForEmail(
-              auth,
-              customEmail
-            ).catch(() => []);
+            signInMethods = await firebaseAuth
+              .fetchSignInMethodsForEmail(auth, customEmail)
+              .catch(() => []);
           }
           if (credential) {
             setPendingGoogleLink({
@@ -526,7 +555,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        const message = formatFirebaseAuthError(
+        const message = client.formatFirebaseAuthError(
           err,
           "Google sign-in failed.",
           activeLang
@@ -541,7 +570,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           preferredLang: activeLang,
         });
       } catch (err) {
-        const message = formatFirebaseAuthError(
+        const message = client.formatFirebaseAuthError(
           err,
           "Google sign-in failed.",
           activeLang
@@ -564,16 +593,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signUp = useCallback(async (input: SignUpInput): Promise<User> => {
     setError(null);
     signingUpRef.current = true;
+    const { firebaseAuth, client } = await loadFirebaseModules();
     try {
-      const auth = getFirebaseAuth();
-      const cred = await createUserWithEmailAndPassword(
+      const auth = client.getFirebaseAuth();
+      const cred = await firebaseAuth.createUserWithEmailAndPassword(
         auth,
         input.email.trim(),
         input.password
       );
       const trimmedName = input.fullName.trim();
       if (trimmedName) {
-        await updateProfile(cred.user, { displayName: trimmedName });
+        await firebaseAuth.updateProfile(cred.user, {
+          displayName: trimmedName,
+        });
       }
 
       const idToken = await cred.user.getIdToken();
@@ -628,7 +660,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       return cred.user;
     } catch (err) {
-      const message = formatFirebaseAuthError(err, "Registration failed.");
+      const message = client.formatFirebaseAuthError(
+        err,
+        "Registration failed."
+      );
       setError(message);
       throw new Error(message);
     } finally {
@@ -638,11 +673,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async (): Promise<void> => {
     setError(null);
-    if (isFirebaseClientConfigured()) {
-      await firebaseSignOut(getFirebaseAuth());
+    const { firebaseAuth, client } = await loadFirebaseModules();
+    if (client.isFirebaseClientConfigured()) {
+      await firebaseAuth.signOut(client.getFirebaseAuth());
     }
     hydratedUidRef.current = null;
     inFlightHydrateRef.current = null;
+    setAuthSessionHint(false);
     setUser(null);
     setRole(null);
     setProfile(null);
@@ -657,11 +694,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setError(msg);
       throw new Error(msg);
     }
+    const { firebaseAuth, client } = await loadFirebaseModules();
     try {
-      const auth = getFirebaseAuth();
-      await sendPasswordResetEmail(auth, trimmed);
+      const auth = client.getFirebaseAuth();
+      await firebaseAuth.sendPasswordResetEmail(auth, trimmed);
     } catch (err) {
-      const message = formatFirebaseAuthError(
+      const message = client.formatFirebaseAuthError(
         err,
         "Unable to send password reset email."
       );
@@ -675,7 +713,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (user) {
         return user.getIdToken(forceRefresh);
       }
-      return getCurrentIdToken(forceRefresh);
+      const { client } = await loadFirebaseModules();
+      return client.getCurrentIdToken(forceRefresh);
     },
     [user]
   );

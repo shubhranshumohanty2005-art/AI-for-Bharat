@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ChevronLeft,
@@ -27,14 +28,22 @@ import {
   generateMaskedAuditCsv,
 } from "../_lib/utils";
 import { AiTierBadge, ConfidenceBadge } from "../_components/Badges";
-import { OfficerLoginCard } from "../_components/OfficerLoginCard";
 import { OfficerShell } from "../_components/OfficerShell";
 
 const PAGE_LIMIT = 25;
 
 export default function AdminAuditPage() {
+  const router = useRouter();
+  const pathname = usePathname();
   const auth = useAuth();
   const effectiveRole = auth.role ?? auth.profile?.role ?? null;
+
+  useEffect(() => {
+    if (!auth.loading && !auth.user) {
+      const target = pathname && pathname.startsWith("/") ? pathname : "/admin/audit";
+      router.replace(`/officer/login?role=admin&next=${encodeURIComponent(target)}`);
+    }
+  }, [auth.loading, auth.user, pathname, router]);
 
   const session: OfficerSession | null = useMemo(() => {
     if (!auth.user || (effectiveRole !== "officer" && effectiveRole !== "admin")) {
@@ -158,25 +167,19 @@ export default function AdminAuditPage() {
     setTotal(0);
   }
 
-  if (auth.loading) {
+  if (auth.loading || !auth.user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink">
-        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm">
-          <Loader2 className="h-5 w-5 animate-spin text-brand-blue" aria-hidden="true" />
-          <p className="text-lg font-medium text-brand-blue">
-            Loading Audit Console...
+      <div
+        aria-busy="true"
+        className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink"
+      >
+        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm dark:border-sky-300/20">
+          <Loader2 className="h-5 w-5 animate-spin text-brand-heading" aria-hidden="true" />
+          <p className="text-lg font-medium text-brand-heading">
+            {auth.loading ? "Loading Audit Console..." : "Redirecting to Admin Sign In..."}
           </p>
         </div>
       </div>
-    );
-  }
-
-  if (!auth.user) {
-    return (
-      <OfficerLoginCard
-        onSignedIn={() => {}}
-        subtitle="Sign in with an Admin account to inspect the Append-Only Immutable Audit Log (Masked)."
-      />
     );
   }
 
@@ -185,7 +188,7 @@ export default function AdminAuditPage() {
       <div className="flex min-h-screen items-center justify-center bg-brand-cream px-4 text-brand-ink">
         <div className="max-w-md space-y-4 rounded-card border border-red-300 bg-brand-surface p-6 text-center shadow-sm">
           <ShieldAlert className="mx-auto h-10 w-10 text-status-danger" aria-hidden="true" />
-          <h1 className="text-xl font-bold text-brand-blue">
+          <h1 className="text-xl font-bold text-brand-heading">
             Admin Role Required
           </h1>
           <p className="text-sm text-brand-ink-muted">
@@ -215,21 +218,21 @@ export default function AdminAuditPage() {
     >
       <section aria-labelledby="audit-heading" className="space-y-5">
         {/* Header card */}
-        <div className="flex flex-col gap-4 rounded-card border border-slate-200 bg-brand-surface p-6 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-4 rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-brand-blue/25 bg-brand-blue/5 px-3 py-1 text-xs font-bold uppercase tracking-wider text-brand-blue">
+            <div className="inline-flex items-center gap-2 rounded-full border border-brand-blue/25 bg-brand-blue/5 px-3 py-1 text-xs font-bold uppercase tracking-wider text-brand-heading dark:border-sky-300/30 dark:bg-sky-400/10">
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               Append-Only Immutable Audit Log (Masked)
             </div>
             <h1
               id="audit-heading"
-              className="mt-2 text-2xl font-bold text-brand-blue"
+              className="mt-2 text-2xl font-bold text-brand-heading"
             >
               Compliance &amp; System Audit Trail
             </h1>
             <p className="mt-1 text-sm text-brand-ink-muted">
               Read-only ledger enforced by database{" "}
-              <code className="rounded bg-slate-100 px-1">
+              <code className="rounded bg-brand-muted px-1">
                 BEFORE UPDATE OR DELETE
               </code>{" "}
               guards. All actor references and metadata are PII-masked.
@@ -253,7 +256,7 @@ export default function AdminAuditPage() {
         {session.role !== "admin" ? (
           <div
             role="alert"
-            className="rounded-card border-2 border-amber-400 bg-brand-saffron-light p-6 text-brand-blue-dark shadow-sm"
+            className="rounded-card border-2 border-amber-400 bg-brand-saffron-light p-6 text-brand-ink shadow-sm"
           >
             <div className="flex items-start gap-3">
               <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
@@ -284,7 +287,7 @@ export default function AdminAuditPage() {
             <form
               onSubmit={handleApplyFilters}
               aria-label="Audit log filters"
-              className="rounded-card border border-slate-200 bg-brand-surface p-5 shadow-sm"
+              className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20"
             >
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 <div>
@@ -300,7 +303,7 @@ export default function AdminAuditPage() {
                     value={actor}
                     onChange={(e) => setActor(e.target.value)}
                     placeholder="e.g. OFF-1042 or USR-"
-                    className="mt-1 min-h-touch w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-sm text-brand-ink"
+                    className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm text-brand-ink dark:border-sky-300/25"
                   />
                 </div>
 
@@ -315,7 +318,7 @@ export default function AdminAuditPage() {
                     id="audit-filter-action"
                     value={action}
                     onChange={(e) => setAction(e.target.value)}
-                    className="mt-1 min-h-touch w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-sm text-brand-ink"
+                    className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm text-brand-ink dark:border-sky-300/25"
                   >
                     <option value="">All Actions</option>
                     {ALL_AUDIT_ACTIONS.map((act) => (
@@ -339,7 +342,7 @@ export default function AdminAuditPage() {
                     value={caseId}
                     onChange={(e) => setCaseId(e.target.value)}
                     placeholder="e.g. case-101"
-                    className="mt-1 min-h-touch w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-sm text-brand-ink"
+                    className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm text-brand-ink dark:border-sky-300/25"
                   />
                 </div>
 
@@ -355,7 +358,7 @@ export default function AdminAuditPage() {
                     type="date"
                     value={fromDate}
                     onChange={(e) => setFromDate(e.target.value)}
-                    className="mt-1 min-h-touch w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-sm text-brand-ink"
+                    className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm text-brand-ink dark:border-sky-300/25"
                   />
                 </div>
 
@@ -371,7 +374,7 @@ export default function AdminAuditPage() {
                     type="date"
                     value={toDate}
                     onChange={(e) => setToDate(e.target.value)}
-                    className="mt-1 min-h-touch w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-sm text-brand-ink"
+                    className="mt-1 min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm text-brand-ink dark:border-sky-300/25"
                   />
                 </div>
               </div>
@@ -380,7 +383,7 @@ export default function AdminAuditPage() {
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-muted"
+                  className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-muted dark:border-sky-300/25"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   Reset
@@ -399,7 +402,7 @@ export default function AdminAuditPage() {
             {error && (
               <div
                 role="alert"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-red-300 bg-status-danger-bg p-5 text-status-danger"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-red-300 bg-status-danger-bg p-5 text-status-danger dark:border-red-500/50"
               >
                 <div className="flex items-center gap-2.5">
                   <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -408,7 +411,7 @@ export default function AdminAuditPage() {
                 <button
                   type="button"
                   onClick={() => void loadAudit()}
-                  className="min-h-touch rounded-control border border-red-400 bg-white px-4 py-2 text-sm font-bold text-status-danger"
+                  className="min-h-touch rounded-control border border-red-400 bg-brand-surface px-4 py-2 text-sm font-bold text-status-danger"
                 >
                   Retry
                 </button>
@@ -420,14 +423,14 @@ export default function AdminAuditPage() {
               <div
                 aria-busy="true"
                 aria-label="Loading masked audit log"
-                className="h-64 animate-pulse rounded-card border border-slate-200 bg-white"
+                className="h-64 animate-pulse rounded-card border border-brand-blue/15 bg-brand-surface dark:border-sky-300/20"
               />
             )}
 
             {/* Empty state */}
             {!loading && !error && events.length === 0 && (
-              <div className="rounded-card border border-slate-200 bg-brand-surface p-10 text-center shadow-sm">
-                <h2 className="text-lg font-bold text-brand-blue">
+              <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-10 text-center shadow-sm dark:border-sky-300/20">
+                <h2 className="text-lg font-bold text-brand-heading">
                   No audit events match your filters
                 </h2>
                 <p className="mt-1 text-sm text-brand-ink-muted">
@@ -438,10 +441,10 @@ export default function AdminAuditPage() {
 
             {/* Audit Table */}
             {!loading && !error && events.length > 0 && (
-              <div className="overflow-hidden rounded-card border border-slate-200 bg-brand-surface shadow-sm">
+              <div className="overflow-hidden rounded-card border border-brand-blue/15 bg-brand-surface shadow-sm dark:border-sky-300/20">
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-sm">
-                    <thead className="border-b border-slate-200 bg-brand-cream text-xs font-bold uppercase tracking-wider text-brand-blue">
+                    <thead className="border-b border-brand-blue/15 bg-brand-cream text-xs font-bold uppercase tracking-wider text-brand-heading dark:border-sky-300/20">
                       <tr>
                         <th className="px-4 py-3">Timestamp</th>
                         <th className="px-4 py-3">Actor (Masked)</th>
@@ -453,7 +456,7 @@ export default function AdminAuditPage() {
                         <th className="px-4 py-3">Masked Metadata Summary</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-brand-blue/10 dark:divide-sky-300/15">
                       {events.map((ev) => {
                         const prefixMap = {
                           user: "USR",
@@ -475,7 +478,7 @@ export default function AdminAuditPage() {
                             <td className="whitespace-nowrap px-4 py-3 text-xs text-brand-ink-muted">
                               {formatShortDateTime(ev.ts)}
                             </td>
-                            <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-brand-blue">
+                            <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-brand-heading">
                               {maskedActor}
                               <span className="ml-1.5 font-sans font-normal text-brand-ink-muted">
                                 ({ev.actorType})
@@ -485,7 +488,7 @@ export default function AdminAuditPage() {
                               {ev.role}
                             </td>
                             <td className="whitespace-nowrap px-4 py-3">
-                              <span className="rounded-md border border-slate-300 bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-brand-ink">
+                              <span className="rounded-md border border-brand-blue/20 bg-brand-muted px-2 py-0.5 font-mono text-xs font-semibold text-brand-ink dark:border-sky-300/20">
                                 {ev.action}
                               </span>
                             </td>
@@ -495,7 +498,7 @@ export default function AdminAuditPage() {
                                   href={`/officer/cases/${encodeURIComponent(
                                     ev.caseId
                                   )}`}
-                                  className="font-semibold text-brand-blue underline hover:text-brand-saffron-dark"
+                                  className="font-semibold text-brand-heading underline hover:text-status-warning"
                                 >
                                   {ev.caseId}
                                 </Link>
@@ -520,10 +523,10 @@ export default function AdminAuditPage() {
                 </div>
 
                 {/* Pagination footer */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-brand-cream px-4 py-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-blue/15 bg-brand-cream px-4 py-3 text-sm dark:border-sky-300/20">
                   <div className="text-brand-ink-muted">
-                    Showing page <strong className="text-brand-blue">{page}</strong>{" "}
-                    of <strong className="text-brand-blue">{totalPages}</strong> (
+                    Showing page <strong className="text-brand-heading">{page}</strong>{" "}
+                    of <strong className="text-brand-heading">{totalPages}</strong> (
                     <strong>{total}</strong> masked events · {PAGE_LIMIT}/page)
                   </div>
 
@@ -532,7 +535,7 @@ export default function AdminAuditPage() {
                       type="button"
                       disabled={page <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      className="inline-flex min-h-touch items-center gap-1 rounded-control border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-brand-blue hover:bg-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-touch items-center gap-1 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-semibold text-brand-heading hover:bg-brand-muted disabled:cursor-not-allowed disabled:opacity-50 dark:border-sky-300/25"
                     >
                       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                       Previous
@@ -543,7 +546,7 @@ export default function AdminAuditPage() {
                       onClick={() =>
                         setPage((p) => Math.min(totalPages, p + 1))
                       }
-                      className="inline-flex min-h-touch items-center gap-1 rounded-control border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-brand-blue hover:bg-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-touch items-center gap-1 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-semibold text-brand-heading hover:bg-brand-muted disabled:cursor-not-allowed disabled:opacity-50 dark:border-sky-300/25"
                     >
                       Next
                       <ChevronRight className="h-4 w-4" aria-hidden="true" />

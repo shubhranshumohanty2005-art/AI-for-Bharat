@@ -53,7 +53,7 @@ export function AssistedModePanel({
           <div>
             <h2
               id="assisted-mode-heading"
-              className="text-xl font-extrabold text-brand-blue"
+              className="text-xl font-extrabold text-brand-heading"
             >
               {ui.assisted.entryTitle}
             </h2>
@@ -63,7 +63,7 @@ export function AssistedModePanel({
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-control border border-brand-blue/20 text-brand-blue hover:bg-brand-muted"
+          className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-control border border-brand-blue/20 text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
           aria-label={ui.assisted.cancelButton}
         >
           <X className="h-5 w-5" aria-hidden="true" />
@@ -74,7 +74,7 @@ export function AssistedModePanel({
         <div>
           <label
             htmlFor="helper-id-input"
-            className="mb-1 block text-sm font-bold text-brand-blue"
+            className="mb-1 block text-sm font-bold text-brand-heading"
           >
             {t(lang, "assisted.helperIdLabel")}
           </label>
@@ -84,14 +84,14 @@ export function AssistedModePanel({
             value={helperId}
             onChange={(e) => setHelperId(e.target.value)}
             placeholder={ui.assisted.helperIdPlaceholder}
-            className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream px-3 py-2 text-base font-medium text-brand-ink focus:border-brand-blue"
+            className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream px-3 py-2 text-base font-medium text-brand-ink focus:border-brand-blue dark:border-sky-300/25"
           />
         </div>
 
         <div>
           <label
             htmlFor="centre-code-input"
-            className="mb-1 block text-sm font-bold text-brand-blue"
+            className="mb-1 block text-sm font-bold text-brand-heading"
           >
             {t(lang, "assisted.centreCodeLabel")}
           </label>
@@ -101,11 +101,11 @@ export function AssistedModePanel({
             value={centreCode}
             onChange={(e) => setCentreCode(e.target.value)}
             placeholder={ui.assisted.centreCodePlaceholder}
-            className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream px-3 py-2 text-base font-medium text-brand-ink focus:border-brand-blue"
+            className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream px-3 py-2 text-base font-medium text-brand-ink focus:border-brand-blue dark:border-sky-300/25"
           />
         </div>
 
-        <label className="flex min-h-touch cursor-pointer items-start gap-3 rounded-control border border-brand-blue/20 bg-brand-cream p-3">
+        <label className="flex min-h-touch cursor-pointer items-start gap-3 rounded-control border border-brand-blue/20 bg-brand-cream p-3 dark:border-sky-300/20">
           <input
             type="checkbox"
             checked={consentChecked}
@@ -129,7 +129,7 @@ export function AssistedModePanel({
         <div className="flex flex-wrap gap-3">
           <button
             type="submit"
-            className="inline-flex min-h-touch min-w-touch flex-1 items-center justify-center gap-2 rounded-control bg-brand-saffron px-5 py-3 text-base font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-brand-surface"
+            className="inline-flex min-h-touch min-w-touch flex-1 items-center justify-center gap-2 rounded-control bg-brand-saffron px-5 py-3 text-base font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-white"
           >
             <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{ui.assisted.startButton}</span>
@@ -137,7 +137,7 @@ export function AssistedModePanel({
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex min-h-touch min-w-touch items-center justify-center gap-2 rounded-control border-2 border-brand-blue/30 bg-brand-surface px-4 py-3 text-base font-bold text-brand-blue hover:bg-brand-muted"
+            className="inline-flex min-h-touch min-w-touch items-center justify-center gap-2 rounded-control border-2 border-brand-blue/30 bg-brand-surface px-4 py-3 text-base font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
           >
             <X className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{ui.assisted.cancelButton}</span>

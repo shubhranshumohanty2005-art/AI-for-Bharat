@@ -4,14 +4,81 @@
 
 :root {
   color-scheme: light;
+  --color-brand-cream: 255 249 240;
+  --color-brand-surface: 255 255 255;
+  --color-brand-muted: 243 237 226;
+  --color-brand-ink: 15 23 42;
+  --color-brand-ink-muted: 71 85 105;
+  --color-brand-heading: 11 42 91;
+  --color-brand-blue: 11 42 91;
+  --color-brand-blue-dark: 7 29 64;
+  --color-brand-blue-light: 22 64 133;
+  --color-brand-saffron: 245 158 11;
+  --color-brand-saffron-dark: 217 119 6;
+  --color-brand-saffron-light: 254 243 199;
+  --color-status-success: 21 128 61;
+  --color-status-success-bg: 220 252 231;
+  --color-status-danger: 185 28 28;
+  --color-status-danger-bg: 254 226 226;
+  --color-status-warning: 180 83 9;
+  --color-status-warning-bg: 254 243 199;
+  --color-status-info: 29 78 216;
+  --color-status-info-bg: 219 234 254;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-brand-cream: 9 19 38;
+  --color-brand-surface: 15 29 54;
+  --color-brand-muted: 23 40 71;
+  --color-brand-ink: 241 245 249;
+  --color-brand-ink-muted: 203 213 225;
+  --color-brand-heading: 147 197 253;
+  --color-brand-blue: 29 78 216;
+  --color-brand-blue-dark: 7 29 64;
+  --color-brand-blue-light: 37 99 235;
+  --color-brand-saffron: 245 158 11;
+  --color-brand-saffron-dark: 217 119 6;
+  --color-brand-saffron-light: 66 43 12;
+  --color-status-success: 74 222 128;
+  --color-status-success-bg: 6 78 59;
+  --color-status-danger: 252 165 165;
+  --color-status-danger-bg: 127 29 29;
+  --color-status-warning: 252 211 77;
+  --color-status-warning-bg: 120 53 15;
+  --color-status-info: 147 197 253;
+  --color-status-info-bg: 30 58 138;
 }
 
 body {
-  background-color: #fff9f0;
-  color: #0f172a;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", "Noto Sans Oriya", sans-serif;
+  background-color: rgb(var(--color-brand-cream));
+  color: rgb(var(--color-brand-ink));
+  font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", "Noto Sans Oriya", sans-serif;
   font-size: 18px;
   line-height: 1.6;
+}
+
+[data-theme="dark"] input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  color-scheme: dark;
+}
+
+/* Preserve contrast for components using legacy brand-blue / brand-surface combinations in dark mode */
+[data-theme="dark"] .text-brand-blue {
+  color: rgb(var(--color-brand-heading));
+}
+
+[data-theme="dark"] .bg-brand-blue.text-brand-surface,
+[data-theme="dark"] .bg-brand-blue .text-brand-surface,
+[data-theme="dark"] .bg-brand-blue-dark.text-brand-surface,
+[data-theme="dark"] .bg-brand-blue-dark .text-brand-surface,
+[data-theme="dark"] .bg-brand-saffron-dark.text-brand-surface {
+  color: #ffffff;
+}
+
+[data-theme="dark"] .bg-brand-saffron-light.text-brand-blue-dark {
+  color: #fde68a;
 }
 
 *:focus-visible {

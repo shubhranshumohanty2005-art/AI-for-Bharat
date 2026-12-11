@@ -36,7 +36,10 @@
 - **Cloud Firestore Persistence (`10` Collections):** Atomic read-before-write transactions (`lib/db/store.ts`), strict `firestore.rules` (deny-by-default, owner/staff scoping, append-only `audit_log`), and 7 composite indexes (`firestore.indexes.json`).
 - **AA-Inspired Granular Consent & One-Tap Withdrawal:** Scope-limited data access (`upi_summary`, `ledger`, `bill_payments`, `bureau_mock`) with atomic profile deletion and case/referral closure on withdrawal (`/api/consent/withdraw`).
 - **Deterministic Scoring + 3-Tier AI Circuit Breaker:** 5-factor cash-flow readiness scoring (`lib/scoring/engine.ts`) with strict pre-LLM PII tokenization (`lib/ai/pii.ts`) and automatic failover: **Groq Llama → NVIDIA NIM → Deterministic Templates**.
-- **Offline-First PWA Queue:** IndexedDB (`idb`) mutation buffer (`lib/offline/queue.ts`) with `Idempotency-Key` deduplication and automatic token refresh on reconnect.
+- **Offline-First PWA Queue & Service Worker (`creditsetu-v2`):** IndexedDB (`idb`) mutation buffer (`lib/offline/queue.ts`) with `Idempotency-Key` deduplication, cache-first static assets, SWR public GET endpoints, strict network-only private APIs, and an interactive "New version available" refresh prompt.
+- **Dark Mode & Design Tokens (`light` / `dark` / `system`):** Deep navy/slate dark theme (`[data-theme="dark"]`) paired with amber accents, WCAG AA-verified contrast (`>= 4.5:1`), zero-FOUC `<head>` initialization script (`THEME_INIT_SCRIPT`), `localStorage` + cookie persistence, and an accessible `ThemeToggle` across landing, auth, borrower, officer, and admin shells.
+- **Role-Aware Landing & Staff Portals:** Signed-out landing shows clear Borrower (`/login`, `/register`), Officer (`/officer/login`), and Admin (`/officer/login?role=admin`) entry cards with zero anonymous `/dashboard` links; signed-in visitors see a single role-aware dashboard CTA + Sign out; direct protected visits redirect with `?next=`.
+- **Caching & Performance Layer:** Unified `lib/cache/index.ts` (`get`/`set`/`del`/`wrap`/tag & prefix invalidation) supporting Upstash Redis (`@upstash/redis`) with bounded in-memory LRU fallback, 250ms timeout + fail-open circuit breaker, Redis atomic rate limiting, SWR client hooks, and `GET /api/health` cache diagnostics.
 - **Human Officer & Compliance Admin Portals:** SLA-tracked officer review queue (`/officer/queue`, `/officer/cases/[id]`), mandatory written decision reasons (`>= 15` chars), and immutable admin audit logs + user management (`/admin/dashboard`, `/officer/audit`).
 
 ---
@@ -74,6 +77,48 @@
                               (Own cases & consents only;            (Officer queue & decisions;            (Read-only audit log
                                IDOR -> 403 forbidden)                 decisions require "officer")           & user status mgmt)
 ```
+
+---
+
+## 2A. Caching & Theming Architecture
+
+```text
++-------------------------------------------------------------------------+
+| Browser Client (ThemeProvider + SWR + Service Worker creditsetu-v2)     |
+| - Theme: <head> inline script sets data-theme before paint (no FOUC)    |
+| - SWR (lib/hooks/useDashboardData.ts): dedupe, focus revalidate, retry  |
+| - SW (public/sw.js):                                                    |
+|   * Static /_next/static/* & /icons/* -> Cache-First (1y immutable)     |
+|   * Public GET (/api/schemes, /manifest.json) -> Stale-While-Revalidate |
+|   * Private /api/* & Authorization headers -> Network-Only (no-store)   |
++-------------------------------------------------------------------------+
+                                    |
+                                    v
++-------------------------------------------------------------------------+
+| Next.js API Routes (lib/cache/index.ts + lib/api/middleware.ts)         |
+| - Private routes: Cache-Control: private, no-store + Vary: Authorization  |
+| - Public GET /api/schemes: unstable_cache + s-maxage=300                |
+| - Cache keys: creditsetu:v1:<scope>:<id> (per-user strictly by uid)     |
+| - Timeout: <= 250ms | Fail-Open Circuit Breaker (3 errors -> 30s open)  |
+|                                                                         |
+|   [Driver A: Upstash Redis (@upstash/redis)]                            |
+|   - Atomic rate limit (INCR + PEXPIRE) + shared cache across instances  |
+|   - Fallback when env absent/unhealthy ---> [Driver B: In-Memory LRU]   |
++-------------------------------------------------------------------------+
+                                    | (miss or mutation invalidation)
+                                    v
++-------------------------------------------------------------------------+
+| Cloud Firestore (lib/db/store.ts)                                       |
+| - Explicit tag/key invalidation on every write transaction              |
+| - select() projections, query limits, batch db.getAll()                 |
++-------------------------------------------------------------------------+
+```
+
+### Enabling Upstash Redis in Production (Optional)
+The app works out-of-the-box with the bounded in-memory LRU fallback (`cache.driver: "memory"`). To share cache and rate-limit counters across serverless instances:
+1. Create a free Redis database at [Upstash Console](https://console.upstash.com/) and copy the **REST URL** and **REST Token**.
+2. Add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in **Vercel → Project Settings → Environment Variables (Production)** (Vercel KV variables `KV_REST_API_URL` / `KV_REST_API_TOKEN` are also accepted).
+3. Redeploy and verify `cache.driver === "redis"` and `cache.ok === true` at `GET /api/health`.
 
 ---
 
@@ -173,6 +218,10 @@ Open [http://localhost:3000](http://localhost:3000) (Landing), [http://localhost
 | `RATE_LIMIT_PER_MIN` | Server | `30` | Sliding-window request limit per IP & user |
 | `SIMULATE_GROQ_FAIL` / `SIMULATE_NVIDIA_FAIL` | Server | `false` | Failure-drill simulation toggles |
 | `OFFICER_SLA_HOURS` | Server | `24` | Case review SLA window (hours) |
+| `UPSTASH_REDIS_REST_URL` | Server (Opt) | `https://...upstash.io` | Upstash Redis REST URL (`KV_REST_API_URL` also accepted) |
+| `UPSTASH_REDIS_REST_TOKEN` | Server (Opt) | — | Upstash Redis REST token (`KV_REST_API_TOKEN` also accepted) |
+| `CACHE_ENABLED` | Server (Opt) | `true` | Enable/disable server response & query cache |
+| `CACHE_DEFAULT_TTL_SECONDS` | Server (Opt) | `30` | Default cache TTL in seconds |
 
 ---
 
@@ -268,6 +317,8 @@ npx tsx scripts/migrate-from-postgres.ts --input path/to/postgres-export.json
 | `401 errors.firebase_not_configured` | Missing Admin credentials locally or in production | Set `USE_FIREBASE_EMULATOR=true` locally in `.env.local` (non-Vercel dev), or configure `FIREBASE_SERVICE_ACCOUNT_PATH` / `FIREBASE_ADMIN_*` |
 | `403 FORBIDDEN` right after `set-role` | Client holds stale ID token | Sign out and sign back in or call `getIdToken(true)` |
 | `FAILED_PRECONDITION: index required` in Cloud Firestore | Composite indexes not deployed or still building | Run `firebase deploy --only firestore:indexes --project ai-for-bharat-8dee3` and wait ~1–2 min for index build completion |
+| Stale dashboard or officer queue data after a write | Multi-instance memory cache TTL (20–30s) or SWR client cache | Mutations call `cache.del`/`invalidateTag` on the active instance; enable Upstash Redis (`UPSTASH_REDIS_REST_*`) for cross-instance invalidation, or click Refresh / focus window for SWR revalidation |
+| `cache.driver: "memory"` when Redis was expected | `UPSTASH_REDIS_REST_URL`/`TOKEN` missing, `CACHE_ENABLED=false`, or Redis circuit breaker tripped | Check Vercel Production env vars, inspect `GET /api/health` `cache` status, and confirm Upstash database is reachable within 250ms |
 | Windows `ERR_DLOPEN_FAILED` on Rollup | Windows Application Control blocks native `.node` addon | Handled automatically via `@rollup/wasm-node` override in `package.json` |
 
 ---

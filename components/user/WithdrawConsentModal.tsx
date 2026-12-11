@@ -29,7 +29,7 @@ export function WithdrawConsentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-brand-ink/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="withdraw-modal-title"
@@ -42,7 +42,7 @@ export function WithdrawConsentModal({
           <div>
             <h2
               id="withdraw-modal-title"
-              className="text-xl font-extrabold text-brand-blue"
+              className="text-xl font-extrabold text-brand-heading"
             >
               {t(lang, "withdraw.title")}
             </h2>
@@ -56,7 +56,7 @@ export function WithdrawConsentModal({
           <button
             type="button"
             onClick={onConfirm}
-            className="inline-flex min-h-touch min-w-touch flex-1 items-center justify-center gap-2 rounded-control bg-status-danger px-4 py-3 text-base font-bold text-brand-surface hover:opacity-95"
+            className="inline-flex min-h-touch min-w-touch flex-1 items-center justify-center gap-2 rounded-control bg-red-700 px-4 py-3 text-base font-bold text-white hover:bg-red-800 dark:bg-red-600 dark:hover:bg-red-700"
           >
             <XCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{t(lang, "withdraw.confirmBtn")}</span>
@@ -64,7 +64,7 @@ export function WithdrawConsentModal({
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex min-h-touch min-w-touch flex-1 items-center justify-center gap-2 rounded-control border-2 border-brand-blue/30 bg-brand-surface px-4 py-3 text-base font-bold text-brand-blue hover:bg-brand-muted"
+            className="inline-flex min-h-touch min-w-touch flex-1 items-center justify-center gap-2 rounded-control border-2 border-brand-blue/30 bg-brand-surface px-4 py-3 text-base font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
           >
             <X className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{t(lang, "withdraw.cancelBtn")}</span>
@@ -92,7 +92,7 @@ export function WithdrawnConfirmationCard({
       <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-status-success-bg text-status-success">
         <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
       </div>
-      <h1 className="mt-4 text-2xl font-extrabold text-brand-blue">
+      <h1 className="mt-4 text-2xl font-extrabold text-brand-heading">
         {t(lang, "withdraw.successTitle")}
       </h1>
       <p className="mt-2 text-base text-brand-ink-muted">
@@ -101,7 +101,7 @@ export function WithdrawnConfirmationCard({
       <button
         type="button"
         onClick={onStartFresh}
-        className="mt-6 inline-flex min-h-touch min-w-touch items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3 text-base font-bold text-brand-surface hover:bg-brand-blue-dark"
+        className="mt-6 inline-flex min-h-touch min-w-touch items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3 text-base font-bold text-white hover:bg-brand-blue-dark"
       >
         <RotateCcw className="h-5 w-5 shrink-0" aria-hidden="true" />
         <span>{ui.withdraw.startFreshButton}</span>

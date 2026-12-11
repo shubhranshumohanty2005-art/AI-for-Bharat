@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -35,7 +36,6 @@ import {
   LiveSlaBadge,
   StatusPill,
 } from "../_components/Badges";
-import { OfficerLoginCard } from "../_components/OfficerLoginCard";
 import { OfficerShell } from "../_components/OfficerShell";
 
 const FILTER_OPTIONS: ReadonlyArray<{
@@ -69,8 +69,15 @@ const FILTER_OPTIONS: ReadonlyArray<{
 ];
 
 export default function OfficerQueuePage() {
+  const router = useRouter();
   const auth = useAuth();
   const effectiveRole = auth.role ?? auth.profile?.role ?? null;
+
+  useEffect(() => {
+    if (!auth.loading && !auth.user) {
+      router.replace("/officer/login?next=/officer/queue");
+    }
+  }, [auth.loading, auth.user, router]);
 
   const session: OfficerSession | null = useMemo(() => {
     if (!auth.user || (effectiveRole !== "officer" && effectiveRole !== "admin")) {
@@ -150,21 +157,20 @@ export default function OfficerQueuePage() {
     });
   }, [cases, searchQuery]);
 
-  if (auth.loading) {
+  if (auth.loading || !auth.user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink">
-        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm">
-          <Loader2 className="h-5 w-5 animate-spin text-brand-blue" aria-hidden="true" />
-          <p className="text-lg font-medium text-brand-blue">
-            Loading Referral Queue...
+      <div
+        aria-busy="true"
+        className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink"
+      >
+        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm dark:border-sky-300/20">
+          <Loader2 className="h-5 w-5 animate-spin text-brand-heading" aria-hidden="true" />
+          <p className="text-lg font-medium text-brand-heading">
+            {auth.loading ? "Loading Referral Queue..." : "Redirecting to Officer Sign In..."}
           </p>
         </div>
       </div>
     );
-  }
-
-  if (!auth.user) {
-    return <OfficerLoginCard onSignedIn={() => {}} />;
   }
 
   if (!session) {
@@ -172,7 +178,7 @@ export default function OfficerQueuePage() {
       <div className="flex min-h-screen items-center justify-center bg-brand-cream px-4 text-brand-ink">
         <div className="max-w-md space-y-4 rounded-card border border-red-300 bg-brand-surface p-6 text-center shadow-sm">
           <ShieldAlert className="mx-auto h-10 w-10 text-status-danger" aria-hidden="true" />
-          <h1 className="text-xl font-bold text-brand-blue">
+          <h1 className="text-xl font-bold text-brand-heading">
             Officer or Admin Role Required
           </h1>
           <p className="text-sm text-brand-ink-muted">
@@ -189,7 +195,7 @@ export default function OfficerQueuePage() {
             </button>
             <Link
               href="/dashboard"
-              className="inline-flex min-h-touch items-center rounded-control border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-brand-blue hover:bg-brand-muted"
+              className="inline-flex min-h-touch items-center rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-semibold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
             >
               Borrower Dashboard
             </Link>
@@ -208,18 +214,18 @@ export default function OfficerQueuePage() {
     >
       <section aria-labelledby="queue-heading" className="space-y-5">
         {/* Top summary & controls */}
-        <div className="flex flex-col gap-4 rounded-card border border-slate-200 bg-brand-surface p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-4 rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1
               id="queue-heading"
-              className="text-2xl font-bold text-brand-blue"
+              className="text-2xl font-bold text-brand-heading"
             >
               Officer Referral Queue
             </h1>
             <p className="mt-1 text-sm text-brand-ink-muted">
               Escalated thin-file cases sorted by SLA urgency and confidence. All
               borrower identifiers are masked (
-              <code className="rounded bg-slate-100 px-1">USR-XXXX</code>).
+              <code className="rounded bg-brand-muted px-1">USR-XXXX</code>).
             </p>
           </div>
 
@@ -235,7 +241,7 @@ export default function OfficerQueuePage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search ID, USR, persona..."
                 aria-label="Search queue cases"
-                className="min-h-touch w-full rounded-control border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm text-brand-ink sm:w-56"
+                className="min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface py-2 pl-9 pr-3 text-sm text-brand-ink dark:border-sky-300/25 sm:w-56"
               />
             </div>
 
@@ -245,7 +251,7 @@ export default function OfficerQueuePage() {
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-ink"
               >
                 <ArrowUpDown
-                  className="h-4 w-4 text-brand-blue"
+                  className="h-4 w-4 text-brand-heading"
                   aria-hidden="true"
                 />
                 Sort by
@@ -254,7 +260,7 @@ export default function OfficerQueuePage() {
                 id="queue-sort-select"
                 value={sort}
                 onChange={(e) => setSort(e.target.value as QueueSort)}
-                className="min-h-touch rounded-control border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-brand-ink"
+                className="min-h-touch rounded-control border border-brand-blue/25 bg-brand-surface px-3.5 py-2 text-sm font-semibold text-brand-ink dark:border-sky-300/25"
               >
                 <option value="priority">
                   Priority (Escalated &amp; SLA Breached First)
@@ -264,7 +270,7 @@ export default function OfficerQueuePage() {
             </div>
 
             <div
-              className="inline-flex rounded-control border border-slate-300 bg-white p-0.5"
+              className="inline-flex rounded-control border border-brand-blue/25 bg-brand-surface p-0.5 dark:border-sky-300/25"
               role="group"
               aria-label="Queue layout view"
             >
@@ -300,7 +306,7 @@ export default function OfficerQueuePage() {
               type="button"
               onClick={() => void loadQueue()}
               disabled={loading}
-              className="inline-flex min-h-touch items-center gap-2 rounded-control border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-brand-blue transition hover:bg-brand-muted disabled:opacity-50"
+              className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-semibold text-brand-heading transition hover:bg-brand-muted disabled:opacity-50 dark:border-sky-300/25"
             >
               <RefreshCw
                 className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -332,8 +338,8 @@ export default function OfficerQueuePage() {
                   active
                     ? "border-brand-blue bg-brand-blue text-white shadow-sm"
                     : opt.id === "sla_overdue" && count > 0
-                    ? "border-red-300 bg-status-danger-bg text-status-danger hover:bg-red-100"
-                    : "border-slate-300 bg-brand-surface text-brand-ink hover:bg-brand-muted"
+                    ? "border-red-300 bg-status-danger-bg text-status-danger hover:opacity-90 dark:border-red-500/50"
+                    : "border-brand-blue/20 bg-brand-surface text-brand-ink hover:bg-brand-muted dark:border-sky-300/20"
                 }`}
               >
                 <span>{opt.label}</span>
@@ -341,7 +347,7 @@ export default function OfficerQueuePage() {
                   className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                     active
                       ? "bg-brand-saffron text-brand-blue-dark"
-                      : "bg-slate-200 text-brand-ink"
+                      : "bg-brand-muted text-brand-ink"
                   }`}
                 >
                   {count}
@@ -370,7 +376,7 @@ export default function OfficerQueuePage() {
             <button
               type="button"
               onClick={() => void loadQueue()}
-              className="min-h-touch rounded-control border border-red-400 bg-white px-4 py-2 text-sm font-bold text-status-danger hover:bg-red-50"
+              className="min-h-touch rounded-control border border-red-400 bg-brand-surface px-4 py-2 text-sm font-bold text-status-danger hover:bg-brand-muted"
             >
               Retry
             </button>
@@ -387,7 +393,7 @@ export default function OfficerQueuePage() {
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="h-28 animate-pulse rounded-card border border-slate-200 bg-white/80 p-5"
+                className="h-28 animate-pulse rounded-card border border-brand-blue/15 bg-brand-surface/80 p-5 dark:border-sky-300/20"
               />
             ))}
           </div>
@@ -395,12 +401,12 @@ export default function OfficerQueuePage() {
 
         {/* Empty state */}
         {!loading && !error && visibleCases.length === 0 && (
-          <div className="rounded-card border border-slate-200 bg-brand-surface p-10 text-center shadow-sm">
+          <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-10 text-center shadow-sm dark:border-sky-300/20">
             <Inbox
               className="mx-auto h-10 w-10 text-brand-ink-muted"
               aria-hidden="true"
             />
-            <h2 className="mt-3 text-xl font-bold text-brand-blue">
+            <h2 className="mt-3 text-xl font-bold text-brand-heading">
               No cases match this filter
             </h2>
             <p className="mt-1 text-sm text-brand-ink-muted">
@@ -425,10 +431,10 @@ export default function OfficerQueuePage() {
 
         {/* Table View */}
         {!loading && !error && visibleCases.length > 0 && viewMode === "table" && (
-          <div className="overflow-hidden rounded-card border border-slate-200 bg-brand-surface shadow-sm">
+          <div className="overflow-hidden rounded-card border border-brand-blue/15 bg-brand-surface shadow-sm dark:border-sky-300/20">
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
-                <thead className="border-b border-slate-200 bg-brand-cream text-xs font-bold uppercase tracking-wider text-brand-blue">
+                <thead className="border-b border-brand-blue/15 bg-brand-cream text-xs font-bold uppercase tracking-wider text-brand-heading dark:border-sky-300/20">
                   <tr>
                     <th className="px-4 py-3">Case ID</th>
                     <th className="px-4 py-3">Persona</th>
@@ -441,7 +447,7 @@ export default function OfficerQueuePage() {
                     <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-brand-blue/10 dark:divide-sky-300/15">
                   {visibleCases.map((c) => {
                     const hasScore =
                       c.profile &&
@@ -454,7 +460,7 @@ export default function OfficerQueuePage() {
                         className="align-middle transition hover:bg-brand-cream/60"
                       >
                         <td className="whitespace-nowrap px-4 py-3">
-                          <div className="font-mono text-xs font-bold text-brand-blue">
+                          <div className="font-mono text-xs font-bold text-brand-heading">
                             {c.id}
                           </div>
                           <div className="text-xs font-semibold text-brand-ink-muted">
@@ -476,9 +482,9 @@ export default function OfficerQueuePage() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           {hasScore ? (
-                            <span className="font-bold text-brand-blue">
+                            <span className="font-bold text-brand-heading">
                               {c.profile!.score}/100 ·{" "}
-                              <span className="text-brand-saffron-dark">
+                              <span className="text-status-warning">
                                 {formatBandLabel(c.profile!.band)}
                               </span>
                             </span>
@@ -542,16 +548,16 @@ export default function OfficerQueuePage() {
                 <article
                   key={c.id}
                   role="listitem"
-                  className="rounded-card border border-slate-200 bg-brand-surface p-5 shadow-sm transition hover:border-brand-blue/40"
+                  className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm transition hover:border-brand-blue/40 dark:border-sky-300/20 dark:hover:border-sky-300/40"
                 >
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     {/* Left metadata */}
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="text-lg font-bold text-brand-blue">
+                        <span className="text-lg font-bold text-brand-heading">
                           {c.maskedUserRef}
                         </span>
-                        <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-brand-ink-muted">
+                        <span className="rounded bg-brand-muted px-2 py-0.5 font-mono text-xs text-brand-ink-muted">
                           {c.id}
                         </span>
                         <span className="rounded bg-brand-cream px-2 py-0.5 text-xs font-semibold text-brand-ink">
@@ -592,15 +598,15 @@ export default function OfficerQueuePage() {
                     </div>
 
                     {/* Right score + CTA */}
-                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-3 lg:border-t-0 lg:pt-0">
-                      <div className="rounded-control border border-slate-200 bg-brand-cream px-4 py-2.5 text-left lg:text-right">
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-brand-blue/10 pt-3 dark:border-sky-300/15 lg:border-t-0 lg:pt-0">
+                      <div className="rounded-control border border-brand-blue/15 bg-brand-cream px-4 py-2.5 text-left dark:border-sky-300/20 lg:text-right">
                         <div className="text-xs font-semibold uppercase tracking-wide text-brand-ink-muted">
                           Readiness Score
                         </div>
                         {hasScore ? (
-                          <div className="text-lg font-bold text-brand-blue">
+                          <div className="text-lg font-bold text-brand-heading">
                             {c.profile!.score}/100{" "}
-                            <span className="text-sm font-semibold text-brand-saffron-dark">
+                            <span className="text-sm font-semibold text-status-warning">
                               · {formatBandLabel(c.profile!.band)}
                             </span>
                           </div>

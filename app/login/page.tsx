@@ -27,10 +27,23 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { GoogleAuthDivider, GoogleButton } from "@/components/auth/GoogleButton";
 
+function resolveSafeBorrowerNext(nextParam: string | null): string {
+  if (!nextParam) return "/dashboard";
+  const trimmed = nextParam.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+    return "/dashboard";
+  }
+  return trimmed;
+}
+
 function LoginFormInner() {
   const router = useRouter();
-  const _searchParams = useSearchParams();
+  const searchParams = useSearchParams();
+  const safeNext = resolveSafeBorrowerNext(searchParams.get("next"));
   const {
+    user: authUser,
+    role: authRole,
+    loading: authLoading,
     signIn,
     signInWithGoogle,
     sendPasswordReset,
@@ -58,6 +71,19 @@ function LoginFormInner() {
   }, []);
 
   useEffect(() => {
+    if (
+      !authLoading &&
+      authUser &&
+      authRole === "user" &&
+      searchParams.get("next") &&
+      !loading &&
+      !googleLoading
+    ) {
+      router.replace(safeNext);
+    }
+  }, [authLoading, authUser, authRole, searchParams, loading, googleLoading, router, safeNext]);
+
+  useEffect(() => {
     if (!googleRedirectResult) return;
     consumeGoogleRedirectResult();
     if (googleRedirectResult.role === "admin") {
@@ -65,9 +91,9 @@ function LoginFormInner() {
     } else if (googleRedirectResult.role === "officer") {
       router.push("/officer/dashboard");
     } else {
-      router.push("/dashboard");
+      router.push(safeNext);
     }
-  }, [googleRedirectResult, consumeGoogleRedirectResult, router]);
+  }, [googleRedirectResult, consumeGoogleRedirectResult, router, safeNext]);
 
   useEffect(() => {
     if (pendingGoogleLink?.email && !email) {
@@ -132,7 +158,7 @@ function LoginFormInner() {
       await signIn(trimmedEmail, password);
       saveUiPreferences({ preferredLang: lang });
       await applyAssistedAfterSignIn(assistedConfig);
-      router.push("/dashboard");
+      router.push(safeNext);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed.");
     } finally {
@@ -188,7 +214,7 @@ function LoginFormInner() {
       } else if (outcome.role === "officer") {
         router.push("/officer/dashboard");
       } else {
-        router.push("/dashboard");
+        router.push(safeNext);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google sign-in failed.");
@@ -199,7 +225,7 @@ function LoginFormInner() {
 
   return (
     <AuthShell lang={lang} onLangChange={setLang}>
-      <h2 className="text-2xl font-black text-brand-blue">{copy.auth.loginHeading}</h2>
+      <h2 className="text-2xl font-black text-brand-heading">{copy.auth.loginHeading}</h2>
       <p className="mt-1 text-sm text-brand-ink-muted">{copy.auth.loginSubtitle}</p>
 
       {(error || authError) && (
@@ -214,7 +240,7 @@ function LoginFormInner() {
       {pendingGoogleLink && (
         <div
           role="status"
-          className="mt-4 rounded-control border border-brand-saffron-dark/40 bg-brand-saffron-light/60 px-4 py-3 text-xs font-bold text-brand-blue-dark"
+          className="mt-4 rounded-control border border-status-warning/40 bg-status-warning-bg px-4 py-3 text-xs font-bold text-status-warning"
         >
           {copy.auth.linkGoogleBanner}
         </div>
@@ -240,7 +266,7 @@ function LoginFormInner() {
         <GoogleAuthDivider lang={lang} />
         <form onSubmit={handleEmailSignIn} className="space-y-4">
           <div>
-            <label htmlFor="login-email" className="block text-sm font-bold text-brand-blue">
+            <label htmlFor="login-email" className="block text-sm font-bold text-brand-heading">
               Email Address
             </label>
             <div className="relative mt-1">
@@ -256,21 +282,21 @@ function LoginFormInner() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-white py-2 pl-10 pr-4 text-base font-semibold text-brand-ink"
+                className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-brand-surface py-2 pl-10 pr-4 text-base font-semibold text-brand-ink dark:border-sky-300/25"
               />
             </div>
           </div>
 
           <div>
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor="login-password" className="block text-sm font-bold text-brand-blue">
+              <label htmlFor="login-password" className="block text-sm font-bold text-brand-heading">
                 Password
               </label>
               <button
                 type="button"
                 disabled={resetLoading}
                 onClick={() => void handleForgotPassword()}
-                className="text-xs font-extrabold text-brand-blue underline hover:text-brand-blue-dark disabled:opacity-60"
+                className="text-xs font-extrabold text-brand-heading underline hover:opacity-80 disabled:opacity-60"
               >
                 {resetLoading ? "Sending reset..." : "Forgot Password?"}
               </button>
@@ -289,7 +315,7 @@ function LoginFormInner() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-white py-2 pl-10 pr-4 text-base font-semibold text-brand-ink"
+                className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-brand-surface py-2 pl-10 pr-4 text-base font-semibold text-brand-ink dark:border-sky-300/25"
               />
             </div>
           </div>
@@ -307,23 +333,23 @@ function LoginFormInner() {
       </div>
 
       {/* Assisted Mode */}
-      <div className="mt-5 rounded-control border border-brand-blue/15 bg-brand-cream p-4">
+      <div className="mt-5 rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="flex items-center gap-2 text-sm font-bold text-brand-blue">
-            <UserCheck className="h-4 w-4 text-brand-saffron-dark" aria-hidden="true" />
+          <span className="flex items-center gap-2 text-sm font-bold text-brand-heading">
+            <UserCheck className="h-4 w-4 text-status-warning" aria-hidden="true" />
             {copy.auth.assistedPrompt}
           </span>
           <button
             type="button"
             onClick={() => setShowAssisted((s) => !s)}
             aria-expanded={showAssisted}
-            className="text-xs font-extrabold text-brand-blue underline"
+            className="text-xs font-extrabold text-brand-heading underline"
           >
             {showAssisted ? "Hide" : copy.auth.assistedBtn}
           </button>
         </div>
         {showAssisted && (
-          <div className="mt-3 space-y-3 border-t border-brand-blue/10 pt-3">
+          <div className="mt-3 space-y-3 border-t border-brand-blue/10 pt-3 dark:border-sky-300/15">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <input
                 type="text"
@@ -331,7 +357,7 @@ function LoginFormInner() {
                 value={helperId}
                 onChange={(e) => setHelperId(e.target.value)}
                 placeholder="Helper ID (CSC-OD-104)"
-                className="min-h-touch rounded-control border border-brand-blue/25 bg-white px-3 py-2 text-sm font-semibold"
+                className="min-h-touch rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm font-semibold text-brand-ink dark:border-sky-300/25"
               />
               <input
                 type="text"
@@ -339,7 +365,7 @@ function LoginFormInner() {
                 value={centreCode}
                 onChange={(e) => setCentreCode(e.target.value)}
                 placeholder="Centre Code (CUTTACK-09)"
-                className="min-h-touch rounded-control border border-brand-blue/25 bg-white px-3 py-2 text-sm font-semibold"
+                className="min-h-touch rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm font-semibold text-brand-ink dark:border-sky-300/25"
               />
             </div>
             <label className="flex cursor-pointer items-start gap-2.5 text-xs font-semibold text-brand-ink">
@@ -359,17 +385,17 @@ function LoginFormInner() {
 
       <p className="mt-5 text-center text-sm text-brand-ink-muted">
         {copy.auth.registerLinkPrompt}{" "}
-        <Link href="/register" className="font-extrabold text-brand-blue underline">
+        <Link href="/register" className="font-extrabold text-brand-heading underline">
           {copy.auth.registerLinkText}
         </Link>
       </p>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-control border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
-        <span className="flex items-center gap-1.5 font-semibold text-slate-600">
-          <ShieldCheck className="h-4 w-4 text-brand-blue" aria-hidden="true" />
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-control border border-brand-blue/15 bg-brand-muted px-4 py-3 text-xs dark:border-sky-300/20">
+        <span className="flex items-center gap-1.5 font-semibold text-brand-ink-muted">
+          <ShieldCheck className="h-4 w-4 text-brand-heading" aria-hidden="true" />
           {copy.auth.officerSeparateNote}
         </span>
-        <Link href="/officer/login" className="inline-flex items-center gap-1 font-extrabold text-brand-blue underline">
+        <Link href="/officer/login" className="inline-flex items-center gap-1 font-extrabold text-brand-heading underline">
           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
           {copy.auth.officerLinkText}
         </Link>

@@ -6,11 +6,7 @@ import {
   type Auth,
 } from "firebase/auth";
 import type { Lang } from "@/lib/contracts";
-import {
-  connectFirestoreEmulator,
-  getFirestore,
-  type Firestore,
-} from "firebase/firestore";
+import type { Firestore } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -137,9 +133,12 @@ export function getFirebaseAuth(): Auth {
 }
 
 /**
- * Returns the singleton Firestore instance, connecting to the local Firestore Emulator once if enabled.
+ * Lazily returns the singleton Firestore instance, connecting to the local Firestore Emulator once if enabled.
  */
-export function getFirebaseDb(): Firestore {
+export async function getFirebaseDb(): Promise<Firestore> {
+  const { connectFirestoreEmulator, getFirestore } = await import(
+    "firebase/firestore"
+  );
   const db = getFirestore(getFirebaseApp());
   if (shouldUseClientEmulators() && !firestoreEmulatorConnected) {
     firestoreEmulatorConnected = true;

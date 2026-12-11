@@ -3,7 +3,11 @@ import { z } from "zod";
 import type { AuditAction } from "@/lib/contracts";
 import { queryAuditEvents } from "@/lib/audit/logger";
 import { requireAuth } from "@/lib/auth/session";
-import { enforceRateLimit, handleRouteError } from "@/lib/api/middleware";
+import {
+  PRIVATE_NO_STORE_HEADERS,
+  enforceRateLimit,
+  handleRouteError,
+} from "@/lib/api/middleware";
 
 export const runtime = "nodejs";
 
@@ -72,7 +76,10 @@ export async function GET(req: Request) {
       limit: parsed.data.limit,
     });
 
-    return NextResponse.json(result, { status: 200 });
+    return NextResponse.json(result, {
+      status: 200,
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
   } catch (err) {
     return handleRouteError(err);
   }

@@ -39,6 +39,24 @@ export const COLLECTIONS = {
   rateLimits: "rate_limits",
 } as const;
 
+export const USER_PROJECTION_FIELDS = [
+  "id",
+  "role",
+  "maskedRef",
+  "preferredLang",
+  "personaRef",
+  "fullName",
+  "mobile",
+  "userCategory",
+  "email",
+  "authProvider",
+  "providers",
+  "emailVerified",
+  "status",
+  "createdAt",
+  "updatedAt",
+] as const;
+
 export const ALL_COLLECTION_NAMES: readonly string[] = [
   COLLECTIONS.users,
   COLLECTIONS.helpers,

@@ -116,10 +116,10 @@ export function ConsentScreen({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm">
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-extrabold text-brand-blue">
+            <h1 className="text-2xl font-extrabold text-brand-heading">
               {t(lang, "consent.title")}
             </h1>
             <p className="mt-1 text-base text-brand-ink-muted">
@@ -130,7 +130,7 @@ export function ConsentScreen({
             type="button"
             onClick={handleReadAloud}
             aria-pressed={isReading}
-            className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control border-2 border-brand-blue bg-brand-cream px-4 py-2.5 text-sm font-extrabold text-brand-blue hover:bg-brand-muted"
+            className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control border-2 border-brand-blue bg-brand-cream px-4 py-2.5 text-sm font-extrabold text-brand-heading hover:bg-brand-muted dark:border-sky-300/40"
           >
             {isReading ? (
               <VolumeX className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -145,8 +145,8 @@ export function ConsentScreen({
 
         {/* Plain-Language Consent Disclosures */}
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5">
-            <h2 className="flex items-center gap-2 text-sm font-extrabold text-brand-blue">
+          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 dark:border-sky-300/20">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-brand-heading">
               <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t(lang, "consent.dataTypesLabel")}</span>
             </h2>
@@ -155,8 +155,8 @@ export function ConsentScreen({
             </p>
           </div>
 
-          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5">
-            <h2 className="flex items-center gap-2 text-sm font-extrabold text-brand-blue">
+          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 dark:border-sky-300/20">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-brand-heading">
               <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t(lang, "consent.purposeLabel")}</span>
             </h2>
@@ -165,8 +165,8 @@ export function ConsentScreen({
             </p>
           </div>
 
-          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5">
-            <h2 className="flex items-center gap-2 text-sm font-extrabold text-brand-blue">
+          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 dark:border-sky-300/20">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-brand-heading">
               <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t(lang, "consent.retentionLabel")}</span>
             </h2>
@@ -176,8 +176,8 @@ export function ConsentScreen({
             </p>
           </div>
 
-          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5">
-            <h2 className="flex items-center gap-2 text-sm font-extrabold text-brand-blue">
+          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 dark:border-sky-300/20">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-brand-heading">
               <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t(lang, "consent.whoCanSeeLabel")}</span>
             </h2>
@@ -188,7 +188,7 @@ export function ConsentScreen({
         </div>
 
         {/* Validity Window */}
-        <div className="mt-3 flex items-center gap-2.5 rounded-control border border-brand-blue/20 bg-status-info-bg px-4 py-2.5 text-sm font-bold text-brand-blue">
+        <div className="mt-3 flex items-center gap-2.5 rounded-control border border-status-info/30 bg-status-info-bg px-4 py-2.5 text-sm font-bold text-status-info">
           <CalendarClock className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>
             {ui.consent.validityTitle}: {validityWindowText}
@@ -199,11 +199,11 @@ export function ConsentScreen({
       {/* Granular Scope Toggles */}
       <section
         aria-labelledby="consent-scopes-heading"
-        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm"
+        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20"
       >
         <h2
           id="consent-scopes-heading"
-          className="text-lg font-extrabold text-brand-blue"
+          className="text-lg font-extrabold text-brand-heading"
         >
           {ui.consent.scopesTitle}
         </h2>
@@ -220,12 +220,12 @@ export function ConsentScreen({
                 onClick={() => toggleScope(scope)}
                 className={`flex min-h-touch w-full items-start justify-between gap-3 rounded-control border-2 p-4 text-left transition-colors ${
                   enabled
-                    ? "border-brand-blue bg-brand-blue/5"
-                    : "border-brand-blue/20 bg-brand-cream"
+                    ? "border-brand-blue bg-brand-blue/10 dark:border-sky-400 dark:bg-sky-400/10"
+                    : "border-brand-blue/20 bg-brand-cream dark:border-sky-300/20"
                 }`}
               >
                 <div className="space-y-0.5">
-                  <span className="block text-base font-extrabold text-brand-blue">
+                  <span className="block text-base font-extrabold text-brand-heading">
                     {t(lang, `consent.scopes.${scope}.label`)}
                   </span>
                   <span className="block text-sm text-brand-ink-muted">
@@ -264,7 +264,7 @@ export function ConsentScreen({
           type="button"
           disabled={isSubmitting}
           onClick={handleAgree}
-          className="mt-5 inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3.5 text-base font-extrabold text-brand-surface hover:bg-brand-blue-dark disabled:opacity-60"
+          className="mt-5 inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3.5 text-base font-extrabold text-white hover:bg-brand-blue-dark disabled:opacity-60"
         >
           <span>{t(lang, "consent.confirmCta")}</span>
           <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />

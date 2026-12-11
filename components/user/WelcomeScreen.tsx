@@ -143,8 +143,8 @@ export function WelcomeScreen({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm">
-        <h1 className="text-2xl font-extrabold text-brand-blue">
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20">
+        <h1 className="text-2xl font-extrabold text-brand-heading">
           {t(lang, "welcome.title")}
         </h1>
         <p className="mt-2 text-base text-brand-ink-muted">
@@ -153,10 +153,10 @@ export function WelcomeScreen({
 
         {/* Assisted Mode Entry */}
         {!assistedSession?.active && !showAssistedForm && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-brand-saffron-dark/40 bg-brand-saffron-light p-3.5">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-status-warning/40 bg-brand-saffron-light p-3.5">
             <div className="flex items-center gap-2.5 text-sm font-semibold text-brand-ink">
               <UserCheck
-                className="h-5 w-5 shrink-0 text-brand-blue"
+                className="h-5 w-5 shrink-0 text-brand-heading"
                 aria-hidden="true"
               />
               <span>{ui.assisted.entryDesc}</span>
@@ -164,7 +164,7 @@ export function WelcomeScreen({
             <button
               type="button"
               onClick={() => setShowAssistedForm(true)}
-              className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control bg-brand-saffron px-4 py-2 text-sm font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-brand-surface"
+              className="inline-flex min-h-touch min-w-touch items-center gap-2 rounded-control bg-brand-saffron px-4 py-2 text-sm font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-white"
             >
               <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{ui.assisted.openButton}</span>
@@ -187,11 +187,11 @@ export function WelcomeScreen({
       {/* 1. Language Selection */}
       <section
         aria-labelledby="lang-select-heading"
-        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm"
+        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20"
       >
         <h2
           id="lang-select-heading"
-          className="flex items-center gap-2 text-lg font-extrabold text-brand-blue"
+          className="flex items-center gap-2 text-lg font-extrabold text-brand-heading"
         >
           <Globe className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>{t(lang, "lang.select")}</span>
@@ -207,8 +207,8 @@ export function WelcomeScreen({
                 aria-pressed={active}
                 className={`flex min-h-touch items-center justify-between rounded-control border-2 px-4 py-3 text-base font-extrabold transition-colors ${
                   active
-                    ? "border-brand-blue bg-brand-blue text-brand-surface"
-                    : "border-brand-blue/25 bg-brand-cream text-brand-blue hover:bg-brand-muted"
+                    ? "border-brand-blue bg-brand-blue text-white"
+                    : "border-brand-blue/25 bg-brand-cream text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
                 }`}
               >
                 <span>{ui.languageButtons[code]}</span>
@@ -222,11 +222,11 @@ export function WelcomeScreen({
       {/* 2. All 8 Cash-Flow Reference Profiles */}
       <section
         aria-labelledby="persona-select-heading"
-        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm"
+        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20"
       >
         <h2
           id="persona-select-heading"
-          className="flex items-center gap-2 text-lg font-extrabold text-brand-blue"
+          className="flex items-center gap-2 text-lg font-extrabold text-brand-heading"
         >
           <User className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>{ui.welcome.choosePersona}</span>
@@ -243,12 +243,12 @@ export function WelcomeScreen({
                 aria-pressed={selected}
                 className={`flex min-h-touch flex-col items-start gap-1 rounded-control border-2 p-3.5 text-left transition-colors ${
                   selected
-                    ? "border-brand-blue bg-brand-blue/5 ring-2 ring-brand-saffron"
-                    : "border-brand-blue/20 bg-brand-cream hover:bg-brand-muted"
+                    ? "border-brand-blue bg-brand-blue/10 ring-2 ring-brand-saffron dark:border-sky-400 dark:bg-sky-400/10"
+                    : "border-brand-blue/20 bg-brand-cream hover:bg-brand-muted dark:border-sky-300/20"
                 }`}
               >
                 <div className="flex w-full items-center justify-between gap-2">
-                  <span className="text-base font-extrabold text-brand-blue">
+                  <span className="text-base font-extrabold text-brand-heading">
                     {persona.name}
                   </span>
                   {selected && (
@@ -279,10 +279,10 @@ export function WelcomeScreen({
 
         {/* Dev Failure Simulation Selector */}
         {onSimulateModeChange && (
-          <div className="mt-4 rounded-control border border-brand-blue/15 bg-brand-cream p-3.5">
+          <div className="mt-4 rounded-control border border-brand-blue/15 bg-brand-cream p-3.5 dark:border-sky-300/20">
             <label
               htmlFor="simulate-failure-select"
-              className="mb-1.5 flex items-center gap-1.5 text-sm font-extrabold text-brand-blue"
+              className="mb-1.5 flex items-center gap-1.5 text-sm font-extrabold text-brand-heading"
             >
               <FlaskConical className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{ui.welcome.simulateAiLabel}</span>
@@ -293,7 +293,7 @@ export function WelcomeScreen({
               onChange={(e) =>
                 onSimulateModeChange(e.target.value as SimulateFailureMode)
               }
-              className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm font-semibold text-brand-ink"
+              className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm font-semibold text-brand-ink dark:border-sky-300/25"
             >
               {SIMULATE_MODES.map((mode) => (
                 <option key={mode} value={mode}>
@@ -308,11 +308,11 @@ export function WelcomeScreen({
       {/* 3. Firebase Email/Password Sign-In */}
       <section
         aria-labelledby="firebase-login-heading"
-        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm"
+        className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20"
       >
         <h2
           id="firebase-login-heading"
-          className="flex items-center gap-2 text-lg font-extrabold text-brand-blue"
+          className="flex items-center gap-2 text-lg font-extrabold text-brand-heading"
         >
           <KeyRound className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>3. Sign In with Firebase Account</span>
@@ -329,7 +329,7 @@ export function WelcomeScreen({
             <button
               type="button"
               onClick={onContinue}
-              className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3.5 text-base font-extrabold text-brand-surface hover:bg-brand-blue-dark"
+              className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3.5 text-base font-extrabold text-white hover:bg-brand-blue-dark"
             >
               <span>{ui.welcome.continueToConsent}</span>
               <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -342,7 +342,7 @@ export function WelcomeScreen({
                 <div>
                   <label
                     htmlFor="welcome-email-input"
-                    className="mb-1 block text-sm font-bold text-brand-blue"
+                    className="mb-1 block text-sm font-bold text-brand-heading"
                   >
                     Email Address
                   </label>
@@ -358,7 +358,7 @@ export function WelcomeScreen({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="name@example.com"
-                      className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream py-2 pl-9 pr-3 text-base font-semibold text-brand-ink"
+                      className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream py-2 pl-9 pr-3 text-base font-semibold text-brand-ink dark:border-sky-300/25"
                     />
                   </div>
                 </div>
@@ -367,7 +367,7 @@ export function WelcomeScreen({
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <label
                       htmlFor="welcome-password-input"
-                      className="block text-sm font-bold text-brand-blue"
+                      className="block text-sm font-bold text-brand-heading"
                     >
                       Password
                     </label>
@@ -375,7 +375,7 @@ export function WelcomeScreen({
                       type="button"
                       disabled={resetLoading || loading}
                       onClick={() => void handleForgotPassword()}
-                      className="text-xs font-extrabold text-brand-blue underline disabled:opacity-60"
+                      className="text-xs font-extrabold text-brand-heading underline disabled:opacity-60"
                     >
                       {resetLoading ? "Sending..." : "Forgot Password?"}
                     </button>
@@ -392,7 +392,7 @@ export function WelcomeScreen({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Enter password"
-                      className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream py-2 pl-9 pr-3 text-base font-semibold text-brand-ink"
+                      className="min-h-touch w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream py-2 pl-9 pr-3 text-base font-semibold text-brand-ink dark:border-sky-300/25"
                     />
                   </div>
                 </div>
@@ -401,7 +401,7 @@ export function WelcomeScreen({
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex min-h-touch min-w-touch w-full items-center justify-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-base font-bold text-brand-surface hover:bg-brand-blue-dark disabled:opacity-60"
+                className="inline-flex min-h-touch min-w-touch w-full items-center justify-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-base font-bold text-white hover:bg-brand-blue-dark disabled:opacity-60"
               >
                 {loading ? (
                   <Loader2 className="h-5 w-5 shrink-0 animate-spin" aria-hidden="true" />

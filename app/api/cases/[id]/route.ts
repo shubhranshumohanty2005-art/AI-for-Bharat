@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AppError, assertCaseOwnership, requireAuth } from "@/lib/auth/session";
-import { enforceRateLimit, handleRouteError } from "@/lib/api/middleware";
+import {
+  PRIVATE_NO_STORE_HEADERS,
+  enforceRateLimit,
+  handleRouteError,
+} from "@/lib/api/middleware";
 import { getCaseWithDetails } from "@/lib/db/store";
 
 export const runtime = "nodejs";
@@ -34,7 +38,7 @@ export async function GET(
         case: details.summary,
         consent: details.consent,
       },
-      { status: 200 }
+      { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
     );
   } catch (err) {
     return handleRouteError(err);

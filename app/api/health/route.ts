@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAiHealthState } from "@/lib/ai/router";
+import { getCacheHealth } from "@/lib/cache";
 import { checkStoreHealth, getStoreMode } from "@/lib/db/store";
 import {
   getAdminAuth,
@@ -37,6 +38,7 @@ export async function GET() {
 
   const missingEnv = vercelRuntime ? getMissingProductionEnvVars() : [];
   if (missingEnv.length > 0) {
+    const cache = await getCacheHealth();
     return NextResponse.json(
       {
         ok: false,
@@ -49,19 +51,27 @@ export async function GET() {
         db: { ok: false, mode: getStoreMode() },
         auth: { ok: false },
         ai,
+        cache,
       },
-      { status: 200 }
+      {
+        status: 200,
+        headers: { "Cache-Control": "private, no-store" },
+      }
     );
   }
 
-  const db = await checkStoreHealth();
-  let authOk = false;
-  try {
-    await getAdminAuth().listUsers(1);
-    authOk = true;
-  } catch {
-    authOk = false;
-  }
+  const [db, cache, authOk] = await Promise.all([
+    checkStoreHealth(),
+    getCacheHealth(),
+    (async () => {
+      try {
+        await getAdminAuth().listUsers(1);
+        return true;
+      } catch {
+        return false;
+      }
+    })(),
+  ]);
 
   return NextResponse.json(
     {
@@ -75,7 +85,11 @@ export async function GET() {
       db,
       auth: { ok: authOk },
       ai,
+      cache,
     },
-    { status: 200 }
+    {
+      status: 200,
+      headers: { "Cache-Control": "private, no-store" },
+    }
   );
 }

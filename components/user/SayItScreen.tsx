@@ -185,8 +185,8 @@ export function SayItScreen({
     <div className="space-y-5">
       <StepProgress lang={lang} currentStep={1} />
 
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm">
-        <h1 className="text-2xl font-extrabold text-brand-blue">
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20">
+        <h1 className="text-2xl font-extrabold text-brand-heading">
           {t(lang, "nav.step1")} — {t(lang, "voice.tapToSpeak")}
         </h1>
         <p className="mt-1 text-base text-brand-ink-muted">
@@ -204,8 +204,8 @@ export function SayItScreen({
             }
             className={`relative flex h-24 w-24 min-h-[64px] min-w-[64px] items-center justify-center rounded-full border-4 shadow-md transition-colors ${
               listening
-                ? "border-status-danger bg-status-danger text-brand-surface motion-safe:animate-pulse motion-reduce:animate-none"
-                : "border-brand-blue bg-brand-saffron text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-brand-surface"
+                ? "border-red-700 bg-red-700 text-white motion-safe:animate-pulse motion-reduce:animate-none dark:border-red-500 dark:bg-red-600"
+                : "border-brand-blue bg-brand-saffron text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-white"
             }`}
           >
             {listening ? (
@@ -217,7 +217,7 @@ export function SayItScreen({
 
           <p
             aria-live="polite"
-            className="text-center text-base font-bold text-brand-blue"
+            className="text-center text-base font-bold text-brand-heading"
           >
             {listening ? t(lang, "voice.listening") : ui.sayIt.micIdleHint}
           </p>
@@ -226,7 +226,7 @@ export function SayItScreen({
             <button
               type="button"
               onClick={handleServerRecordToggle}
-              className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-1.5 text-xs font-bold text-brand-blue hover:bg-brand-muted"
+              className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-1.5 text-xs font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
             >
               <Radio className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
@@ -272,7 +272,7 @@ export function SayItScreen({
 
         {/* Example Prompt Chips in Chosen Language */}
         <div className="mb-5">
-          <h2 className="mb-2 flex items-center gap-1.5 text-sm font-extrabold text-brand-blue">
+          <h2 className="mb-2 flex items-center gap-1.5 text-sm font-extrabold text-brand-heading">
             <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{ui.sayIt.examplesTitle}</span>
           </h2>
@@ -285,7 +285,7 @@ export function SayItScreen({
                   setQuery(sample);
                   setValidationError(null);
                 }}
-                className="inline-flex min-h-touch min-w-touch items-center gap-1.5 rounded-control border border-brand-blue/30 bg-brand-cream px-3.5 py-2 text-left text-sm font-bold text-brand-blue hover:bg-brand-muted"
+                className="inline-flex min-h-touch min-w-touch items-center gap-1.5 rounded-control border border-brand-blue/30 bg-brand-cream px-3.5 py-2 text-left text-sm font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
               >
                 <MessageSquareText className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{sample}</span>
@@ -296,10 +296,10 @@ export function SayItScreen({
 
         {/* Dev Failure Simulation Selector */}
         {onSimulateModeChange && (
-          <div className="mb-5 rounded-control border border-brand-blue/15 bg-brand-cream p-3">
+          <div className="mb-5 rounded-control border border-brand-blue/15 bg-brand-cream p-3 dark:border-sky-300/20">
             <label
               htmlFor="sayit-simulate-select"
-              className="mb-1 flex items-center gap-1.5 text-xs font-extrabold text-brand-blue"
+              className="mb-1 flex items-center gap-1.5 text-xs font-extrabold text-brand-heading"
             >
               <FlaskConical className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{ui.welcome.simulateAiLabel}</span>
@@ -310,7 +310,7 @@ export function SayItScreen({
               onChange={(e) =>
                 onSimulateModeChange(e.target.value as SimulateFailureMode)
               }
-              className="min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-1.5 text-sm font-semibold text-brand-ink"
+              className="min-h-touch w-full rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-1.5 text-sm font-semibold text-brand-ink dark:border-sky-300/25"
             >
               {SIMULATE_MODES.map((mode) => (
                 <option key={mode} value={mode}>
@@ -326,7 +326,7 @@ export function SayItScreen({
           <div>
             <label
               htmlFor="sayit-query-input"
-              className="mb-1.5 block text-sm font-extrabold text-brand-blue"
+              className="mb-1.5 block text-sm font-extrabold text-brand-heading"
             >
               {t(lang, "voice.typeInstead")}
             </label>
@@ -339,7 +339,7 @@ export function SayItScreen({
                 setValidationError(null);
               }}
               placeholder={t(lang, "voice.fallbackPlaceholder")}
-              className="w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream p-3.5 text-base font-medium text-brand-ink focus:border-brand-blue"
+              className="w-full rounded-control border-2 border-brand-blue/30 bg-brand-cream p-3.5 text-base font-medium text-brand-ink focus:border-brand-blue dark:border-sky-300/25"
             />
           </div>
 
@@ -354,7 +354,7 @@ export function SayItScreen({
 
           <button
             type="submit"
-            className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3.5 text-base font-extrabold text-brand-surface hover:bg-brand-blue-dark"
+            className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-blue px-6 py-3.5 text-base font-extrabold text-white hover:bg-brand-blue-dark"
           >
             <span>{ui.sayIt.submitButton}</span>
             <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />

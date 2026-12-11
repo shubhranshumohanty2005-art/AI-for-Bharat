@@ -65,11 +65,11 @@ export function GoogleButton({
       aria-label={idleLabel}
       aria-busy={loading}
       data-testid="google-signin-button"
-      className={`inline-flex min-h-[44px] w-full items-center justify-center gap-3 rounded-control border-2 border-brand-blue/25 bg-white px-4 py-2.5 text-sm font-extrabold text-brand-ink shadow-sm transition hover:border-brand-blue/50 hover:bg-brand-cream focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:text-base ${className}`}
+      className={`inline-flex min-h-[44px] w-full items-center justify-center gap-3 rounded-control border-2 border-brand-blue/25 bg-brand-surface px-4 py-2.5 text-sm font-extrabold text-brand-ink shadow-sm transition hover:border-brand-blue/50 hover:bg-brand-cream focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:border-sky-300/25 dark:hover:border-sky-300/50 sm:text-base ${className}`}
     >
       {loading ? (
         <Loader2
-          className="h-5 w-5 shrink-0 animate-spin text-brand-blue"
+          className="h-5 w-5 shrink-0 animate-spin text-brand-heading"
           aria-hidden="true"
         />
       ) : (

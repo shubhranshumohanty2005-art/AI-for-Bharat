@@ -75,14 +75,14 @@ export default function AssessmentPage() {
   return (
     <div className="space-y-6">
       {/* 4.1 Assessment Introduction */}
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm space-y-4">
+      <section className="space-y-4 rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-brand-saffron-dark">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-status-warning">
               Let&apos;s understand your financial habits.
             </p>
-            <h1 className="text-2xl font-black text-brand-blue">{copy.heading}</h1>
-            <p className="mt-1 text-xs font-bold text-brand-saffron-dark">
+            <h1 className="text-2xl font-black text-brand-heading">{copy.heading}</h1>
+            <p className="mt-1 text-xs font-bold text-status-warning">
               Illustrative Cash-Flow Readiness based on synthetic data. This is NOT a real CIBIL score or a lender approval.
             </p>
           </div>
@@ -92,7 +92,7 @@ export default function AssessmentPage() {
               <button
                 type="button"
                 onClick={handleDownloadReport}
-                className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-white px-4 py-2.5 text-sm font-bold text-brand-blue hover:bg-brand-cream"
+                className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2.5 text-sm font-bold text-brand-heading hover:bg-brand-cream dark:border-sky-300/25"
               >
                 <Download className="h-4 w-4" />
                 Download Report
@@ -114,19 +114,19 @@ export default function AssessmentPage() {
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
           <div className="rounded-control bg-brand-cream p-3">
-            <strong className="text-brand-blue">What is used:</strong> Only synthetic UPI summaries, business ledger &amp; bill records you consent to.
+            <strong className="text-brand-heading">What is used:</strong> Only synthetic UPI summaries, business ledger &amp; bill records you consent to.
           </div>
           <div className="rounded-control bg-brand-cream p-3">
-            <strong className="text-brand-blue">How it is calculated:</strong> Weighted 30% stability, 25% inflow/outflow, 20% savings, 15% bills, 10% diversity.
+            <strong className="text-brand-heading">How it is calculated:</strong> Weighted 30% stability, 25% inflow/outflow, 20% savings, 15% bills, 10% diversity.
           </div>
           <div className="rounded-control bg-brand-cream p-3">
-            <strong className="text-brand-blue">Minimum data gate:</strong> Requires &ge; 3 months &amp; &ge; 2 consented sources — never fabricates a score.
+            <strong className="text-brand-heading">Minimum data gate:</strong> Requires &ge; 3 months &amp; &ge; 2 consented sources — never fabricates a score.
           </div>
         </div>
 
         {!activeConsent ? (
-          <div className="rounded-control border-2 border-brand-saffron bg-brand-saffron-light/60 p-5">
-            <h2 className="text-base font-extrabold text-brand-blue">{copy.consentRequiredTitle}</h2>
+          <div className="rounded-control border-2 border-brand-saffron bg-brand-saffron-light p-5">
+            <h2 className="text-base font-extrabold text-brand-heading">{copy.consentRequiredTitle}</h2>
             <p className="mt-1 text-sm text-brand-ink">{copy.consentRequiredDesc}</p>
             <Link
               href="/dashboard/consent"
@@ -140,7 +140,7 @@ export default function AssessmentPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-extrabold text-brand-ink-muted">{copy.sourcesUsed}:</span>
             {activeConsent.scopes.map((s) => (
-              <span key={s} className="rounded bg-brand-cream px-2.5 py-0.5 text-xs font-bold text-brand-blue">
+              <span key={s} className="rounded bg-brand-cream px-2.5 py-0.5 text-xs font-bold text-brand-heading">
                 {s}
               </span>
             ))}
@@ -163,23 +163,23 @@ export default function AssessmentPage() {
           )}
 
           {!profile.dataSufficient || profile.score === null ? (
-            <section className="rounded-card border-2 border-status-warning bg-status-warning-bg/70 p-6">
-              <h2 className="text-xl font-black text-brand-blue">{copy.insufficientTitle}</h2>
+            <section className="rounded-card border-2 border-status-warning bg-status-warning-bg p-6">
+              <h2 className="text-xl font-black text-brand-heading">{copy.insufficientTitle}</h2>
               <p className="mt-2 text-sm font-semibold text-brand-ink">{copy.insufficientDesc}</p>
             </section>
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               {/* Circular Gauge Card */}
-              <section className="flex flex-col items-center justify-center rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm text-center">
+              <section className="flex flex-col items-center justify-center rounded-card border border-brand-blue/15 bg-brand-surface p-6 text-center shadow-sm dark:border-sky-300/20">
                 <div className="relative flex h-40 w-40 items-center justify-center">
                   <svg viewBox="0 0 120 120" className="h-40 w-40 -rotate-90">
-                    <circle cx="60" cy="60" r="50" fill="none" stroke="#F3EDE2" strokeWidth="12" />
+                    <circle cx="60" cy="60" r="50" fill="none" className="stroke-brand-muted" strokeWidth="12" />
                     <circle
                       cx="60"
                       cy="60"
                       r="50"
                       fill="none"
-                      stroke="#0B2A5B"
+                      className="stroke-brand-heading"
                       strokeWidth="12"
                       strokeLinecap="round"
                       strokeDasharray={314}
@@ -187,7 +187,7 @@ export default function AssessmentPage() {
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-3xl font-black text-brand-blue">{profile.score}</span>
+                    <span className="text-3xl font-black text-brand-heading">{profile.score}</span>
                     <span className="text-xs font-bold text-brand-ink-muted">/ 100</span>
                   </div>
                 </div>
@@ -196,27 +196,27 @@ export default function AssessmentPage() {
                     {profile.band} · {getBandLabel(lang, profile.band)}
                   </span>
                 )}
-                <p className="mt-3 flex items-center gap-1 text-xs font-bold text-brand-saffron-dark">
+                <p className="mt-3 flex items-center gap-1 text-xs font-bold text-status-warning">
                   <ShieldAlert className="h-4 w-4" />
                   Synthetic Cash-Flow Readiness (Not CIBIL)
                 </p>
               </section>
 
               {/* 5-Factor Breakdown */}
-              <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm lg:col-span-2">
-                <h2 className="text-lg font-extrabold text-brand-blue">{copy.factorsTitle}</h2>
+              <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20 lg:col-span-2">
+                <h2 className="text-lg font-extrabold text-brand-heading">{copy.factorsTitle}</h2>
                 <div className="mt-4 space-y-4">
                   {(profile.subScores ?? []).map((f) => (
                     <div key={f.factor}>
                       <div className="flex justify-between text-sm font-bold">
-                        <span className="text-brand-blue">
+                        <span className="text-brand-heading">
                           {copy.factorNames[f.factor]} ({Math.round(f.weight * 100)}%)
                         </span>
                         <span className="text-brand-ink">{f.rawScore}/100</span>
                       </div>
                       <div className="mt-1.5 h-3 w-full overflow-hidden rounded-full bg-brand-muted">
                         <div
-                          className="h-full rounded-full bg-brand-blue transition-all"
+                          className="h-full rounded-full bg-brand-blue transition-all dark:bg-sky-400"
                           style={{ width: `${Math.min(100, Math.max(4, f.rawScore))}%` }}
                         />
                       </div>
@@ -229,13 +229,13 @@ export default function AssessmentPage() {
 
           {/* SMS Summary */}
           {smsText && (
-            <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm">
+            <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-sm font-extrabold text-brand-blue">{copy.smsTitle}</h2>
+                <h2 className="text-sm font-extrabold text-brand-heading">{copy.smsTitle}</h2>
                 <button
                   type="button"
                   onClick={() => void handleCopy()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-control bg-brand-cream px-3 py-1.5 text-xs font-extrabold text-brand-blue hover:bg-brand-muted"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-control bg-brand-cream px-3 py-1.5 text-xs font-extrabold text-brand-heading hover:bg-brand-muted"
                 >
                   {copied ? <Check className="h-4 w-4 text-status-success" /> : <Copy className="h-4 w-4" />}
                   {copied ? copy.copied : copy.copySms}

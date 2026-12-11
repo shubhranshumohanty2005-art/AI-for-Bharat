@@ -25,10 +25,12 @@ import type {
   TimelineEntry,
 } from "@/lib/contracts";
 import { maskActorRef, sanitizeMetadata } from "@/lib/audit/sanitize";
+import { cache, cacheKey, incrementRateLimitCounter } from "@/lib/cache";
 import { getAdminDb, isEmulatorMode } from "@/lib/firebase/admin";
 import {
   ALL_COLLECTION_NAMES,
   COLLECTIONS,
+  USER_PROJECTION_FIELDS,
   chunkArray,
   docToAuditEvent,
   docToSeedCase,
@@ -96,13 +98,17 @@ export function getStoreMode(): StoreMode {
   return isEmulatorMode() ? "firestore-emulator" : "firestore";
 }
 
+export function resetMemoryStore(): void {
+  void cache.clearAll();
+}
+
 export async function checkStoreHealth(): Promise<{
   ok: boolean;
   mode: StoreMode;
 }> {
   const mode = getStoreMode();
   try {
-    await getAdminDb().collection(COLLECTIONS.helpers).limit(1).get();
+    await getAdminDb().collection(COLLECTIONS.helpers).select().limit(1).get();
     return { ok: true, mode };
   } catch {
     return { ok: false, mode };
@@ -225,11 +231,18 @@ function buildCaseSummary(params: {
 // ---------------------------------------------------------------------------
 
 export async function getUserById(userId: string): Promise<SeedUser | null> {
-  const db = getAdminDb();
-  const snap = await db.collection(COLLECTIONS.users).doc(userId).get();
-  const data = snap.data();
-  if (!snap.exists || !data) return null;
-  return docToSeedUser(snap.id, data);
+  return cache.wrap(
+    cacheKey("user", `${userId}:profile`),
+    30,
+    async () => {
+      const db = getAdminDb();
+      const snap = await db.collection(COLLECTIONS.users).doc(userId).get();
+      const data = snap.data();
+      if (!snap.exists || !data) return null;
+      return docToSeedUser(snap.id, data);
+    },
+    { tags: [`user:${userId}`] }
+  );
 }
 
 function mergeProviderArrays(
@@ -254,8 +267,9 @@ export async function ensureUser(
 ): Promise<SeedUser> {
   const db = getAdminDb();
   const userRef = db.collection(COLLECTIONS.users).doc(user.id);
+  let mutated = false;
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(userRef);
     const existingData = snap.data();
     if (snap.exists && existingData) {
@@ -283,6 +297,7 @@ export async function ensureUser(
         if (shouldSetAuthProvider) updates.authProvider = user.authProvider;
         if (shouldVerifyEmail) updates.emailVerified = true;
         tx.update(userRef, updates);
+        mutated = true;
         return docToSeedUser(snap.id, {
           ...existingData,
           ...updates,
@@ -315,12 +330,21 @@ export async function ensureUser(
     };
 
     tx.set(userRef, docData);
+    mutated = true;
     return docToSeedUser(user.id, {
       ...docData,
       createdAt: nowTs,
       updatedAt: nowTs,
     });
   });
+
+  if (mutated) {
+    await Promise.all([
+      cache.invalidateTag(`user:${user.id}`),
+      cache.invalidateTag("admin-overview"),
+    ]);
+  }
+  return result;
 }
 
 export interface EnsureProfileFromPostInput {
@@ -349,8 +373,9 @@ export async function ensureProfileFromPost(
   const db = getAdminDb();
   const userRef = db.collection(COLLECTIONS.users).doc(input.userId);
   const incomingProviders = input.signInProvider ? [input.signInProvider] : [];
+  let mutated = false;
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(userRef);
     const nowTs = Timestamp.fromDate(new Date());
     const existingData = snap.data();
@@ -416,6 +441,7 @@ export async function ensureProfileFromPost(
       if (Object.keys(updates).length > 0) {
         updates.updatedAt = FieldValue.serverTimestamp();
         tx.update(userRef, updates);
+        mutated = true;
         return docToSeedUser(snap.id, {
           ...existingData,
           ...updates,
@@ -445,12 +471,21 @@ export async function ensureProfileFromPost(
     };
 
     tx.set(userRef, docData);
+    mutated = true;
     return docToSeedUser(input.userId, {
       ...docData,
       createdAt: nowTs,
       updatedAt: nowTs,
     });
   });
+
+  if (mutated) {
+    await Promise.all([
+      cache.invalidateTag(`user:${input.userId}`),
+      cache.invalidateTag("admin-overview"),
+    ]);
+  }
+  return result;
 }
 
 function mergedProviderFallback(providers: readonly string[]): string[] {
@@ -481,7 +516,7 @@ export async function updateUserProfile(
   const db = getAdminDb();
   const userRef = db.collection(COLLECTIONS.users).doc(userId);
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(userRef);
     const nowTs = Timestamp.fromDate(new Date());
     const existingData = snap.data();
@@ -549,15 +584,30 @@ export async function updateUserProfile(
       updatedAt: nowTs,
     });
   });
+
+  await Promise.all([
+    cache.invalidateTag(`user:${userId}`),
+    cache.invalidateTag("admin-overview"),
+  ]);
+  return result;
 }
 
 export async function listAllUsers(): Promise<SeedUser[]> {
-  const db = getAdminDb();
-  const snap = await db
-    .collection(COLLECTIONS.users)
-    .orderBy("createdAt", "desc")
-    .get();
-  return snap.docs.map((doc) => docToSeedUser(doc.id, doc.data()));
+  return cache.wrap(
+    cacheKey("admin", "users"),
+    30,
+    async () => {
+      const db = getAdminDb();
+      const snap = await db
+        .collection(COLLECTIONS.users)
+        .select(...USER_PROJECTION_FIELDS)
+        .orderBy("createdAt", "desc")
+        .limit(500)
+        .get();
+      return snap.docs.map((doc) => docToSeedUser(doc.id, doc.data()));
+    },
+    { tags: ["admin-overview"] }
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -668,7 +718,7 @@ export async function createConsentAndCase(
     ? db.collection(COLLECTIONS.helpers).doc(input.helperId)
     : null;
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     // All reads before any writes
     const helperSnap = helperRef ? await tx.get(helperRef) : null;
 
@@ -767,6 +817,12 @@ export async function createConsentAndCase(
 
     return { consent: consentOut, caseId };
   });
+
+  await Promise.all([
+    cache.invalidateTag(`user:${input.userId}`),
+    cache.invalidateTag("officer-queue"),
+  ]);
+  return result;
 }
 
 export async function getConsentById(
@@ -814,8 +870,9 @@ export async function withdrawConsentTransaction(input: {
   );
 
   const consentRef = db.collection(COLLECTIONS.consents).doc(input.consentId);
+  const touchedCaseIds = new Set<string>();
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     // 1. Read consent
     const consentSnap = await tx.get(consentRef);
     const consentData = consentSnap.data();
@@ -948,6 +1005,7 @@ export async function withdrawConsentTransaction(input: {
           updatedAt: nowTs,
           timeline: nextTimeline,
         });
+        touchedCaseIds.add(cId);
       } else if (
         typeof cData.profileId === "string" &&
         removedProfileIds.has(cData.profileId)
@@ -956,6 +1014,7 @@ export async function withdrawConsentTransaction(input: {
           profileId: null,
           updatedAt: nowTs,
         });
+        touchedCaseIds.add(cId);
       }
     }
 
@@ -995,6 +1054,20 @@ export async function withdrawConsentTransaction(input: {
       deletedProfilesCount: profilesSnap.size,
     } as const;
   });
+
+  if (result.ok) {
+    if (input.caseId) {
+      touchedCaseIds.add(input.caseId);
+    }
+    await Promise.all([
+      cache.invalidateTag(`user:${input.userId}`),
+      cache.invalidateTag("officer-queue"),
+      ...Array.from(touchedCaseIds).map((cId) =>
+        cache.invalidateTag(`case:${cId}`)
+      ),
+    ]);
+  }
+  return result;
 }
 
 async function hydrateCaseSummaries(
@@ -1080,75 +1153,89 @@ export async function getCaseWithDetails(caseId: string): Promise<{
   summary: CaseSummary;
   consent: Consent | null;
 } | null> {
-  const db = getAdminDb();
-  const caseSnap = await db.collection(COLLECTIONS.cases).doc(caseId).get();
-  const caseData = caseSnap.data();
-  if (!caseSnap.exists || !caseData) return null;
+  return cache.wrap(
+    cacheKey("case", `${caseId}:details`),
+    20,
+    async () => {
+      const db = getAdminDb();
+      const caseSnap = await db.collection(COLLECTIONS.cases).doc(caseId).get();
+      const caseData = caseSnap.data();
+      if (!caseSnap.exists || !caseData) return null;
 
-  const seedCase = docToSeedCase(caseSnap.id, caseData);
+      const seedCase = docToSeedCase(caseSnap.id, caseData);
 
-  const [profileSnap, referralsSnap, consentSnap, userSnap] = await Promise.all([
-    seedCase.profileId
-      ? db.collection(COLLECTIONS.profiles).doc(seedCase.profileId).get()
-      : Promise.resolve(null),
-    db
-      .collection(COLLECTIONS.referrals)
-      .where("caseId", "==", seedCase.id)
-      .orderBy("createdAt", "desc")
-      .limit(1)
-      .get(),
-    seedCase.consentId
-      ? db.collection(COLLECTIONS.consents).doc(seedCase.consentId).get()
-      : Promise.resolve(null),
-    seedCase.maskedUserRef
-      ? Promise.resolve(null)
-      : db.collection(COLLECTIONS.users).doc(seedCase.userId).get(),
-  ]);
+      const [profileSnap, referralsSnap, consentSnap, userSnap] = await Promise.all([
+        seedCase.profileId
+          ? db.collection(COLLECTIONS.profiles).doc(seedCase.profileId).get()
+          : Promise.resolve(null),
+        db
+          .collection(COLLECTIONS.referrals)
+          .where("caseId", "==", seedCase.id)
+          .orderBy("createdAt", "desc")
+          .limit(1)
+          .get(),
+        seedCase.consentId
+          ? db.collection(COLLECTIONS.consents).doc(seedCase.consentId).get()
+          : Promise.resolve(null),
+        seedCase.maskedUserRef
+          ? Promise.resolve(null)
+          : db.collection(COLLECTIONS.users).doc(seedCase.userId).get(),
+      ]);
 
-  const profileData = profileSnap?.data();
-  const profile =
-    profileSnap && profileSnap.exists && profileData
-      ? docToSeedProfile(profileSnap.id, profileData)
-      : null;
+      const profileData = profileSnap?.data();
+      const profile =
+        profileSnap && profileSnap.exists && profileData
+          ? docToSeedProfile(profileSnap.id, profileData)
+          : null;
 
-  const firstRefDoc = referralsSnap.docs[0];
-  const referral = firstRefDoc
-    ? docToSeedReferral(firstRefDoc.id, firstRefDoc.data())
-    : null;
+      const firstRefDoc = referralsSnap.docs[0];
+      const referral = firstRefDoc
+        ? docToSeedReferral(firstRefDoc.id, firstRefDoc.data())
+        : null;
 
-  const consentData = consentSnap?.data();
-  const consent: Consent | null =
-    consentSnap && consentSnap.exists && consentData
-      ? docToSeedConsent(consentSnap.id, consentData)
-      : null;
+      const consentData = consentSnap?.data();
+      const consent: Consent | null =
+        consentSnap && consentSnap.exists && consentData
+          ? docToSeedConsent(consentSnap.id, consentData)
+          : null;
 
-  const userData = userSnap?.data();
-  const maskedUserRef =
-    seedCase.maskedUserRef ??
-    (userData && typeof userData.maskedRef === "string"
-      ? userData.maskedRef
-      : maskActorRef(seedCase.userId));
+      const userData = userSnap?.data();
+      const maskedUserRef =
+        seedCase.maskedUserRef ??
+        (userData && typeof userData.maskedRef === "string"
+          ? userData.maskedRef
+          : maskActorRef(seedCase.userId));
 
-  return {
-    summary: buildCaseSummary({
-      c: seedCase,
-      maskedUserRef,
-      profile,
-      referral,
-    }),
-    consent,
-  };
+      return {
+        summary: buildCaseSummary({
+          c: seedCase,
+          maskedUserRef,
+          profile,
+          referral,
+        }),
+        consent,
+      };
+    },
+    { tags: ["cases", `case:${caseId}`] }
+  );
 }
 
 export async function listCasesForUser(userId: string): Promise<CaseSummary[]> {
-  const db = getAdminDb();
-  const snap = await db
-    .collection(COLLECTIONS.cases)
-    .where("userId", "==", userId)
-    .orderBy("createdAt", "desc")
-    .get();
-  const caseList = snap.docs.map((d) => docToSeedCase(d.id, d.data()));
-  return hydrateCaseSummaries(caseList);
+  return cache.wrap(
+    cacheKey("user", `${userId}:cases`),
+    20,
+    async () => {
+      const db = getAdminDb();
+      const snap = await db
+        .collection(COLLECTIONS.cases)
+        .where("userId", "==", userId)
+        .orderBy("createdAt", "desc")
+        .get();
+      const caseList = snap.docs.map((d) => docToSeedCase(d.id, d.data()));
+      return hydrateCaseSummaries(caseList);
+    },
+    { tags: [`user:${userId}`] }
+  );
 }
 
 export type OfficerQueueFilter =
@@ -1166,73 +1253,81 @@ export async function listOfficerQueue(params: {
   filter: OfficerQueueFilter;
   sort: OfficerQueueSort;
 }): Promise<{ cases: CaseSummary[]; counts: Record<string, number> }> {
-  const db = getAdminDb();
-  const snap = await db
-    .collection(COLLECTIONS.cases)
-    .orderBy("createdAt", "desc")
-    .get();
-  const allCases = snap.docs.map((d) => docToSeedCase(d.id, d.data()));
-  const hydrated = await hydrateCaseSummaries(allCases);
+  return cache.wrap(
+    cacheKey("officer", `queue:${params.filter}:${params.sort}`),
+    30,
+    async () => {
+      const db = getAdminDb();
+      const snap = await db
+        .collection(COLLECTIONS.cases)
+        .orderBy("createdAt", "desc")
+        .limit(250)
+        .get();
+      const allCases = snap.docs.map((d) => docToSeedCase(d.id, d.data()));
+      const hydrated = await hydrateCaseSummaries(allCases);
 
-  const counts: Record<string, number> = {
-    all: hydrated.length,
-    needs_human: hydrated.filter(
-      (c) => c.needsHuman && c.status !== "WITHDRAWN"
-    ).length,
-    pending: hydrated.filter(
-      (c) => c.status === "NEEDS_OFFICER" || c.status === "INFO_REQUESTED"
-    ).length,
-    approved: hydrated.filter((c) => c.status === "APPROVED").length,
-    rejected: hydrated.filter((c) => c.status === "REJECTED").length,
-    info_requested: hydrated.filter((c) => c.status === "INFO_REQUESTED").length,
-    sla_overdue: hydrated.filter(
-      (c) => c.slaBreached && c.status !== "WITHDRAWN"
-    ).length,
-  };
+      const counts: Record<string, number> = {
+        all: hydrated.length,
+        needs_human: hydrated.filter(
+          (c) => c.needsHuman && c.status !== "WITHDRAWN"
+        ).length,
+        pending: hydrated.filter(
+          (c) => c.status === "NEEDS_OFFICER" || c.status === "INFO_REQUESTED"
+        ).length,
+        approved: hydrated.filter((c) => c.status === "APPROVED").length,
+        rejected: hydrated.filter((c) => c.status === "REJECTED").length,
+        info_requested: hydrated.filter((c) => c.status === "INFO_REQUESTED").length,
+        sla_overdue: hydrated.filter(
+          (c) => c.slaBreached && c.status !== "WITHDRAWN"
+        ).length,
+      };
 
-  let filtered: CaseSummary[];
-  switch (params.filter) {
-    case "needs_human":
-      filtered = hydrated.filter(
-        (c) => c.needsHuman && c.status !== "WITHDRAWN"
-      );
-      break;
-    case "pending":
-      filtered = hydrated.filter(
-        (c) => c.status === "NEEDS_OFFICER" || c.status === "INFO_REQUESTED"
-      );
-      break;
-    case "approved":
-      filtered = hydrated.filter((c) => c.status === "APPROVED");
-      break;
-    case "rejected":
-      filtered = hydrated.filter((c) => c.status === "REJECTED");
-      break;
-    case "info_requested":
-      filtered = hydrated.filter((c) => c.status === "INFO_REQUESTED");
-      break;
-    case "sla_overdue":
-      filtered = hydrated.filter(
-        (c) => c.slaBreached && c.status !== "WITHDRAWN"
-      );
-      break;
-    case "all":
-    default:
-      filtered = hydrated;
-  }
+      let filtered: CaseSummary[];
+      switch (params.filter) {
+        case "needs_human":
+          filtered = hydrated.filter(
+            (c) => c.needsHuman && c.status !== "WITHDRAWN"
+          );
+          break;
+        case "pending":
+          filtered = hydrated.filter(
+            (c) => c.status === "NEEDS_OFFICER" || c.status === "INFO_REQUESTED"
+          );
+          break;
+        case "approved":
+          filtered = hydrated.filter((c) => c.status === "APPROVED");
+          break;
+        case "rejected":
+          filtered = hydrated.filter((c) => c.status === "REJECTED");
+          break;
+        case "info_requested":
+          filtered = hydrated.filter((c) => c.status === "INFO_REQUESTED");
+          break;
+        case "sla_overdue":
+          filtered = hydrated.filter(
+            (c) => c.slaBreached && c.status !== "WITHDRAWN"
+          );
+          break;
+        case "all":
+        default:
+          filtered = hydrated;
+      }
 
-  filtered.sort((a, b) => {
-    if (params.sort === "age") {
-      return a.createdAt.localeCompare(b.createdAt);
-    }
-    if (a.slaBreached !== b.slaBreached) return a.slaBreached ? -1 : 1;
-    const aNeeds = a.status === "NEEDS_OFFICER" || a.needsHuman;
-    const bNeeds = b.status === "NEEDS_OFFICER" || b.needsHuman;
-    if (aNeeds !== bNeeds) return aNeeds ? -1 : 1;
-    return a.slaDueAt.localeCompare(b.slaDueAt);
-  });
+      filtered.sort((a, b) => {
+        if (params.sort === "age") {
+          return a.createdAt.localeCompare(b.createdAt);
+        }
+        if (a.slaBreached !== b.slaBreached) return a.slaBreached ? -1 : 1;
+        const aNeeds = a.status === "NEEDS_OFFICER" || a.needsHuman;
+        const bNeeds = b.status === "NEEDS_OFFICER" || b.needsHuman;
+        if (aNeeds !== bNeeds) return aNeeds ? -1 : 1;
+        return a.slaDueAt.localeCompare(b.slaDueAt);
+      });
 
-  return { cases: filtered, counts };
+      return { cases: filtered, counts };
+    },
+    { tags: ["officer-queue"] }
+  );
 }
 
 export type SaveProfileInput =
@@ -1310,7 +1405,7 @@ export async function saveProfileAndUpdateCase(
   const caseRef = db.collection(COLLECTIONS.cases).doc(input.caseId);
   const consentRef = db.collection(COLLECTIONS.consents).doc(input.consentId);
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const [caseSnap, consentSnap] = await Promise.all([
       tx.get(caseRef),
       tx.get(consentRef),
@@ -1370,6 +1465,13 @@ export async function saveProfileAndUpdateCase(
       caseStatus: "PROFILE_BUILT" as CaseStatus,
     };
   });
+
+  await Promise.all([
+    cache.invalidateTag(`user:${input.userId}`),
+    cache.invalidateTag(`case:${input.caseId}`),
+    cache.invalidateTag("officer-queue"),
+  ]);
+  return result;
 }
 
 export type SaveExplanationInput =
@@ -1418,8 +1520,9 @@ export async function saveExplanationAndUpdateCase(
         };
 
   const caseRef = db.collection(COLLECTIONS.cases).doc(input.caseId);
+  let affectedUserId: string | null = null;
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const caseSnap = await tx.get(caseRef);
     const caseData = caseSnap.data();
     if (!caseSnap.exists || !caseData) {
@@ -1428,6 +1531,8 @@ export async function saveExplanationAndUpdateCase(
     if (caseData.status === "WITHDRAWN") {
       throw new StoreStateError(403, "CONSENT_WITHDRAWN", "errors.consent_withdrawn");
     }
+    affectedUserId =
+      typeof caseData.userId === "string" ? caseData.userId : null;
 
     const existingTimeline = Array.isArray(caseData.timeline)
       ? (caseData.timeline as TimelineEntry[])
@@ -1456,6 +1561,13 @@ export async function saveExplanationAndUpdateCase(
 
     return { caseStatus: normalized.caseStatus };
   });
+
+  await Promise.all([
+    ...(affectedUserId ? [cache.invalidateTag(`user:${affectedUserId}`)] : []),
+    cache.invalidateTag(`case:${input.caseId}`),
+    cache.invalidateTag("officer-queue"),
+  ]);
+  return result;
 }
 
 export async function createReferralAndUpdateCase(input: {
@@ -1473,8 +1585,9 @@ export async function createReferralAndUpdateCase(input: {
 
   const caseRef = db.collection(COLLECTIONS.cases).doc(input.caseId);
   const referralRef = db.collection(COLLECTIONS.referrals).doc(referralId);
+  let affectedUserId: string | null = null;
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const caseSnap = await tx.get(caseRef);
     const caseData = caseSnap.data();
     if (!caseSnap.exists || !caseData) {
@@ -1490,6 +1603,7 @@ export async function createReferralAndUpdateCase(input: {
 
     const resolvedUserId =
       input.userId ?? (typeof caseData.userId === "string" ? caseData.userId : "");
+    affectedUserId = resolvedUserId || null;
 
     const referralDoc = {
       id: referralId,
@@ -1541,6 +1655,13 @@ export async function createReferralAndUpdateCase(input: {
       caseStatus: "NEEDS_OFFICER" as CaseStatus,
     };
   });
+
+  await Promise.all([
+    ...(affectedUserId ? [cache.invalidateTag(`user:${affectedUserId}`)] : []),
+    cache.invalidateTag(`case:${input.caseId}`),
+    cache.invalidateTag("officer-queue"),
+  ]);
+  return result;
 }
 
 export type OfficerDecisionType = "APPROVED" | "REJECTED" | "INFO_REQUESTED";
@@ -1579,14 +1700,17 @@ export async function recordOfficerDecision(input: {
   };
 
   const caseRef = db.collection(COLLECTIONS.cases).doc(input.caseId);
+  let affectedUserId: string | null = null;
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     // 1. Read case
     const caseSnap = await tx.get(caseRef);
     const caseData = caseSnap.data();
     if (!caseSnap.exists || !caseData) {
       return { ok: false, status: "NOT_FOUND", code: "NOT_FOUND" } as const;
     }
+    affectedUserId =
+      typeof caseData.userId === "string" ? caseData.userId : null;
 
     // 2. Read consent (if any)
     const consentId =
@@ -1722,6 +1846,15 @@ export async function recordOfficerDecision(input: {
       slaBreached,
     } as const;
   });
+
+  if (result.ok) {
+    await Promise.all([
+      ...(affectedUserId ? [cache.invalidateTag(`user:${affectedUserId}`)] : []),
+      cache.invalidateTag(`case:${input.caseId}`),
+      cache.invalidateTag("officer-queue"),
+    ]);
+  }
+  return result;
 }
 
 export async function setCaseAssistedMode(input: {
@@ -1733,7 +1866,7 @@ export async function setCaseAssistedMode(input: {
   const db = getAdminDb();
   const caseRef = db.collection(COLLECTIONS.cases).doc(input.caseId);
 
-  return db.runTransaction(async (tx) => {
+  const outcome = await db.runTransaction(async (tx) => {
     const snap = await tx.get(caseRef);
     const data = snap.data();
     if (!snap.exists || !data) {
@@ -1754,6 +1887,15 @@ export async function setCaseAssistedMode(input: {
     });
     return "UPDATED";
   });
+
+  if (outcome === "UPDATED") {
+    await Promise.all([
+      cache.invalidateTag(`user:${input.userId}`),
+      cache.invalidateTag(`case:${input.caseId}`),
+      cache.invalidateTag("officer-queue"),
+    ]);
+  }
+  return outcome;
 }
 
 // ---------------------------------------------------------------------------
@@ -1939,6 +2081,11 @@ export async function consumeRateLimitBucket(
   remaining: number;
   retryAfterSec: number;
 }> {
+  const redisResult = await incrementRateLimitCounter(bucketKey, limit, windowMs);
+  if (redisResult !== null) {
+    return redisResult;
+  }
+
   const db = getAdminDb();
   const docId = sanitizeBucketKey(bucketKey);
   const bucketRef = db.collection(COLLECTIONS.rateLimits).doc(docId);

@@ -61,7 +61,7 @@ export default function CreditProfilePage() {
       {casesLoading && (
         <div
           aria-busy="true"
-          className="flex items-center gap-2 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-xs font-bold text-brand-blue"
+          className="flex items-center gap-2 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-xs font-bold text-brand-heading dark:border-sky-300/20"
         >
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           <span>Loading credit profile from Firestore...</span>
@@ -77,7 +77,7 @@ export default function CreditProfilePage() {
           <button
             type="button"
             onClick={() => void refreshCases()}
-            className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-white px-3 py-1 text-xs font-extrabold text-status-danger"
+            className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-brand-surface px-3 py-1 text-xs font-extrabold text-status-danger"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Retry
@@ -85,20 +85,20 @@ export default function CreditProfilePage() {
         </div>
       )}
 
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
-        <h1 className="text-2xl font-black text-brand-blue">{copy.heading}</h1>
+      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
+        <h1 className="text-2xl font-black text-brand-heading">{copy.heading}</h1>
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4">
+          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20">
             <p className="text-xs font-bold uppercase text-brand-ink-muted">
               {copy.categoryLabel}
             </p>
-            <p className="mt-1 text-xl font-black text-brand-blue">{bureauLabel}</p>
+            <p className="mt-1 text-xl font-black text-brand-heading">{bureauLabel}</p>
           </div>
-          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4">
+          <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20">
             <p className="text-xs font-bold uppercase text-brand-ink-muted">
               {copy.historyLabel}
             </p>
-            <p className="mt-1 text-xl font-black text-brand-blue">
+            <p className="mt-1 text-xl font-black text-brand-heading">
               {profile
                 ? `${profile.monthsAnalyzed ?? 0} months (${profile.sourcesUsed.length} sources)`
                 : "Pending Assessment"}
@@ -106,8 +106,8 @@ export default function CreditProfilePage() {
           </div>
         </div>
 
-        <div className="mt-5 rounded-control border border-brand-saffron-dark/30 bg-brand-saffron-light/50 p-4">
-          <p className="text-sm font-extrabold text-brand-blue">{copy.explanationTitle}</p>
+        <div className="mt-5 rounded-control border border-status-warning/30 bg-brand-saffron-light p-4">
+          <p className="text-sm font-extrabold text-brand-heading">{copy.explanationTitle}</p>
           <p className="mt-1 text-sm text-brand-ink">
             {explanation?.explanation ?? copy.thinFileDesc}
           </p>
@@ -128,21 +128,21 @@ export default function CreditProfilePage() {
       </section>
 
       {profile && (
-        <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm">
-          <h2 className="text-lg font-extrabold text-brand-blue">{copy.reasonsTitle}</h2>
+        <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
+          <h2 className="text-lg font-extrabold text-brand-heading">{copy.reasonsTitle}</h2>
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
             {profile.reasons.map((r) => (
               <div
                 key={r.code}
-                className="flex items-start gap-3 rounded-control border border-brand-blue/15 bg-brand-cream p-4"
+                className="flex items-start gap-3 rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20"
               >
                 {r.direction === "positive" ? (
                   <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-status-success" />
                 ) : (
-                  <FileWarning className="mt-0.5 h-5 w-5 shrink-0 text-brand-saffron-dark" />
+                  <FileWarning className="mt-0.5 h-5 w-5 shrink-0 text-status-warning" />
                 )}
                 <div>
-                  <p className="text-xs font-extrabold uppercase text-brand-blue">
+                  <p className="text-xs font-extrabold uppercase text-brand-heading">
                     {r.code.replace(/_/g, " ")} ({Math.round(r.weight * 100)}%)
                   </p>
                   <p className="mt-1 text-sm text-brand-ink">{getReasonLabel(lang, r.code)}</p>
@@ -154,10 +154,10 @@ export default function CreditProfilePage() {
       )}
 
       {/* Credit Improvement Tracker */}
-      <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm space-y-4">
+      <section className="space-y-4 rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-extrabold text-brand-blue">Credit Improvement Tracker</h2>
-          <span className="rounded-full bg-brand-cream px-3 py-1 text-xs font-extrabold text-brand-blue">
+          <h2 className="text-lg font-extrabold text-brand-heading">Credit Improvement Tracker</h2>
+          <span className="rounded-full bg-brand-cream px-3 py-1 text-xs font-extrabold text-brand-heading">
             {completedIds.length} Completed · {TRACKER_ACTIONS.length - completedIds.length} Remaining
           </span>
         </div>
@@ -172,13 +172,13 @@ export default function CreditProfilePage() {
                 className={`flex min-h-touch w-full items-center gap-3 rounded-control border px-4 py-3 text-left text-sm font-semibold transition ${
                   done
                     ? "border-status-success/40 bg-status-success-bg/50 text-status-success line-through"
-                    : "border-brand-blue/15 bg-brand-cream text-brand-ink hover:bg-brand-muted"
+                    : "border-brand-blue/15 bg-brand-cream text-brand-ink hover:bg-brand-muted dark:border-sky-300/20"
                 }`}
               >
                 {done ? (
                   <CheckSquare className="h-5 w-5 shrink-0 text-status-success" />
                 ) : (
-                  <Square className="h-5 w-5 shrink-0 text-brand-blue" />
+                  <Square className="h-5 w-5 shrink-0 text-brand-heading" />
                 )}
                 <span>{item.label}</span>
               </button>
@@ -186,7 +186,7 @@ export default function CreditProfilePage() {
           })}
         </div>
         <p className="flex items-center gap-1.5 text-xs font-semibold text-brand-ink-muted">
-          <ShieldAlert className="h-4 w-4 text-brand-saffron-dark shrink-0" />
+          <ShieldAlert className="h-4 w-4 shrink-0 text-status-warning" />
           Educational checklist only — completing actions does not automatically alter any official bureau (CIBIL) score.
         </p>
       </section>
