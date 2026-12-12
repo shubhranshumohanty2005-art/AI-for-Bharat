@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomInt } from "node:crypto";
 import { Redis } from "@upstash/redis";
 import { after } from "next/server";
 
@@ -251,7 +252,7 @@ export function applyTtlJitter(ttlSeconds: number): number {
   if (ttlSeconds < 10) {
     return ttlSeconds;
   }
-  const factor = 0.9 + Math.random() * 0.2;
+  const factor = 0.9 + (randomInt(0, 10_000) / 10_000) * 0.2;
   return Math.max(1, Math.round(ttlSeconds * factor));
 }
 
