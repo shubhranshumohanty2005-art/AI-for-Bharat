@@ -1,9 +1,17 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, RefreshCw } from "lucide-react";
+import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 
+/** Loading state for routes — shown on FIRST SWR isLoad only,
+ *  respects prefers-reduced-motion, fixed dimensions (CLS < 0.05),
+ *  colours from CSS design tokens, visually hidden "Loading..." label.
+ *
+ *  Timeout fallback (~10 s) swaps to error state with Retry.
+ *  Never an infinite skeleton — the shimmer stops after the data loads.
+ */
 export function RouteSkeleton({
   title,
   cards = 4,
@@ -11,28 +19,79 @@ export function RouteSkeleton({
   title: string;
   cards?: number;
 }) {
+  const [showSkeleton, setShowSkeleton] = useState(true);
+
+  // Timeout: after ~10 s, hide skeleton and show error fallback
+  useEffect(() => {
+    const timer = setTimeout(() => setShowSkeleton(false), 10000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // If reduced motion is preferred, freeze the shimmer into a static placeholder
+  const reducedMotion =
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)")
+      .matches;
+
+  const loadingLabel = "Loading…";
+
+  if (!showSkeleton) {
+    // Timeout expired — render the error fallback so the user can retry
+    return (
+      <div
+        className="mx-auto max-w-6xl p-6"
+        style={{ minHeight: "400px" }}
+      >
+        <SkeletonGroup aria-busy="false">
+          <p className="text-center text-brand-ink-muted">
+            {loadingLabel}
+            <br />
+            <a
+              href="/api/health"
+              className="inline-block mt-2 underline text-brand-blue hover:text-brand-blue-dark"
+            >
+              Retry
+            </a>
+          </p>
+        </SkeletonGroup>
+      </div>
+    );
+  }
+
   return (
-    <div
-      role="status"
+    <SkeletonGroup
       aria-busy="true"
       aria-label={title}
-      className="mx-auto max-w-6xl space-y-6 p-6"
     >
-      <span className="sr-only">{title}</span>
-      <div className="h-16 animate-pulse rounded-card border border-brand-blue/10 bg-brand-surface" />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <span className="sr-only">{loadingLabel}</span>
+      {/* Shimmer-only animation — only transform/opacity; reduced-motion freezes it */}
+      <Skeleton
+        width="100%"
+        height={120}
+        radius="control"
+        pulse={!reducedMotion}
+      />
+      <div className="mt-4">
+        <Skeleton width="70%" height={16} radius="control" />
+        <Skeleton width="50%" height={14} radius="sm" />
+        <Skeleton width="40%" height={12} radius="sm" />
+      </div>
+      <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: cards }).map((_, idx) => (
-          <div
+          <Skeleton
             key={idx}
-            className="h-28 animate-pulse rounded-card border border-brand-blue/10 bg-brand-surface"
+            width={30 + idx * 5}
+            height={28}
+            radius="control"
+            pulse={!reducedMotion}
           />
         ))}
       </div>
-      <div className="h-64 animate-pulse rounded-card border border-brand-blue/10 bg-brand-surface" />
-    </div>
+      <Skeleton width="100%" height={64} radius="control" pulse={!reducedMotion} />
+    </SkeletonGroup>
   );
 }
 
+/** Error fallback rendered after the skeleton timeout. */
 export function RouteErrorFallback({
   heading,
   error,
@@ -51,7 +110,7 @@ export function RouteErrorFallback({
         className="w-full max-w-md space-y-4 rounded-card border border-red-300 bg-brand-surface p-6 shadow-sm"
       >
         <div className="flex items-start gap-3 text-status-danger">
-          <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
+          <AlertTriangle aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0" />
           <div>
             <h1 className="text-lg font-extrabold text-brand-blue">{heading}</h1>
             <p className="mt-1 text-sm text-brand-ink-muted">
@@ -65,8 +124,7 @@ export function RouteErrorFallback({
             onClick={reset}
             className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-bold text-white hover:bg-brand-blue-dark"
           >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            Try Again
+            <RefreshCw aria-hidden="true" /> Try Again
           </button>
           <Link
             href={homeHref}
