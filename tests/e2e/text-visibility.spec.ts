@@ -123,8 +123,17 @@ async function badgeEffectiveContrast(el: Locator): Promise<{ text: number; icon
     }
     if (bgStops.length === 0) bgStops = [[0, 0, 0]];
 
+    // Composite the pill's own translucent background over each gradient stop
+    const pillBg = cs.backgroundColor.match(/[\d.]+/g) ?? ["0", "0", "0", "0"];
+    const alpha = Number(pillBg[3] ?? "0");
+    const pillRgb: [number, number, number] = [Number(pillBg[0]), Number(pillBg[1]), Number(pillBg[2])];
     const composited = bgStops.map(
-      (stop) => stop.map((c) => Math.round(0.15 * 255 + 0.85 * c)) as [number, number, number]
+      (stop) =>
+        stop.map((c, idx) => Math.round(alpha * pillRgb[idx]! + (1 - alpha) * c)) as [
+          number,
+          number,
+          number,
+        ]
     );
     const textMin = Math.min(...composited.map((bg) => ratio(textColor, bg)));
     const iconMin = Math.min(...composited.map((bg) => ratio(iconColor, bg)));
@@ -154,7 +163,12 @@ async function assertStateContrast(el: Locator, label: string, opts?: { badge?: 
   return box!;
 }
 
-async function assertButtonStates(page: Page, el: Locator, name: string) {
+async function assertButtonStates(
+  page: Page,
+  el: Locator,
+  name: string,
+  opts?: { activeScreenshotPath?: string }
+) {
   const boxes: Array<{ width: number; height: number }> = [];
 
   // default
@@ -179,7 +193,8 @@ async function assertButtonStates(page: Page, el: Locator, name: string) {
   box = await assertStateContrast(el, `${name} focus`);
   boxes.push(box);
 
-  // active (mouse down on element center)
+  // active (mouse down on element center). Screenshot while pressed, then
+  // release the mouse OUTSIDE the element so no click navigation/sign-out fires.
   const b = await el.boundingBox();
   expect(b).not.toBeNull();
   await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2);
@@ -187,6 +202,10 @@ async function assertButtonStates(page: Page, el: Locator, name: string) {
   await page.waitForTimeout(200);
   box = await assertStateContrast(el, `${name} active`);
   boxes.push(box);
+  if (opts?.activeScreenshotPath) {
+    await el.screenshot({ path: opts.activeScreenshotPath });
+  }
+  await page.mouse.move(2, 2);
   await page.mouse.up();
   await page.waitForTimeout(200);
 
@@ -267,10 +286,10 @@ test.describe("Invisible text fixes", () => {
         await btn.scrollIntoViewIfNeeded().catch(() => {});
 
         if (vp.label === "375") {
-          await assertButtonStates(page, btn, `queue 375 ${theme}`);
-          await btn.hover().catch(() => {});
+          await btn.hover();
           await page.waitForTimeout(300);
           await btn.screenshot({ path: `${AFTER_DIR}/after-queue-btn-375-${theme}-hover.png` });
+          await assertButtonStates(page, btn, `queue 375 ${theme}`);
         } else {
           await assertStateContrast(btn, `queue ${vp.label} ${theme} default`);
           await btn.hover();
@@ -303,10 +322,10 @@ test.describe("Invisible text fixes", () => {
         await btn.scrollIntoViewIfNeeded().catch(() => {});
 
         if (vp.label === "375") {
-          await assertButtonStates(page, btn, `admin 375 ${theme}`);
-          await btn.hover().catch(() => {});
+          await btn.hover();
           await page.waitForTimeout(300);
           await btn.screenshot({ path: `${AFTER_DIR}/after-admin-btn-375-${theme}-hover.png` });
+          await assertButtonStates(page, btn, `admin 375 ${theme}`);
         } else {
           await assertStateContrast(btn, `admin ${vp.label} ${theme} default`);
           await btn.hover();

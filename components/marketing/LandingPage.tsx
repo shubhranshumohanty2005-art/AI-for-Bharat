@@ -629,7 +629,7 @@ export function LandingPage() {
               <div className="relative mx-auto max-w-lg rounded-[24px] border border-brand-blue/15 bg-gradient-to-br from-brand-blue-dark via-brand-blue to-brand-blue-light p-6 text-white shadow-xl dark:border-slate-700 sm:p-8">
                 {/* Decorative floating Rupee & Shield badges */}
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-                  <span data-testid="illustrative-badge" className="preview-label-pill inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
+                  <span data-testid="illustrative-badge" className="preview-label-pill inline-flex items-center gap-1.5 rounded-full bg-black/25 px-3 py-1 text-xs font-bold">
                     <ShieldCheck className="preview-label-shield h-4 w-4" aria-hidden="true" />
                     <span>{copy.hero.previewLabel}</span>
                   </span>

@@ -39,11 +39,13 @@ const CREAM: Rgb = [254, 243, 199]; // .preview-label-pill color (both themes)
 const AMBER_300: Rgb = [252, 211, 77]; // .preview-label-shield color
 const OLD_BADGE_DARK_TEXT: Rgb = [66, 43, 12]; // old dark-mode --color-brand-saffron-light
 
-// Rendered pill sample points (lightest + darkest) per theme, measured from
-// element screenshots in perf-results/text-fix-before (see diagnosis notes).
+// Pill backgrounds are the pill's bg-black/25 composited over the hero
+// gradient stops (worst-case lightest/darkest per theme, computed from the
+// token stops in globals.css). Pre-fix rendered samples with bg-white/15
+// measured 1.14–1.99:1 for the old dark token (see diagnosis notes).
 const PILL_POINTS = {
-  light: { lightest: [45, 69, 106] as Rgb, darkest: [7, 30, 67] as Rgb },
-  dark: { lightest: [55, 88, 172] as Rgb, darkest: [10, 35, 85] as Rgb },
+  light: { lightest: [16, 48, 100] as Rgb, darkest: [5, 22, 48] as Rgb },
+  dark: { lightest: [28, 74, 176] as Rgb, darkest: [5, 22, 48] as Rgb },
 } as const;
 
 describe("contrast helper sanity", () => {
