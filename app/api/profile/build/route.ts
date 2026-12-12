@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { sha256Hex, writeAuditEvent } from "@/lib/audit/logger";
-import { AppError, assertCaseOwnership } from "@/lib/auth/session";
+import { sha256Hex, writeAuditEventsBatch } from "@/lib/audit/logger";
+import { AppError, assertCaseOwnership, createRouteTimer } from "@/lib/auth/session";
 import { runProfileBuildEngine } from "@/lib/api/engines";
 import { parseJsonBody, runProtectedMutation } from "@/lib/api/middleware";
 import {
@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/store";
 
 export const runtime = "nodejs";
+export const preferredRegion = "bom1";
 
 const BuildProfileSchema = z.object({
   caseId: z.string().uuid(),
@@ -18,18 +19,25 @@ const BuildProfileSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  return runProtectedMutation({
+  const timer = createRouteTimer();
+  const res = await runProtectedMutation({
     req,
     route: "POST:/api/profile/build",
     roles: ["user"],
     handler: async ({ session }) => {
       const body = await parseJsonBody(req, BuildProfileSchema);
-      const [caseDetails, consent] = await Promise.all([
-        getCaseWithDetails(body.caseId),
-        getConsentById(body.consentId),
-      ]);
+      const caseDetails = await getCaseWithDetails(body.caseId);
 
-      if (!caseDetails || !consent) {
+      if (!caseDetails) {
+        throw new AppError(404, "NOT_FOUND", "errors.case_or_consent_not_found");
+      }
+
+      const consent =
+        caseDetails.consent && caseDetails.consent.id === body.consentId
+          ? caseDetails.consent
+          : await getConsentById(body.consentId);
+
+      if (!consent) {
         throw new AppError(404, "NOT_FOUND", "errors.case_or_consent_not_found");
       }
 
@@ -83,39 +91,40 @@ export async function POST(req: Request) {
         },
       });
 
-      await writeAuditEvent({
-        actorType: "system",
-        actorRef: session.maskedRef,
-        role: session.role,
-        action: "CONNECTOR_CALL",
-        caseId: body.caseId,
-        modelTier: "none",
-        inputHash: sha256Hex({ personaRef: body.personaRef, scopes: consent.scopes }),
-        outputSummary: `Executed ${engineOut.connectorLogs.length} connector(s)`,
-        metadata: {
-          connectors: engineOut.connectorLogs.map((l) => ({
-            name: l.name,
-            ok: l.ok,
-            latencyMs: l.latencyMs,
-          })),
+      await writeAuditEventsBatch([
+        {
+          actorType: "system",
+          actorRef: session.maskedRef,
+          role: session.role,
+          action: "CONNECTOR_CALL",
+          caseId: body.caseId,
+          modelTier: "none",
+          inputHash: sha256Hex({ personaRef: body.personaRef, scopes: consent.scopes }),
+          outputSummary: `Executed ${engineOut.connectorLogs.length} connector(s)`,
+          metadata: {
+            connectors: engineOut.connectorLogs.map((l) => ({
+              name: l.name,
+              ok: l.ok,
+              latencyMs: l.latencyMs,
+            })),
+          },
         },
-      });
-
-      await writeAuditEvent({
-        actorType: "user",
-        actorRef: session.maskedRef,
-        role: session.role,
-        action: "PROFILE_BUILT",
-        caseId: body.caseId,
-        modelTier: "none",
-        inputHash: sha256Hex({ caseId: body.caseId, consentId: body.consentId }),
-        outputSummary: `Built profile score=${engineOut.profile.score ?? "null"} band=${engineOut.profile.band ?? "null"}`,
-        metadata: {
-          profileId: saved.profileId,
-          dataSufficient: engineOut.profile.dataSufficient,
-          sourcesUsed: engineOut.profile.sourcesUsed,
+        {
+          actorType: "user",
+          actorRef: session.maskedRef,
+          role: session.role,
+          action: "PROFILE_BUILT",
+          caseId: body.caseId,
+          modelTier: "none",
+          inputHash: sha256Hex({ caseId: body.caseId, consentId: body.consentId }),
+          outputSummary: `Built profile score=${engineOut.profile.score ?? "null"} band=${engineOut.profile.band ?? "null"}`,
+          metadata: {
+            profileId: saved.profileId,
+            dataSufficient: engineOut.profile.dataSufficient,
+            sourcesUsed: engineOut.profile.sourcesUsed,
+          },
         },
-      });
+      ]);
 
       return {
         status: 200,
@@ -131,4 +140,5 @@ export async function POST(req: Request) {
       };
     },
   });
+  return timer.apply(res);
 }

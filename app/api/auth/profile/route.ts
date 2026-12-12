@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { LANGS, type Lang } from "@/lib/contracts";
-import { requireAuth } from "@/lib/auth/session";
+import { createRouteTimer, requireAuth } from "@/lib/auth/session";
 import {
   PRIVATE_NO_STORE_HEADERS,
   enforceRateLimit,
@@ -16,6 +16,7 @@ import {
 } from "@/lib/db/store";
 
 export const runtime = "nodejs";
+export const preferredRegion = "bom1";
 
 const nullableTrimmed = (max: number) =>
   z
@@ -39,66 +40,88 @@ const ProfileUpdateSchema = z.object({
 });
 
 export async function GET(req: Request) {
+  const timer = createRouteTimer();
   try {
-    const session = await requireAuth(req);
-    await enforceRateLimit(req, session, "GET:/api/auth/profile");
+    const session = await timer.measure("auth", () => requireAuth(req));
+    await timer.measure("ratelimit", () =>
+      enforceRateLimit(req, session, "GET:/api/auth/profile")
+    );
 
-    const profile =
-      (await getUserById(session.userId)) ??
-      (await ensureUser({
-        id: session.userId,
-        role: session.role,
-        maskedRef: session.maskedRef,
-        email: session.email,
-        authProvider: session.authProvider ?? undefined,
-        providers: session.signInProvider ? [session.signInProvider] : undefined,
-        emailVerified: session.emailVerified,
-      }));
+    const profile = await timer.measure("db", async () => {
+      return (
+        (await getUserById(session.userId)) ??
+        (await ensureUser({
+          id: session.userId,
+          role: session.role,
+          maskedRef: session.maskedRef,
+          email: session.email,
+          authProvider: session.authProvider ?? undefined,
+          providers: session.signInProvider ? [session.signInProvider] : undefined,
+          emailVerified: session.emailVerified,
+        }))
+      );
+    });
 
-    return NextResponse.json(
-      { profile },
-      { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
+    return timer.apply(
+      NextResponse.json(
+        { profile },
+        { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
+      )
     );
   } catch (err) {
-    return handleRouteError(err);
+    return timer.apply(handleRouteError(err));
   }
 }
 
 export async function POST(req: Request) {
+  const timer = createRouteTimer();
   try {
-    const session = await requireAuth(req, undefined, { skipEnsureUser: true });
-    await enforceRateLimit(req, session, "POST:/api/auth/profile");
+    const session = await timer.measure("auth", () =>
+      requireAuth(req, undefined, { skipEnsureUser: true })
+    );
+    await timer.measure("ratelimit", () =>
+      enforceRateLimit(req, session, "POST:/api/auth/profile")
+    );
 
     const parsed = await parseJsonBody(req, ProfileUpdateSchema);
 
-    const profile = await ensureProfileFromPost({
-      userId: session.userId,
-      maskedRef: session.maskedRef,
-      email: session.email,
-      tokenName: session.tokenName ?? null,
-      authProvider: session.authProvider ?? null,
-      signInProvider: session.signInProvider ?? null,
-      emailVerified: session.emailVerified,
-      fullName: parsed.fullName,
-      mobile: parsed.mobile,
-      preferredLang: parsed.preferredLang,
-      userCategory: parsed.userCategory,
-      personaRef: parsed.personaRef,
-    });
+    const profile = await timer.measure("db", () =>
+      ensureProfileFromPost({
+        userId: session.userId,
+        maskedRef: session.maskedRef,
+        email: session.email,
+        tokenName: session.tokenName ?? null,
+        authProvider: session.authProvider ?? null,
+        signInProvider: session.signInProvider ?? null,
+        emailVerified: session.emailVerified,
+        fullName: parsed.fullName,
+        mobile: parsed.mobile,
+        preferredLang: parsed.preferredLang,
+        userCategory: parsed.userCategory,
+        personaRef: parsed.personaRef,
+      })
+    );
 
-    return NextResponse.json(
-      { profile },
-      { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
+    return timer.apply(
+      NextResponse.json(
+        { profile },
+        { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
+      )
     );
   } catch (err) {
-    return handleRouteError(err);
+    return timer.apply(handleRouteError(err));
   }
 }
 
 export async function PATCH(req: Request) {
+  const timer = createRouteTimer();
   try {
-    const session = await requireAuth(req);
-    await enforceRateLimit(req, session, "PATCH:/api/auth/profile");
+    const session = await timer.measure("auth", () =>
+      requireAuth(req, undefined, { skipEnsureUser: true })
+    );
+    await timer.measure("ratelimit", () =>
+      enforceRateLimit(req, session, "PATCH:/api/auth/profile")
+    );
 
     const parsed = await parseJsonBody(req, ProfileUpdateSchema);
 
@@ -116,12 +139,16 @@ export async function PATCH(req: Request) {
     if (parsed.userCategory !== undefined) patch.userCategory = parsed.userCategory;
     if (parsed.personaRef !== undefined) patch.personaRef = parsed.personaRef;
 
-    const profile = await updateUserProfile(session.userId, patch);
-    return NextResponse.json(
-      { profile },
-      { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
+    const profile = await timer.measure("db", () =>
+      updateUserProfile(session.userId, patch)
+    );
+    return timer.apply(
+      NextResponse.json(
+        { profile },
+        { status: 200, headers: PRIVATE_NO_STORE_HEADERS }
+      )
     );
   } catch (err) {
-    return handleRouteError(err);
+    return timer.apply(handleRouteError(err));
   }
 }

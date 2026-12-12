@@ -4,6 +4,7 @@ import React from "react";
 import { Loader2 } from "lucide-react";
 import type { Lang } from "@/lib/contracts";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 
 interface GoogleButtonProps {
   lang?: Lang;
@@ -50,6 +51,7 @@ export function GoogleButton({
   onClick,
   className = "",
 }: GoogleButtonProps) {
+  useLocaleLoaded(lang);
   const copy = getRedesignCopy(lang);
   const idleLabel =
     variant === "signup"
@@ -81,6 +83,7 @@ export function GoogleButton({
 }
 
 export function GoogleAuthDivider({ lang = "en" }: { lang?: Lang }) {
+  useLocaleLoaded(lang);
   const copy = getRedesignCopy(lang);
   return (
     <div className="my-4 flex items-center gap-3" role="separator">

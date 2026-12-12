@@ -276,14 +276,20 @@ describe("Cache layer (LRU + Upstash Redis + Circuit Breaker)", () => {
     expect(warnSpy).toHaveBeenCalledTimes(1);
 
     const degradedHealth = await getCacheHealth();
-    expect(degradedHealth).toEqual({ driver: "redis", ok: false, latencyMs: 0 });
+    expect(degradedHealth).toMatchObject({
+      driver: "redis",
+      ok: false,
+      latencyMs: 0,
+      circuit: "open",
+    });
+    expect(typeof degradedHealth.hitRatio).toBe("number");
 
-    // Timeout (>250ms) also counts as a Redis error
+    // Timeout (>120ms) also counts as a Redis error
     vi.advanceTimersByTime(31_000);
     redisMockState.getImpl = () => new Promise(() => {}); // hangs forever
     redisMockState.setImpl = () => new Promise(() => {});
     const timeoutPromise = cache.get("creditsetu:v1:test:timeout");
-    await vi.advanceTimersByTimeAsync(260);
+    await vi.advanceTimersByTimeAsync(150);
     expect(await timeoutPromise).toBeNull();
 
     // Recover Redis and confirm health returns ok: true

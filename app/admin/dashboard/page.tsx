@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -20,30 +20,82 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { getCurrentIdToken } from "@/lib/firebase/client";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import {
+  useAdminAuditCount,
   useAdminOverview,
+  useDashboardHealth,
   useOfficerQueue,
   type AdminOverviewData,
 } from "@/lib/hooks/useDashboardData";
-import {
-  fetchAdminAudit,
-  OfficerApiError,
-} from "@/app/officer/_lib/api";
 import type { OfficerSession } from "@/app/officer/_lib/auth";
 import { ensureMaskedRef } from "@/app/officer/_lib/utils";
 import { OfficerShell } from "@/app/officer/_components/OfficerShell";
 
-interface HealthSnapshot {
-  ok: boolean;
-  env: string;
-  db: { ok: boolean; mode: string };
-  ai: {
-    groqConfigured: boolean;
-    nvidiaConfigured: boolean;
-    circuitState: string;
-    dailyCallsUsed: number;
-    dailyCap: number;
-  };
-}
+const INITIAL_VISIBLE = 50;
+
+type AdminUserItem = AdminOverviewData["users"][number];
+type AdminOfficerItem = AdminOverviewData["officers"][number];
+
+const AdminUserRow = memo(function AdminUserRow({
+  user,
+  isUpdating,
+  onToggleStatus,
+}: {
+  user: AdminUserItem;
+  isUpdating: boolean;
+  onToggleStatus: (userId: string, nextStatus: "ACTIVE" | "SUSPENDED") => void;
+}) {
+  const suspended = user.status === "SUSPENDED";
+  const nextStatus = suspended ? "ACTIVE" : "SUSPENDED";
+
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-control bg-brand-cream px-3 py-2 text-xs dark:bg-slate-800/70 [content-visibility:auto] [contain-intrinsic-size:auto_52px]">
+      <div>
+        <p className="font-bold text-brand-blue dark:text-sky-200">{user.maskedRef}</p>
+        <p className="text-brand-ink-muted dark:text-slate-300">
+          Persona: {user.personaRef ?? "none"} · Lang: {user.preferredLang.toUpperCase()} · Auth:{" "}
+          {user.authProvider === "google" ? "Google" : "Email"}
+        </p>
+      </div>
+      <button
+        type="button"
+        disabled={isUpdating}
+        onClick={() => onToggleStatus(user.id, nextStatus)}
+        className={`rounded px-2.5 py-1 font-bold transition-colors disabled:opacity-60 ${
+          suspended
+            ? "bg-status-danger-bg text-status-danger dark:bg-red-950/60 dark:text-red-300"
+            : "bg-status-success-bg text-status-success dark:bg-emerald-950/60 dark:text-emerald-300"
+        }`}
+      >
+        {suspended ? "Suspended (Reactivate)" : "Active (Suspend)"}
+      </button>
+    </div>
+  );
+});
+
+const AdminOfficerRow = memo(function AdminOfficerRow({
+  officer,
+}: {
+  officer: AdminOfficerItem;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-control bg-brand-cream px-3 py-2 text-xs dark:bg-slate-800/70 [content-visibility:auto] [contain-intrinsic-size:auto_52px]">
+      <div>
+        <p className="font-bold text-brand-blue dark:text-sky-200">{officer.maskedRef}</p>
+        <p className="text-brand-ink-muted dark:text-slate-300">
+          Lang: {officer.preferredLang.toUpperCase()} · Decisions Recorded: {officer.assignedOrDecided}
+        </p>
+      </div>
+      <div className="text-right">
+        <p className="font-bold text-brand-blue dark:text-sky-200">
+          Queue: {officer.pendingQueueCount}
+        </p>
+        <p className="font-bold text-status-danger dark:text-red-400">
+          SLA Overdue: {officer.slaBreachedCount}
+        </p>
+      </div>
+    </div>
+  );
+});
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -83,62 +135,122 @@ export default function AdminDashboardPage() {
     isLoading: queueLoading,
     mutate: mutateQueue,
   } = useOfficerQueue("all", "priority", isAdminSession);
+  const {
+    health,
+    isLoading: healthLoading,
+    mutate: mutateHealth,
+  } = useDashboardHealth(isAdminSession);
+  const {
+    total: auditTotal,
+    isLoading: auditCountLoading,
+    error: auditCountError,
+    mutate: mutateAuditCount,
+  } = useAdminAuditCount(isAdminSession);
 
-  const [health, setHealth] = useState<HealthSnapshot | null>(null);
-  const [auditTotal, setAuditTotal] = useState<number>(0);
-  const [metaLoading, setMetaLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState("");
   const debouncedUserSearch = useDebouncedValue(userSearch, 200);
+  const deferredUserSearch = useDeferredValue(debouncedUserSearch);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [visibleUsersCount, setVisibleUsersCount] = useState(INITIAL_VISIBLE);
+  const [visibleOfficersCount, setVisibleOfficersCount] = useState(INITIAL_VISIBLE);
 
-  const loading = overviewLoading || queueLoading || metaLoading;
-  const error = actionError ?? (overviewError ? `${overviewError.code}: ${overviewError.message}` : null);
-  const setError = setActionError;
-
-  const loadMetaData = useCallback(async () => {
-    if (!isAdminSession) return;
-    setMetaLoading(true);
-    try {
-      const [healthRes, auditRes] = await Promise.all([
-        fetch("/api/health", { cache: "no-store" }),
-        fetchAdminAudit({ page: 1, limit: 1 }),
-      ]);
-      if (healthRes.ok) {
-        const healthData = (await healthRes.json()) as HealthSnapshot;
-        setHealth(healthData);
-      }
-      setAuditTotal(auditRes.total);
-    } catch (err) {
-      if (err instanceof OfficerApiError) {
-        setActionError(`${err.code}: ${err.message}`);
-      }
-    } finally {
-      setMetaLoading(false);
-    }
-  }, [isAdminSession]);
+  const loading = overviewLoading || queueLoading || healthLoading || auditCountLoading;
+  const error =
+    actionError ??
+    (overviewError
+      ? `${overviewError.code}: ${overviewError.message}`
+      : auditCountError
+        ? `${auditCountError.code}: ${auditCountError.message}`
+        : null);
 
   const loadAdminData = useCallback(async () => {
     if (!isAdminSession) return;
     setActionError(null);
-    await Promise.all([mutateOverview(), mutateQueue(), loadMetaData()]);
-  }, [isAdminSession, loadMetaData, mutateOverview, mutateQueue]);
-
-  useEffect(() => {
-    if (isAdminSession) {
-      void loadMetaData();
-    }
-  }, [isAdminSession, loadMetaData]);
+    await Promise.all([
+      mutateOverview(),
+      mutateQueue(),
+      mutateHealth(),
+      mutateAuditCount(),
+    ]);
+  }, [isAdminSession, mutateAuditCount, mutateHealth, mutateOverview, mutateQueue]);
 
   async function handleSignOut() {
     await auth.signOut();
     await Promise.all([
       mutateOverview(undefined, { revalidate: false }),
       mutateQueue(undefined, { revalidate: false }),
+      mutateHealth(undefined, { revalidate: false }),
+      mutateAuditCount(undefined, { revalidate: false }),
     ]);
-    setHealth(null);
-    setAuditTotal(0);
   }
+
+  useEffect(() => {
+    setVisibleUsersCount(INITIAL_VISIBLE);
+  }, [deferredUserSearch]);
+
+  const filteredUsers = useMemo(() => {
+    const users = overview?.users ?? [];
+    const q = deferredUserSearch.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((u) => {
+      return (
+        u.maskedRef.toLowerCase().includes(q) ||
+        (u.personaRef ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [overview?.users, deferredUserSearch]);
+
+  const visibleUsers = useMemo(
+    () => filteredUsers.slice(0, visibleUsersCount),
+    [filteredUsers, visibleUsersCount]
+  );
+
+  const officers = useMemo(() => overview?.officers ?? [], [overview?.officers]);
+  const visibleOfficers = useMemo(
+    () => officers.slice(0, visibleOfficersCount),
+    [officers, visibleOfficersCount]
+  );
+
+  const handleToggleUserStatus = useCallback(
+    async (userId: string, nextStatus: "ACTIVE" | "SUSPENDED") => {
+      setUpdatingUserId(userId);
+      setActionError(null);
+      try {
+        const token = await getCurrentIdToken();
+        if (!token) throw new Error("Authentication required.");
+        const res = await fetch("/api/admin/overview", {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ userId, status: nextStatus }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await mutateOverview(
+          (prev: AdminOverviewData | undefined) =>
+            prev
+              ? {
+                  ...prev,
+                  users: prev.users.map((row) =>
+                    row.id === userId ? { ...row, status: nextStatus } : row
+                  ),
+                }
+              : prev,
+          { revalidate: true }
+        );
+      } catch (err) {
+        setActionError(
+          err instanceof Error ? err.message : "Failed to update user status."
+        );
+      } finally {
+        setUpdatingUserId(null);
+      }
+    },
+    [mutateOverview]
+  );
 
   if (auth.loading || !auth.user) {
     return (
@@ -218,15 +330,6 @@ export default function AdminDashboardPage() {
       </OfficerShell>
     );
   }
-
-  const filteredUsers = (overview?.users ?? []).filter((u) => {
-    const q = debouncedUserSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      u.maskedRef.toLowerCase().includes(q) ||
-      (u.personaRef ?? "").toLowerCase().includes(q)
-    );
-  });
 
   return (
     <OfficerShell
@@ -382,71 +485,30 @@ export default function AdminDashboardPage() {
                   {loading ? "Loading users..." : "No matching registered users."}
                 </p>
               ) : (
-                filteredUsers.map((u) => {
-                  const suspended = u.status === "SUSPENDED";
-                  const nextStatus = suspended ? "ACTIVE" : "SUSPENDED";
-                  return (
-                    <div
+                <>
+                  {visibleUsers.map((u) => (
+                    <AdminUserRow
                       key={u.id}
-                      className="flex items-center justify-between gap-2 rounded-control bg-brand-cream px-3 py-2 text-xs dark:bg-slate-800/70"
-                    >
-                      <div>
-                        <p className="font-bold text-brand-blue dark:text-sky-200">{u.maskedRef}</p>
-                        <p className="text-brand-ink-muted dark:text-slate-300">
-                          Persona: {u.personaRef ?? "none"} · Lang: {u.preferredLang.toUpperCase()} · Auth:{" "}
-                          {u.authProvider === "google" ? "Google" : "Email"}
-                        </p>
-                      </div>
+                      user={u}
+                      isUpdating={updatingUserId === u.id}
+                      onToggleStatus={handleToggleUserStatus}
+                    />
+                  ))}
+                  {filteredUsers.length > visibleUsersCount && (
+                    <div className="flex items-center justify-between pt-2 text-xs">
+                      <span className="font-semibold text-brand-ink-muted dark:text-slate-300">
+                        Showing {visibleUsers.length} of {filteredUsers.length} users
+                      </span>
                       <button
                         type="button"
-                        disabled={updatingUserId === u.id}
-                        onClick={async () => {
-                          setUpdatingUserId(u.id);
-                          setError(null);
-                          try {
-                            const token = await getCurrentIdToken();
-                            if (!token) throw new Error("Authentication required.");
-                            const res = await fetch("/api/admin/overview", {
-                              method: "PATCH",
-                              headers: {
-                                "Content-Type": "application/json",
-                                Accept: "application/json",
-                                Authorization: `Bearer ${token}`,
-                              },
-                              body: JSON.stringify({ userId: u.id, status: nextStatus }),
-                            });
-                            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                            await mutateOverview(
-                              (prev: AdminOverviewData | undefined) =>
-                                prev
-                                  ? {
-                                      ...prev,
-                                      users: prev.users.map((row) =>
-                                        row.id === u.id ? { ...row, status: nextStatus } : row
-                                      ),
-                                    }
-                                  : prev,
-                              { revalidate: true }
-                            );
-                          } catch (err) {
-                            setError(
-                              err instanceof Error ? err.message : "Failed to update user status."
-                            );
-                          } finally {
-                            setUpdatingUserId(null);
-                          }
-                        }}
-                        className={`rounded px-2.5 py-1 font-bold disabled:opacity-60 ${
-                          suspended
-                            ? "bg-status-danger-bg text-status-danger dark:bg-red-950/60 dark:text-red-300"
-                            : "bg-status-success-bg text-status-success dark:bg-emerald-950/60 dark:text-emerald-300"
-                        }`}
+                        onClick={() => setVisibleUsersCount((n) => n + INITIAL_VISIBLE)}
+                        className="rounded bg-brand-blue px-3 py-1 font-bold text-white transition-colors hover:bg-brand-blue-dark"
                       >
-                        {suspended ? "Suspended (Reactivate)" : "Active (Suspend)"}
+                        Show {Math.min(INITIAL_VISIBLE, filteredUsers.length - visibleUsersCount)} more
                       </button>
                     </div>
-                  );
-                })
+                  )}
+                </>
               )}
             </div>
           </section>
@@ -456,28 +518,30 @@ export default function AdminDashboardPage() {
               <UserCheck className="h-4 w-4" /> Officer SLA &amp; Activity Monitor
             </h2>
             <div className="space-y-2">
-              {(overview?.officers ?? []).length === 0 ? (
+              {officers.length === 0 ? (
                 <p className="rounded-control bg-brand-cream px-3 py-4 text-center text-xs text-brand-ink-muted dark:bg-slate-800 dark:text-slate-300">
                   {loading ? "Loading officers..." : "No officers found."}
                 </p>
               ) : (
-                (overview?.officers ?? []).map((o) => (
-                  <div
-                    key={o.id}
-                    className="flex items-center justify-between gap-2 rounded-control bg-brand-cream px-3 py-2 text-xs dark:bg-slate-800/70"
-                  >
-                    <div>
-                      <p className="font-bold text-brand-blue dark:text-sky-200">{o.maskedRef}</p>
-                      <p className="text-brand-ink-muted dark:text-slate-300">
-                        Lang: {o.preferredLang.toUpperCase()} · Decisions Recorded: {o.assignedOrDecided}
-                      </p>
+                <>
+                  {visibleOfficers.map((o) => (
+                    <AdminOfficerRow key={o.id} officer={o} />
+                  ))}
+                  {officers.length > visibleOfficersCount && (
+                    <div className="flex items-center justify-between pt-2 text-xs">
+                      <span className="font-semibold text-brand-ink-muted dark:text-slate-300">
+                        Showing {visibleOfficers.length} of {officers.length} officers
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setVisibleOfficersCount((n) => n + INITIAL_VISIBLE)}
+                        className="rounded bg-brand-blue px-3 py-1 font-bold text-white transition-colors hover:bg-brand-blue-dark"
+                      >
+                        Show {Math.min(INITIAL_VISIBLE, officers.length - visibleOfficersCount)} more
+                      </button>
                     </div>
-                    <div className="text-right">
-                      <p className="font-bold text-brand-blue dark:text-sky-200">Queue: {o.pendingQueueCount}</p>
-                      <p className="font-bold text-status-danger dark:text-red-400">SLA Overdue: {o.slaBreachedCount}</p>
-                    </div>
-                  </div>
-                ))
+                  )}
+                </>
               )}
             </div>
           </section>

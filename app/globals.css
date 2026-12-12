@@ -86,6 +86,17 @@ body {
   outline-offset: 2px;
 }
 
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition-duration: 0ms !important;
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

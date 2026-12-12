@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   THEME_COLOR_DARK,
   THEME_COLOR_LIGHT,
@@ -15,7 +15,11 @@ import {
   useTheme,
 } from "@/components/ui/ThemeProvider";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
-import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { getRedesignCopy, preloadRedesignLocales } from "@/lib/i18n/redesign";
+
+beforeAll(async () => {
+  await preloadRedesignLocales();
+});
 
 const h = React.createElement;
 

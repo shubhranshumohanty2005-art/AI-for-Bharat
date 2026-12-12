@@ -2,6 +2,29 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+const SW_UPDATE_THROTTLE_MS = 15 * 60 * 1000;
+const SW_UPDATE_LAST_CHECK_KEY = "creditsetu_sw_last_update_check_v1";
+let memoryLastCheckMs = 0;
+
+function shouldCheckForSwUpdate(nowMs: number): boolean {
+  if (nowMs - memoryLastCheckMs < SW_UPDATE_THROTTLE_MS && memoryLastCheckMs > 0) {
+    return false;
+  }
+  try {
+    const raw = window.sessionStorage.getItem(SW_UPDATE_LAST_CHECK_KEY);
+    const prev = raw ? Number(raw) : 0;
+    if (Number.isFinite(prev) && prev > 0 && nowMs - prev < SW_UPDATE_THROTTLE_MS) {
+      memoryLastCheckMs = prev;
+      return false;
+    }
+    window.sessionStorage.setItem(SW_UPDATE_LAST_CHECK_KEY, String(nowMs));
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+  memoryLastCheckMs = nowMs;
+  return true;
+}
+
 export interface SwUpdateState {
   updateAvailable: boolean;
   applyUpdate: () => void;
@@ -69,6 +92,11 @@ export function useSwUpdate(): SwUpdateState {
           markWaiting(reg.waiting);
         }
         reg.addEventListener("updatefound", handleUpdateFound);
+        if (shouldCheckForSwUpdate(Date.now())) {
+          reg.update().catch(() => {
+            // Ignore transient update check failures
+          });
+        }
       })
       .catch(() => {
         // Ignore SW registration failures in unsupported/restricted environments

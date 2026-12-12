@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAuth } from "@/lib/auth/session";
+import { createRouteTimer, requireAuth } from "@/lib/auth/session";
 import {
   PRIVATE_NO_STORE_HEADERS,
   enforceRateLimit,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/db/store";
 
 export const runtime = "nodejs";
+export const preferredRegion = "bom1";
 
 const QueueQuerySchema = z.object({
   filter: z
@@ -31,9 +32,14 @@ const QueueQuerySchema = z.object({
 });
 
 export async function GET(req: Request) {
+  const timer = createRouteTimer();
   try {
-    const session = await requireAuth(req, ["officer", "admin"]);
-    await enforceRateLimit(req, session, "GET:/api/officer/queue");
+    const session = await timer.measure("auth", () =>
+      requireAuth(req, ["officer", "admin"])
+    );
+    await timer.measure("ratelimit", () =>
+      enforceRateLimit(req, session, "GET:/api/officer/queue")
+    );
 
     const url = new URL(req.url);
     const parsed = QueueQuerySchema.safeParse({
@@ -44,16 +50,20 @@ export async function GET(req: Request) {
       throw parsed.error;
     }
 
-    const data = await listOfficerQueue({
-      filter: parsed.data.filter as OfficerQueueFilter,
-      sort: parsed.data.sort as OfficerQueueSort,
-    });
+    const data = await timer.measure("db", () =>
+      listOfficerQueue({
+        filter: parsed.data.filter as OfficerQueueFilter,
+        sort: parsed.data.sort as OfficerQueueSort,
+      })
+    );
 
-    return NextResponse.json(data, {
-      status: 200,
-      headers: PRIVATE_NO_STORE_HEADERS,
-    });
+    return timer.apply(
+      NextResponse.json(data, {
+        status: 200,
+        headers: PRIVATE_NO_STORE_HEADERS,
+      })
+    );
   } catch (err) {
-    return handleRouteError(err);
+    return timer.apply(handleRouteError(err));
   }
 }

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   FieldValue,
   Timestamp,
+  getFirestore,
   type DocumentData,
   type Query,
   type QueryDocumentSnapshot,
@@ -26,7 +27,13 @@ import type {
 } from "@/lib/contracts";
 import { maskActorRef, sanitizeMetadata } from "@/lib/audit/sanitize";
 import { cache, cacheKey, incrementRateLimitCounter } from "@/lib/cache";
-import { getAdminDb, isEmulatorMode } from "@/lib/firebase/admin";
+import {
+  getAdminDb,
+  isEmulatorMode,
+  registerAdminFirestoreGetter,
+} from "@/lib/firebase/admin";
+
+registerAdminFirestoreGetter(getFirestore);
 import {
   ALL_COLLECTION_NAMES,
   COLLECTIONS,
@@ -1216,7 +1223,7 @@ export async function getCaseWithDetails(caseId: string): Promise<{
         consent,
       };
     },
-    { tags: ["cases", `case:${caseId}`] }
+    { tags: [`case:${caseId}`] }
   );
 }
 
@@ -1230,6 +1237,7 @@ export async function listCasesForUser(userId: string): Promise<CaseSummary[]> {
         .collection(COLLECTIONS.cases)
         .where("userId", "==", userId)
         .orderBy("createdAt", "desc")
+        .limit(100)
         .get();
       const caseList = snap.docs.map((d) => docToSeedCase(d.id, d.data()));
       return hydrateCaseSummaries(caseList);
@@ -1249,12 +1257,17 @@ export type OfficerQueueFilter =
 
 export type OfficerQueueSort = "priority" | "age";
 
+const OFFICER_QUEUE_CACHE_OPTS = {
+  tags: ["officer-queue"],
+  swrSeconds: 60,
+};
+
 export async function listOfficerQueue(params: {
   filter: OfficerQueueFilter;
   sort: OfficerQueueSort;
 }): Promise<{ cases: CaseSummary[]; counts: Record<string, number> }> {
-  return cache.wrap(
-    cacheKey("officer", `queue:${params.filter}:${params.sort}`),
+  const hydrated = await cache.wrap(
+    cacheKey("officer", "queue:base"),
     30,
     async () => {
       const db = getAdminDb();
@@ -1264,70 +1277,70 @@ export async function listOfficerQueue(params: {
         .limit(250)
         .get();
       const allCases = snap.docs.map((d) => docToSeedCase(d.id, d.data()));
-      const hydrated = await hydrateCaseSummaries(allCases);
-
-      const counts: Record<string, number> = {
-        all: hydrated.length,
-        needs_human: hydrated.filter(
-          (c) => c.needsHuman && c.status !== "WITHDRAWN"
-        ).length,
-        pending: hydrated.filter(
-          (c) => c.status === "NEEDS_OFFICER" || c.status === "INFO_REQUESTED"
-        ).length,
-        approved: hydrated.filter((c) => c.status === "APPROVED").length,
-        rejected: hydrated.filter((c) => c.status === "REJECTED").length,
-        info_requested: hydrated.filter((c) => c.status === "INFO_REQUESTED").length,
-        sla_overdue: hydrated.filter(
-          (c) => c.slaBreached && c.status !== "WITHDRAWN"
-        ).length,
-      };
-
-      let filtered: CaseSummary[];
-      switch (params.filter) {
-        case "needs_human":
-          filtered = hydrated.filter(
-            (c) => c.needsHuman && c.status !== "WITHDRAWN"
-          );
-          break;
-        case "pending":
-          filtered = hydrated.filter(
-            (c) => c.status === "NEEDS_OFFICER" || c.status === "INFO_REQUESTED"
-          );
-          break;
-        case "approved":
-          filtered = hydrated.filter((c) => c.status === "APPROVED");
-          break;
-        case "rejected":
-          filtered = hydrated.filter((c) => c.status === "REJECTED");
-          break;
-        case "info_requested":
-          filtered = hydrated.filter((c) => c.status === "INFO_REQUESTED");
-          break;
-        case "sla_overdue":
-          filtered = hydrated.filter(
-            (c) => c.slaBreached && c.status !== "WITHDRAWN"
-          );
-          break;
-        case "all":
-        default:
-          filtered = hydrated;
-      }
-
-      filtered.sort((a, b) => {
-        if (params.sort === "age") {
-          return a.createdAt.localeCompare(b.createdAt);
-        }
-        if (a.slaBreached !== b.slaBreached) return a.slaBreached ? -1 : 1;
-        const aNeeds = a.status === "NEEDS_OFFICER" || a.needsHuman;
-        const bNeeds = b.status === "NEEDS_OFFICER" || b.needsHuman;
-        if (aNeeds !== bNeeds) return aNeeds ? -1 : 1;
-        return a.slaDueAt.localeCompare(b.slaDueAt);
-      });
-
-      return { cases: filtered, counts };
+      return hydrateCaseSummaries(allCases);
     },
-    { tags: ["officer-queue"] }
+    OFFICER_QUEUE_CACHE_OPTS
   );
+
+  const counts: Record<string, number> = {
+    all: hydrated.length,
+    needs_human: hydrated.filter(
+      (c) => c.needsHuman && c.status !== "WITHDRAWN"
+    ).length,
+    pending: hydrated.filter(
+      (c) => c.status === "NEEDS_OFFICER" || c.status === "INFO_REQUESTED"
+    ).length,
+    approved: hydrated.filter((c) => c.status === "APPROVED").length,
+    rejected: hydrated.filter((c) => c.status === "REJECTED").length,
+    info_requested: hydrated.filter((c) => c.status === "INFO_REQUESTED").length,
+    sla_overdue: hydrated.filter(
+      (c) => c.slaBreached && c.status !== "WITHDRAWN"
+    ).length,
+  };
+
+  let filtered: CaseSummary[];
+  switch (params.filter) {
+    case "needs_human":
+      filtered = hydrated.filter(
+        (c) => c.needsHuman && c.status !== "WITHDRAWN"
+      );
+      break;
+    case "pending":
+      filtered = hydrated.filter(
+        (c) => c.status === "NEEDS_OFFICER" || c.status === "INFO_REQUESTED"
+      );
+      break;
+    case "approved":
+      filtered = hydrated.filter((c) => c.status === "APPROVED");
+      break;
+    case "rejected":
+      filtered = hydrated.filter((c) => c.status === "REJECTED");
+      break;
+    case "info_requested":
+      filtered = hydrated.filter((c) => c.status === "INFO_REQUESTED");
+      break;
+    case "sla_overdue":
+      filtered = hydrated.filter(
+        (c) => c.slaBreached && c.status !== "WITHDRAWN"
+      );
+      break;
+    case "all":
+    default:
+      filtered = [...hydrated];
+  }
+
+  filtered.sort((a, b) => {
+    if (params.sort === "age") {
+      return a.createdAt.localeCompare(b.createdAt);
+    }
+    if (a.slaBreached !== b.slaBreached) return a.slaBreached ? -1 : 1;
+    const aNeeds = a.status === "NEEDS_OFFICER" || a.needsHuman;
+    const bNeeds = b.status === "NEEDS_OFFICER" || b.needsHuman;
+    if (aNeeds !== bNeeds) return aNeeds ? -1 : 1;
+    return a.slaDueAt.localeCompare(b.slaDueAt);
+  });
+
+  return { cases: filtered, counts };
 }
 
 export type SaveProfileInput =
@@ -1902,7 +1915,7 @@ export async function setCaseAssistedMode(input: {
 // Audit Log (Append-Only)
 // ---------------------------------------------------------------------------
 
-export async function appendAuditEvent(input: {
+export interface AppendAuditEventInput {
   actorType: AuditActorType;
   actorRef: string;
   role: Role;
@@ -1913,10 +1926,13 @@ export async function appendAuditEvent(input: {
   inputHash?: string | null;
   outputSummary?: string | null;
   metadata?: Record<string, unknown>;
-}): Promise<AuditEvent> {
-  const db = getAdminDb();
-  const now = new Date();
-  const nowTs = Timestamp.fromDate(now);
+}
+
+function buildAuditRecord(
+  input: AppendAuditEventInput,
+  now: Date,
+  nowTs: Timestamp
+): { id: string; docData: Record<string, unknown>; event: AuditEvent } {
   const id = randomUUID();
   const maskedActor = maskActorRef(input.actorRef);
   const sanitizedMeta = sanitizeMetadata(input.metadata);
@@ -1937,9 +1953,7 @@ export async function appendAuditEvent(input: {
     metadata: sanitizedMeta,
   };
 
-  await db.collection(COLLECTIONS.auditLog).doc(id).create(docData);
-
-  return {
+  const event: AuditEvent = {
     id,
     ts: now.toISOString(),
     actorType: input.actorType,
@@ -1953,6 +1967,45 @@ export async function appendAuditEvent(input: {
     outputSummary: input.outputSummary ?? null,
     metadata: sanitizedMeta,
   };
+
+  return { id, docData, event };
+}
+
+export async function appendAuditEvent(
+  input: AppendAuditEventInput
+): Promise<AuditEvent> {
+  const db = getAdminDb();
+  const now = new Date();
+  const nowTs = Timestamp.fromDate(now);
+  const { id, docData, event } = buildAuditRecord(input, now, nowTs);
+
+  await db.collection(COLLECTIONS.auditLog).doc(id).create(docData);
+  return event;
+}
+
+export async function appendAuditEventsBatch(
+  inputs: readonly AppendAuditEventInput[]
+): Promise<AuditEvent[]> {
+  if (inputs.length === 0) return [];
+  if (inputs.length === 1) {
+    return [await appendAuditEvent(inputs[0]!)];
+  }
+
+  const db = getAdminDb();
+  const now = new Date();
+  const nowTs = Timestamp.fromDate(now);
+  const batch = db.batch();
+  const auditCol = db.collection(COLLECTIONS.auditLog);
+  const events: AuditEvent[] = [];
+
+  for (const input of inputs) {
+    const { id, docData, event } = buildAuditRecord(input, now, nowTs);
+    batch.create(auditCol.doc(id), docData);
+    events.push(event);
+  }
+
+  await batch.commit();
+  return events;
 }
 
 export interface AuditQueryFilters {
@@ -1985,27 +2038,40 @@ export async function queryAuditEventsFromStore(
   if (filters.caseId) {
     query = query.where("caseId", "==", filters.caseId);
   }
-  query = query.orderBy("ts", "desc");
-
-  const snap = await query.get();
-  let list = snap.docs.map((doc) => docToAuditEvent(doc.id, doc.data()));
-
-  if (filters.actor) {
-    const q = filters.actor.toLowerCase();
-    list = list.filter((e) => e.actorRef.toLowerCase().includes(q));
-  }
   if (filters.from) {
     const fromMs = new Date(filters.from).getTime();
     if (!Number.isNaN(fromMs)) {
-      list = list.filter((e) => new Date(e.ts).getTime() >= fromMs);
+      query = query.where("ts", ">=", Timestamp.fromMillis(fromMs));
     }
   }
   if (filters.to) {
     const toMs = new Date(filters.to).getTime();
     if (!Number.isNaN(toMs)) {
-      list = list.filter((e) => new Date(e.ts).getTime() <= toMs);
+      query = query.where("ts", "<=", Timestamp.fromMillis(toMs));
     }
   }
+  query = query.orderBy("ts", "desc");
+
+  if (!filters.actor) {
+    const start = (page - 1) * limit;
+    const [countSnap, pageSnap] = await Promise.all([
+      query.count().get(),
+      query.offset(start).limit(limit).get(),
+    ]);
+    const total = countSnap.data().count;
+    return {
+      events: pageSnap.docs.map((doc) => docToAuditEvent(doc.id, doc.data())),
+      total,
+      page,
+      limit,
+    };
+  }
+
+  const snap = await query.limit(250).get();
+  const q = filters.actor.toLowerCase();
+  const list = snap.docs
+    .map((doc) => docToAuditEvent(doc.id, doc.data()))
+    .filter((e) => e.actorRef.toLowerCase().includes(q));
 
   const total = list.length;
   const start = (page - 1) * limit;

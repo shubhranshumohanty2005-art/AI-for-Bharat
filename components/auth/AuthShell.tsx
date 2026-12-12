@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, Globe, ShieldCheck } from "lucide-react";
 import type { Lang } from "@/lib/contracts";
 import { savePreferredLang } from "@/lib/api/borrowerSession";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export interface AuthShellProps {
@@ -21,6 +22,7 @@ const LANG_OPTIONS: ReadonlyArray<{ code: Lang; label: string }> = [
 ];
 
 export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
+  useLocaleLoaded(lang);
   const copy = getRedesignCopy(lang);
 
   const handleSelectLang = (next: Lang) => {

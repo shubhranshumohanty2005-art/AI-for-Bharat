@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { AuditAction } from "@/lib/contracts";
 import { queryAuditEvents } from "@/lib/audit/logger";
-import { requireAuth } from "@/lib/auth/session";
+import { createRouteTimer, requireAuth } from "@/lib/auth/session";
 import {
   PRIVATE_NO_STORE_HEADERS,
   enforceRateLimit,
@@ -10,6 +10,7 @@ import {
 } from "@/lib/api/middleware";
 
 export const runtime = "nodejs";
+export const preferredRegion = "bom1";
 
 const AUDIT_ACTIONS = [
   "CONSENT_GIVEN",
@@ -46,9 +47,14 @@ const AuditQuerySchema = z.object({
 });
 
 export async function GET(req: Request) {
+  const timer = createRouteTimer();
   try {
-    const session = await requireAuth(req, ["admin"]);
-    await enforceRateLimit(req, session, "GET:/api/admin/audit");
+    const session = await timer.measure("auth", () =>
+      requireAuth(req, ["admin"])
+    );
+    await timer.measure("ratelimit", () =>
+      enforceRateLimit(req, session, "GET:/api/admin/audit")
+    );
 
     const url = new URL(req.url);
     const rawParams = {
@@ -66,21 +72,25 @@ export async function GET(req: Request) {
       throw parsed.error;
     }
 
-    const result = await queryAuditEvents({
-      actor: parsed.data.actor,
-      action: parsed.data.action as AuditAction | undefined,
-      caseId: parsed.data.caseId,
-      from: parsed.data.from,
-      to: parsed.data.to,
-      page: parsed.data.page,
-      limit: parsed.data.limit,
-    });
+    const result = await timer.measure("db", () =>
+      queryAuditEvents({
+        actor: parsed.data.actor,
+        action: parsed.data.action as AuditAction | undefined,
+        caseId: parsed.data.caseId,
+        from: parsed.data.from,
+        to: parsed.data.to,
+        page: parsed.data.page,
+        limit: parsed.data.limit,
+      })
+    );
 
-    return NextResponse.json(result, {
-      status: 200,
-      headers: PRIVATE_NO_STORE_HEADERS,
-    });
+    return timer.apply(
+      NextResponse.json(result, {
+        status: 200,
+        headers: PRIVATE_NO_STORE_HEADERS,
+      })
+    );
   } catch (err) {
-    return handleRouteError(err);
+    return timer.apply(handleRouteError(err));
   }
 }

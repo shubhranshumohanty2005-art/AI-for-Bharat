@@ -23,6 +23,7 @@ import {
   saveAssistedSession,
 } from "@/lib/api/userClient";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { GoogleAuthDivider, GoogleButton } from "@/components/auth/GoogleButton";
@@ -102,6 +103,7 @@ function LoginFormInner() {
   }, [pendingGoogleLink, email]);
 
   const copy = getRedesignCopy(lang);
+  useLocaleLoaded(lang);
 
   function validateAssistedIfEnabled(): { helperId: string; centreCode: string } | null {
     if (!showAssisted) return null;

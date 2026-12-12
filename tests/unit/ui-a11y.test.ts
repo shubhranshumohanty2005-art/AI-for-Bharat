@@ -3,7 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { preloadAllLocales } from "@/lib/i18n";
+import { preloadUiLocales } from "@/lib/i18n/ui";
+
+beforeAll(async () => {
+  await Promise.all([preloadAllLocales(), preloadUiLocales()]);
+});
 
 vi.mock("firebase/app", () => ({
   getApps: () => [{ name: "[DEFAULT]" }],
@@ -58,6 +64,7 @@ vi.mock("firebase/firestore", () => ({
   connectFirestoreEmulator: () => {},
 }));
 import { PERSONAS } from "@/data/personas";
+import "@/lib/firebase/client";
 import { buildTemplateExplanation } from "@/lib/ai/templates";
 import { type UserJourneyApi } from "@/lib/api/userClient";
 import {
@@ -531,19 +538,32 @@ describe("Accessibility, touch targets, and core screen invariants", () => {
     setInputValue(emailInput, "test-user@example.test");
     setInputValue(pwInput, "CreditSetuTest#2026");
 
+    async function flushDynamic() {
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.dynamicImportSettled();
+          await new Promise((r) => setTimeout(r, 10));
+        });
+      }
+    }
+
     const signInForm = emailInput.closest("form");
     await act(async () => {
       signInForm?.dispatchEvent(
         new Event("submit", { bubbles: true, cancelable: true })
       );
     });
+    await flushDynamic();
 
+    expect(el.querySelector('[role="alert"]')?.textContent ?? null).toBeNull();
     const agreeBtn = Array.from(el.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("I agree & continue")
     );
+    expect(agreeBtn, `buttons: ${Array.from(el.querySelectorAll("button")).map((b) => b.textContent).join(" | ")}`).toBeDefined();
     await act(async () => {
       agreeBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+    await flushDynamic();
 
     const textarea = el.querySelector(
       "#sayit-query-input"
@@ -557,18 +577,21 @@ describe("Accessibility, touch targets, and core screen invariants", () => {
     await act(async () => {
       checkBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+    await flushDynamic();
 
     expect(el.textContent).toContain("Check it — Simple Explanation");
     const resultBtn = Array.from(el.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("See Readiness & Next Steps")
     );
     click(resultBtn);
+    await flushDynamic();
     expect(el.textContent).toContain("Your Cash-Flow Readiness & Plan");
 
     const withdrawBtn = Array.from(el.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("Withdraw Consent")
     );
     click(withdrawBtn);
+    await flushDynamic();
     expect(el.querySelector('[role="dialog"]')).not.toBeNull();
 
     const confirmWithdraw = Array.from(el.querySelectorAll("button")).find(
@@ -579,6 +602,7 @@ describe("Accessibility, touch targets, and core screen invariants", () => {
         new MouseEvent("click", { bubbles: true })
       );
     });
+    await flushDynamic();
     expect(el.textContent).toContain("Consent withdrawn");
     expect(ReasonCode.INSUFFICIENT_DATA).toBe("INSUFFICIENT_DATA");
   });

@@ -11,6 +11,7 @@ firestore-debug.log*
 ui-debug.log*
 playwright-report/
 test-results/
+perf-results/
 coverage/
 *.tsbuildinfo
 next-env.d.ts

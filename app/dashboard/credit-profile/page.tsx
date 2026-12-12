@@ -169,7 +169,7 @@ export default function CreditProfilePage() {
                 key={item.id}
                 type="button"
                 onClick={() => toggleTracker(item.id)}
-                className={`flex min-h-touch w-full items-center gap-3 rounded-control border px-4 py-3 text-left text-sm font-semibold transition ${
+                className={`flex min-h-touch w-full items-center gap-3 rounded-control border px-4 py-3 text-left text-sm font-semibold transition-colors ${
                   done
                     ? "border-status-success/40 bg-status-success-bg/50 text-status-success line-through"
                     : "border-brand-blue/15 bg-brand-cream text-brand-ink hover:bg-brand-muted dark:border-sky-300/20"

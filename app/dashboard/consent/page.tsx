@@ -104,7 +104,7 @@ export default function ConsentCenterPage() {
                 role="switch"
                 aria-checked={on}
                 onClick={() => toggleScope(scope)}
-                className={`flex min-h-touch w-full items-center justify-between gap-3 rounded-control border-2 p-4 text-left transition ${
+                className={`flex min-h-touch w-full items-center justify-between gap-3 rounded-control border-2 p-4 text-left transition-colors ${
                   on
                     ? "border-brand-blue bg-brand-cream dark:border-sky-400"
                     : "border-brand-blue/20 bg-brand-surface opacity-85 dark:border-sky-300/20"

@@ -22,6 +22,44 @@ export interface AuthenticateOptions {
   maxAuthAgeSeconds?: number;
 }
 
+export interface RouteServerTimer {
+  measure<T>(name: string, fn: () => Promise<T>): Promise<T>;
+  add(name: string, durationMs: number): void;
+  headerValue(): string;
+  apply<T extends { headers: Headers }>(res: T): T;
+}
+
+export function createRouteTimer(): RouteServerTimer {
+  const startedAt = performance.now();
+  const spans: Array<{ name: string; dur: number }> = [];
+
+  return {
+    async measure<T>(name: string, fn: () => Promise<T>): Promise<T> {
+      const t0 = performance.now();
+      try {
+        return await fn();
+      } finally {
+        spans.push({ name, dur: Math.max(0, performance.now() - t0) });
+      }
+    },
+    add(name: string, durationMs: number): void {
+      spans.push({ name, dur: Math.max(0, durationMs) });
+    },
+    headerValue(): string {
+      const totalDur = Math.max(0, performance.now() - startedAt);
+      const parts = spans.map((s) => `${s.name};dur=${s.dur.toFixed(1)}`);
+      parts.push(`total;dur=${totalDur.toFixed(1)}`);
+      return parts.join(", ");
+    },
+    apply<T extends { headers: Headers }>(res: T): T {
+      if (!res.headers.has("Server-Timing")) {
+        res.headers.set("Server-Timing", this.headerValue());
+      }
+      return res;
+    },
+  };
+}
+
 function normalizeAuthProvider(signInProvider: string | null): string {
   if (signInProvider === "google.com") return "google";
   if (signInProvider === "password") return "password";
@@ -61,48 +99,68 @@ function isValidRole(value: unknown): value is Role {
   return typeof value === "string" && (ROLES as readonly string[]).includes(value);
 }
 
-/**
- * Verifies the Firebase Bearer ID token, resolves the user's canonical role,
- * ensures a corresponding `users/{uid}` document exists, and returns AuthSession.
- */
-export async function authenticateRequest(
+type DecodedIdToken = Awaited<
+  ReturnType<ReturnType<typeof getAdminAuth>["verifyIdToken"]>
+>;
+
+const requestTokenCache = new WeakMap<Request, Promise<DecodedIdToken>>();
+const requestSessionCache = new WeakMap<Request, Promise<AuthSession>>();
+
+async function verifyRequestToken(req: Request): Promise<DecodedIdToken> {
+  const cached = requestTokenCache.get(req);
+  if (cached) {
+    return cached;
+  }
+
+  const promise = (async () => {
+    const authHeader = req.headers.get("authorization");
+    if (!authHeader || !authHeader.toLowerCase().startsWith("bearer ")) {
+      throw new AppError(401, "UNAUTHORIZED", "errors.unauthorized");
+    }
+
+    const token = authHeader.slice(7).trim();
+    if (!token) {
+      throw new AppError(401, "UNAUTHORIZED", "errors.unauthorized");
+    }
+
+    let adminAuth: ReturnType<typeof getAdminAuth>;
+    try {
+      adminAuth = getAdminAuth();
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      throw new AppError(401, "UNAUTHORIZED", "errors.firebase_not_configured");
+    }
+
+    try {
+      return await adminAuth.verifyIdToken(token);
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      throw new AppError(401, "UNAUTHORIZED", "errors.invalid_token");
+    }
+  })();
+
+  requestTokenCache.set(req, promise);
+  return promise;
+}
+
+async function resolveAuthSession(
   req: Request,
   options?: AuthenticateOptions
 ): Promise<AuthSession> {
-  const authHeader = req.headers.get("authorization");
-  if (!authHeader || !authHeader.toLowerCase().startsWith("bearer ")) {
-    throw new AppError(401, "UNAUTHORIZED", "errors.unauthorized");
-  }
-
-  const token = authHeader.slice(7).trim();
-  if (!token) {
-    throw new AppError(401, "UNAUTHORIZED", "errors.unauthorized");
-  }
-
-  let adminAuth: ReturnType<typeof getAdminAuth>;
-  try {
-    adminAuth = getAdminAuth();
-  } catch (err) {
-    if (err instanceof AppError) throw err;
-    throw new AppError(401, "UNAUTHORIZED", "errors.firebase_not_configured");
-  }
-
-  let decoded: Awaited<ReturnType<typeof adminAuth.verifyIdToken>>;
-  try {
-    decoded = await adminAuth.verifyIdToken(token);
-  } catch (err) {
-    if (err instanceof AppError) throw err;
-    throw new AppError(401, "UNAUTHORIZED", "errors.invalid_token");
-  }
+  const decoded = await verifyRequestToken(req);
 
   const hasRoleClaim = isValidRole(decoded.role);
-  let role: Role;
-  if (hasRoleClaim && isValidRole(decoded.role)) {
-    role = decoded.role;
-  } else {
-    const existingUser = await getUserById(decoded.uid);
-    role = existingUser && isValidRole(existingUser.role) ? existingUser.role : "user";
-  }
+  const skipEnsureUser = Boolean(options?.skipEnsureUser);
+
+  const existingUser =
+    hasRoleClaim && skipEnsureUser ? null : await getUserById(decoded.uid);
+
+  const role: Role =
+    hasRoleClaim && isValidRole(decoded.role)
+      ? decoded.role
+      : existingUser && isValidRole(existingUser.role)
+        ? existingUser.role
+        : "user";
 
   const email = typeof decoded.email === "string" ? decoded.email : null;
   const tokenName =
@@ -124,9 +182,17 @@ export async function authenticateRequest(
       : null;
   const maskedRef = maskActorRef(decoded.uid);
 
-  const ensured = options?.skipEnsureUser
-    ? null
-    : await ensureUser({
+  let ensuredMaskedRef: string | undefined;
+  if (!skipEnsureUser) {
+    const needsEnsureUser =
+      !existingUser ||
+      (emailVerified && existingUser.emailVerified !== true) ||
+      (Boolean(signInProvider) &&
+        !(existingUser.providers ?? []).includes(signInProvider!)) ||
+      (Boolean(authProvider) && !existingUser.authProvider);
+
+    if (needsEnsureUser) {
+      const ensured = await ensureUser({
         id: decoded.uid,
         role,
         maskedRef,
@@ -135,11 +201,16 @@ export async function authenticateRequest(
         providers: signInProvider ? [signInProvider] : undefined,
         emailVerified,
       });
+      ensuredMaskedRef = ensured.maskedRef;
+    } else {
+      ensuredMaskedRef = existingUser.maskedRef;
+    }
+  }
 
   return {
     userId: decoded.uid,
     role,
-    maskedRef: ensured?.maskedRef ?? maskedRef,
+    maskedRef: ensuredMaskedRef ?? existingUser?.maskedRef ?? maskedRef,
     email,
     tokenName,
     signInProvider,
@@ -149,6 +220,29 @@ export async function authenticateRequest(
     authTime,
     authMode: "firebase",
   };
+}
+
+/**
+ * Verifies the Firebase Bearer ID token, resolves the user's canonical role,
+ * ensures a corresponding `users/{uid}` document exists when needed, and
+ * memoizes authentication per Request instance.
+ */
+export async function authenticateRequest(
+  req: Request,
+  options?: AuthenticateOptions
+): Promise<AuthSession> {
+  if (options?.skipEnsureUser) {
+    return resolveAuthSession(req, options);
+  }
+
+  const cached = requestSessionCache.get(req);
+  if (cached) {
+    return cached;
+  }
+
+  const promise = resolveAuthSession(req, options);
+  requestSessionCache.set(req, promise);
+  return promise;
 }
 
 export async function requireAuth(

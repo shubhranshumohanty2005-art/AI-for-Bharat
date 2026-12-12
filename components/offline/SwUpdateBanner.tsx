@@ -3,8 +3,25 @@
 import React from "react";
 import { RefreshCw } from "lucide-react";
 import type { Lang } from "@/lib/contracts";
-import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { useSwUpdate } from "@/lib/offline/useSwUpdate";
+
+const SW_BANNER_COPY: Record<
+  Lang,
+  { newVersionAvailable: string; refreshNow: string }
+> = {
+  en: {
+    newVersionAvailable: "A new version of CreditSetu Lite is available.",
+    refreshNow: "Refresh",
+  },
+  hi: {
+    newVersionAvailable: "CreditSetu Lite का नया संस्करण उपलब्ध है।",
+    refreshNow: "रीफ़्रेश करें",
+  },
+  or: {
+    newVersionAvailable: "CreditSetu Lite ର ନୂଆ ସଂସ୍କରଣ ଉପଲବ୍ଧ।",
+    refreshNow: "ରିଫ୍ରେସ୍ କରନ୍ତୁ",
+  },
+};
 
 export function SwUpdateBanner({ lang = "en" }: { lang?: Lang }) {
   const { updateAvailable, applyUpdate } = useSwUpdate();
@@ -13,7 +30,7 @@ export function SwUpdateBanner({ lang = "en" }: { lang?: Lang }) {
     return null;
   }
 
-  const copy = getRedesignCopy(lang).offlineSw;
+  const copy = SW_BANNER_COPY[lang] ?? SW_BANNER_COPY.en;
 
   return (
     <div

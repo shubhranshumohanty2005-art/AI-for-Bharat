@@ -179,7 +179,7 @@ export default function RecommendationsPage() {
         </div>
 
         <div className="h-2.5 w-full overflow-hidden rounded-full bg-brand-muted">
-          <div className="h-full rounded-full bg-status-success transition-all" style={{ width: `${progressPct}%` }} />
+          <div className="h-full rounded-full bg-status-success transition-[width]" style={{ width: `${progressPct}%` }} />
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -193,7 +193,7 @@ export default function RecommendationsPage() {
                     key={task.id}
                     type="button"
                     onClick={() => toggleTask(task.id)}
-                    className={`flex w-full items-start gap-2.5 rounded-lg border p-2.5 text-left text-xs font-semibold transition ${
+                    className={`flex w-full items-start gap-2.5 rounded-lg border p-2.5 text-left text-xs font-semibold transition-colors ${
                       done
                         ? "border-status-success/40 bg-status-success-bg/60 text-status-success line-through"
                         : "border-brand-blue/10 bg-brand-surface text-brand-ink dark:border-sky-300/20"

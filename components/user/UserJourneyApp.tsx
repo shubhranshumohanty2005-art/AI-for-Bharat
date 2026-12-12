@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import type {
   CaseSummary,
   CashflowProfile,
@@ -22,20 +23,58 @@ import {
   type UserJourneyApi,
 } from "@/lib/api/userClient";
 import { useOptionalAuth } from "@/components/auth/AuthProvider";
+import { ensureAllLocales } from "@/lib/i18n";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import { getStatusLabel, t } from "@/lib/i18n/ui";
 import { useSyncStatus } from "@/lib/offline/useSyncStatus";
 import { AppShell } from "@/components/user/AppShell";
 import { WelcomeScreen } from "@/components/user/WelcomeScreen";
 import { ConsentScreen } from "@/components/user/ConsentScreen";
-import { SayItScreen } from "@/components/user/SayItScreen";
-import { CheckItScreen } from "@/components/user/CheckItScreen";
-import { ResultScreen } from "@/components/user/ResultScreen";
-import { TimelineView } from "@/components/user/TimelineView";
 import {
-  WithdrawConsentModal,
-  WithdrawnConfirmationCard,
-} from "@/components/user/WithdrawConsentModal";
-import { FriendlyErrorBanner } from "@/components/user/SkeletonAndError";
+  FriendlyErrorBanner,
+  JourneySkeleton,
+} from "@/components/user/SkeletonAndError";
+
+const StepFallback = () => <JourneySkeleton label="Loading..." />;
+
+const SayItScreen = dynamic(
+  () => import("@/components/user/SayItScreen").then((mod) => mod.SayItScreen),
+  { loading: StepFallback }
+);
+
+const CheckItScreen = dynamic(
+  () =>
+    import("@/components/user/CheckItScreen").then((mod) => mod.CheckItScreen),
+  { loading: StepFallback }
+);
+
+const ResultScreen = dynamic(
+  () =>
+    import("@/components/user/ResultScreen").then((mod) => mod.ResultScreen),
+  { loading: StepFallback }
+);
+
+const TimelineView = dynamic(
+  () =>
+    import("@/components/user/TimelineView").then((mod) => mod.TimelineView),
+  { loading: StepFallback }
+);
+
+const WithdrawConsentModal = dynamic(
+  () =>
+    import("@/components/user/WithdrawConsentModal").then(
+      (mod) => mod.WithdrawConsentModal
+    ),
+  { ssr: false }
+);
+
+const WithdrawnConfirmationCard = dynamic(
+  () =>
+    import("@/components/user/WithdrawConsentModal").then(
+      (mod) => mod.WithdrawnConfirmationCard
+    ),
+  { loading: StepFallback }
+);
 
 export type JourneyView =
   | "welcome"
@@ -81,6 +120,7 @@ export function UserJourneyApp({
   const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
 
   const sync = useSyncStatus();
+  useLocaleLoaded(lang);
 
   useEffect(() => {
     setAssistedSession(loadAssistedSession());
@@ -244,6 +284,7 @@ export function UserJourneyApp({
 
   const handleLangChange = async (nextLang: Lang) => {
     setLang(nextLang);
+    void ensureAllLocales(nextLang);
     if (
       consent &&
       caseId &&
@@ -470,12 +511,14 @@ export function UserJourneyApp({
         {getStatusLabel(lang, caseStatus)}
       </span>
 
-      <WithdrawConsentModal
-        lang={lang}
-        open={withdrawModalOpen}
-        onConfirm={handleConfirmWithdraw}
-        onCancel={() => setWithdrawModalOpen(false)}
-      />
+      {withdrawModalOpen && (
+        <WithdrawConsentModal
+          lang={lang}
+          open={withdrawModalOpen}
+          onConfirm={handleConfirmWithdraw}
+          onCancel={() => setWithdrawModalOpen(false)}
+        />
+      )}
     </AppShell>
   );
 }

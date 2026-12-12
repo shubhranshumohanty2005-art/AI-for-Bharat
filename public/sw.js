@@ -1,32 +1,25 @@
-const CACHE_VERSION = "creditsetu-v2";
+const CACHE_VERSION = "creditsetu-v3";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const ACTIVE_CACHES = new Set([SHELL_CACHE, RUNTIME_CACHE]);
+const MAX_RUNTIME_ENTRIES = 60;
 
 const APP_SHELL_URLS = [
-  "/",
   "/offline.html",
   "/manifest.json",
   "/icons/icon-192.svg",
   "/icons/icon-512.svg",
 ];
 
-const PUBLIC_SWR_PATHS = new Set(["/api/schemes", "/manifest.json"]);
-
-const PRIVATE_API_PREFIXES = [
-  "/api/cases",
-  "/api/auth",
-  "/api/consent",
-  "/api/profile",
-  "/api/explain",
-  "/api/referrals",
-  "/api/officer",
-  "/api/admin",
-  "/api/assist",
-  "/api/persona-stats",
-  "/api/transcribe",
-  "/api/health",
+const BYPASS_PREFIXES = [
+  "/api/",
+  "/__/auth/",
+  "/dashboard",
+  "/officer",
+  "/admin",
 ];
+
+const CACHEABLE_NAV_PATHS = new Set(["/", "/offline.html"]);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -68,28 +61,29 @@ self.addEventListener("message", (event) => {
   }
 });
 
-function isStaticAsset(url) {
-  return (
-    url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/icons/") ||
-    /\.(?:woff2|css|js|svg|png|jpg|jpeg|webp|ico)$/i.test(url.pathname)
-  );
-}
-
-function isPrivateOrAuthApi(request, url) {
+function shouldBypassRequest(request, url) {
+  if (request.method !== "GET") {
+    return true;
+  }
+  if (url.origin !== self.location.origin) {
+    return true;
+  }
   if (request.headers.has("authorization")) {
     return true;
   }
-  if (!url.pathname.startsWith("/api/")) {
-    return false;
-  }
-  if (PUBLIC_SWR_PATHS.has(url.pathname)) {
-    return false;
-  }
-  if (PRIVATE_API_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
-    return true;
-  }
-  return true;
+  return BYPASS_PREFIXES.some(
+    (prefix) =>
+      url.pathname === prefix ||
+      url.pathname.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`)
+  );
+}
+
+function isCacheFirstStaticAsset(url) {
+  return (
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    /\.(?:woff2|woff|ttf|otf|eot)$/i.test(url.pathname)
+  );
 }
 
 function isCacheablePublicResponse(response) {
@@ -102,23 +96,15 @@ function isCacheablePublicResponse(response) {
   return true;
 }
 
-async function networkOnlyApi(request) {
-  try {
-    return await fetch(request, { cache: "no-store" });
-  } catch {
-    return new Response(
-      JSON.stringify({
-        code: "NETWORK_OFFLINE",
-        message_key: "errors.network_error",
-      }),
-      {
-        status: 503,
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "private, no-store",
-        },
-      }
-    );
+async function putInRuntimeCache(request, response) {
+  const cache = await caches.open(RUNTIME_CACHE);
+  await cache.put(request, response);
+  const keys = await cache.keys();
+  while (keys.length > MAX_RUNTIME_ENTRIES) {
+    const oldest = keys.shift();
+    if (oldest) {
+      await cache.delete(oldest);
+    }
   }
 }
 
@@ -130,8 +116,7 @@ async function cacheFirst(request) {
   try {
     const response = await fetch(request);
     if (isCacheablePublicResponse(response)) {
-      const cache = await caches.open(RUNTIME_CACHE);
-      await cache.put(request, response.clone());
+      await putInRuntimeCache(request, response.clone());
     }
     return response;
   } catch {
@@ -139,43 +124,22 @@ async function cacheFirst(request) {
   }
 }
 
-async function staleWhileRevalidate(request) {
-  const cache = await caches.open(RUNTIME_CACHE);
-  const cached = await cache.match(request);
-
-  const networkPromise = fetch(request)
-    .then(async (response) => {
-      if (isCacheablePublicResponse(response)) {
-        await cache.put(request, response.clone());
-      }
-      return response;
-    })
-    .catch(() => null);
-
-  if (cached) {
-    return cached;
-  }
-
-  const networkResponse = await networkPromise;
-  if (networkResponse) {
-    return networkResponse;
-  }
-
-  return new Response("", { status: 504, statusText: "Gateway Timeout" });
-}
-
-async function navigationHandler(request) {
+async function navigationHandler(request, url) {
   try {
     const response = await fetch(request);
-    if (isCacheablePublicResponse(response)) {
-      const cache = await caches.open(RUNTIME_CACHE);
-      await cache.put(request, response.clone());
+    if (
+      CACHEABLE_NAV_PATHS.has(url.pathname) &&
+      isCacheablePublicResponse(response)
+    ) {
+      await putInRuntimeCache(request, response.clone());
     }
     return response;
   } catch {
-    const cachedPage = await caches.match(request);
-    if (cachedPage) {
-      return cachedPage;
+    if (CACHEABLE_NAV_PATHS.has(url.pathname)) {
+      const cachedPage = await caches.match(request);
+      if (cachedPage) {
+        return cachedPage;
+      }
     }
     const offlineFallback = await caches.match("/offline.html");
     if (offlineFallback) {
@@ -190,31 +154,18 @@ async function navigationHandler(request) {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") {
-    return;
-  }
-
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) {
-    return;
-  }
 
-  if (isPrivateOrAuthApi(request, url)) {
-    event.respondWith(networkOnlyApi(request));
-    return;
-  }
-
-  if (PUBLIC_SWR_PATHS.has(url.pathname)) {
-    event.respondWith(staleWhileRevalidate(request));
+  if (shouldBypassRequest(request, url)) {
     return;
   }
 
   if (request.mode === "navigate") {
-    event.respondWith(navigationHandler(request));
+    event.respondWith(navigationHandler(request, url));
     return;
   }
 
-  if (isStaticAsset(url)) {
+  if (isCacheFirstStaticAsset(url)) {
     event.respondWith(cacheFirst(request));
   }
 });

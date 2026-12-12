@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { CONSENT_SCOPES, LANGS } from "@/lib/contracts";
 import { sha256Hex } from "@/lib/audit/logger";
+import { createRouteTimer } from "@/lib/auth/session";
 import { parseJsonBody, runProtectedMutation } from "@/lib/api/middleware";
 import { createConsentAndCase } from "@/lib/db/store";
 
 export const runtime = "nodejs";
+export const preferredRegion = "bom1";
 
 const ConsentRequestSchema = z.object({
   scopes: z.array(z.enum(CONSENT_SCOPES as [string, ...string[]])).min(1),
@@ -17,7 +19,8 @@ const ConsentRequestSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  return runProtectedMutation({
+  const timer = createRouteTimer();
+  const res = await runProtectedMutation({
     req,
     route: "POST:/api/consent",
     roles: ["user"],
@@ -51,4 +54,5 @@ export async function POST(req: Request) {
       };
     },
   });
+  return timer.apply(res);
 }

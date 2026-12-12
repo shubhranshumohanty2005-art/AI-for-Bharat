@@ -1,0 +1,186 @@
+import type { Lang } from "@/lib/contracts";
+
+let ignoredEmulatorWarned = false;
+
+export interface ClientEmulatorCheckInput {
+  flag?: string;
+  nodeEnv?: string;
+  hostname?: string;
+}
+
+/**
+ * Returns true ONLY when NEXT_PUBLIC_USE_FIREBASE_EMULATOR==="true",
+ * NODE_ENV!=="production", and browser hostname is localhost or 127.0.0.1.
+ */
+export function shouldUseClientEmulators(
+  override?: ClientEmulatorCheckInput
+): boolean {
+  const flag =
+    override?.flag !== undefined
+      ? override.flag
+      : process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR;
+  const nodeEnv =
+    override?.nodeEnv !== undefined ? override.nodeEnv : process.env.NODE_ENV;
+  const hostname =
+    override?.hostname !== undefined
+      ? override.hostname
+      : typeof window !== "undefined"
+        ? window.location.hostname
+        : "";
+
+  const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
+  const allowed = flag === "true" && nodeEnv !== "production" && isLocalhost;
+
+  if (
+    !allowed &&
+    flag === "true" &&
+    !override &&
+    typeof window !== "undefined" &&
+    !ignoredEmulatorWarned
+  ) {
+    ignoredEmulatorWarned = true;
+    console.warn(
+      `[Firebase Client] NEXT_PUBLIC_USE_FIREBASE_EMULATOR="true" ignored on non-dev or non-localhost origin (NODE_ENV="${nodeEnv}", host="${hostname}").`
+    );
+  }
+
+  return allowed;
+}
+
+/**
+ * Returns true when Firebase Web config env vars are present or local dev emulator mode is active.
+ */
+export function isFirebaseClientConfigured(): boolean {
+  if (shouldUseClientEmulators()) {
+    return true;
+  }
+  return Boolean(
+    process.env.NEXT_PUBLIC_FIREBASE_API_KEY &&
+      process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN &&
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
+  );
+}
+
+/**
+ * Reads the persisted client language preference safely without touching any Firebase SDK.
+ */
+export function getClientLanguageCookie(): Lang {
+  if (typeof window === "undefined") return "en";
+  try {
+    const cookieMatch = document.cookie.match(
+      /(?:^|;\s*)creditsetu_lang=([^;]+)/
+    );
+    const cookieVal = cookieMatch?.[1]?.trim();
+    if (cookieVal === "hi" || cookieVal === "or" || cookieVal === "en") {
+      return cookieVal;
+    }
+    const stored = window.localStorage.getItem("creditsetu_lang_pref_v2");
+    if (stored === "hi" || stored === "or" || stored === "en") {
+      return stored;
+    }
+  } catch {
+    // Ignore storage/cookie read errors in restricted environments
+  }
+  return "en";
+}
+
+/**
+ * Extracts the normalized Firebase Auth error code (`auth/...`) if present.
+ */
+export function extractFirebaseErrorCode(err: unknown): string {
+  if (typeof err === "object" && err !== null && "code" in err) {
+    return String((err as { code?: unknown }).code ?? "");
+  }
+  return "";
+}
+
+const AUTH_ERROR_MESSAGES: Record<string, Record<Lang, string>> = {
+  "auth/invalid-credential": {
+    en: "Invalid email or password. Please check your credentials and try again.",
+    hi: "अमान्य ईमेल या पासवर्ड। कृपया अपना विवरण जांचें और पुनः प्रयास करें।",
+    or: "ଭୁଲ୍ ଇମେଲ୍ କିମ୍ବା ପାସୱାର୍ଡ। ଦୟାକରି ଆପଣଙ୍କ ତଥ୍ୟ ଯାଞ୍ଚ କରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
+  },
+  "auth/email-already-in-use": {
+    en: "An account with this email already exists. Please sign in instead.",
+    hi: "इस ईमेल के साथ पहले से ही एक खाता मौजूद है। कृपया साइन इन करें।",
+    or: "ଏହି ଇମେଲ୍ ସହିତ ପୂର୍ବରୁ ଏକ ଖାତା ଅଛି। ଦୟାକରି ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।",
+  },
+  "auth/invalid-email": {
+    en: "Please enter a valid email address.",
+    hi: "कृपया एक मान्य ईमेल पता दर्ज करें।",
+    or: "ଦୟାକରି ଏକ ସଠିକ୍ ଇମେଲ୍ ଠିକଣା ଦିଅନ୍ତୁ।",
+  },
+  "auth/weak-password": {
+    en: "Password must be at least 6 characters long.",
+    hi: "पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।",
+    or: "ପାସୱାର୍ଡ ସର୍ବନିମ୍ନ ୬ ଅକ୍ଷରର ହେବା ଆବଶ୍ୟକ।",
+  },
+  "auth/too-many-requests": {
+    en: "Too many attempts. Please wait a moment and try again.",
+    hi: "बहुत अधिक प्रयास हुए हैं। कृपया कुछ देर प्रतीक्षा करें और पुनः प्रयास करें।",
+    or: "ଅଧିକ ଥର ଚେଷ୍ଟା କରାଯାଇଛି। ଦୟାକରି କିଛି ସମୟ ଅପେକ୍ଷା କରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
+  },
+  "auth/network-request-failed": {
+    en: "Network error reaching authentication service. Check your connection or Firebase Emulator.",
+    hi: "प्रमाणीकरण सेवा से जुड़ने में नेटवर्क त्रुटि हुई। अपना इंटरनेट कनेक्शन जांचें।",
+    or: "ପ୍ରମାଣୀକରଣ ସେବା ସହିତ ଯୋଗାଯୋଗ କରିବାରେ ନେଟୱାର୍କ ତ୍ରୁଟି। ଆପଣଙ୍କ ଇଣ୍ଟରନେଟ୍ ଯାଞ୍ଚ କରନ୍ତୁ।",
+  },
+  "auth/unauthorized-domain": {
+    en: "This domain is not authorized for Google Sign-In. Please contact support or add this domain in Firebase Authentication settings.",
+    hi: "यह डोमेन Google साइन-इन के लिए अधिकृत नहीं है। कृपया Firebase Authentication सेटिंग्स जांचें।",
+    or: "ଏହି ଡୋମେନ୍ Google ସାଇନ୍-ଇନ୍ ପାଇଁ ଅନୁମୋଦିତ ନୁହେଁ। ଦୟାକରି Firebase Authentication ସେଟିଂସ୍ ଯାଞ୍ଚ କରନ୍ତୁ।",
+  },
+  "auth/account-exists-with-different-credential": {
+    en: "An account already exists with this email using email and password. Sign in with your email and password first to link your Google account.",
+    hi: "इस ईमेल से पहले से ईमेल/पासवर्ड खाता मौजूद है। अपने Google खाते को लिंक करने के लिए पहले ईमेल और पासवर्ड से साइन इन करें।",
+    or: "ଏହି ଇମେଲ୍‌ରେ ପୂର୍ବରୁ ଇମେଲ୍/ପାସୱାର୍ଡ ଖାତା ଅଛି। ଆପଣଙ୍କ Google ଖାତା ଲିଙ୍କ୍ କରିବାକୁ ପ୍ରଥମେ ଇମେଲ୍ ଓ ପାସୱାର୍ଡ ସହିତ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।",
+  },
+  "auth/operation-not-allowed": {
+    en: "Google Sign-In is currently not enabled for this project. Enable Google in Firebase Authentication Sign-in methods.",
+    hi: "इस प्रोजेक्ट में अभी Google साइन-इन सक्षम नहीं है। कृपया Firebase Authentication में Google प्रदाता चालू करें।",
+    or: "ଏହି ପ୍ରୋଜେକ୍ଟରେ ବର୍ତ୍ତମାନ Google ସାଇନ୍-ଇନ୍ ସକ୍ରିୟ ନାହିଁ। ଦୟାକରି Firebase Authentication ରେ Google ଚାଲୁ କରନ୍ତୁ।",
+  },
+  "auth/user-disabled": {
+    en: "This account has been disabled. Please contact your support or compliance team.",
+    hi: "यह खाता अक्षम कर दिया गया है। कृपया सहायता या अनुपालन टीम से संपर्क करें।",
+    or: "ଏହି ଖାତାଟି ନିଷ୍କ୍ରିୟ କରାଯାଇଛି। ଦୟାକରି ସହାୟତା କିମ୍ବା ଅନୁପାଳନ ଦଳ ସହିତ ଯୋଗାଯୋଗ କରନ୍ତୁ।",
+  },
+  "auth/popup-blocked": {
+    en: "Your browser blocked the Google sign-in popup. Allow popups or wait for redirect.",
+    hi: "आपके ब्राउज़र ने Google साइन-इन पॉपअप को ब्लॉक कर दिया है। पॉपअप की अनुमति दें या रीडायरेक्ट की प्रतीक्षा करें।",
+    or: "ଆପଣଙ୍କ ବ୍ରାଉଜର୍ Google ସାଇନ୍-ଇନ୍ ପପ୍ଅପ୍ ବନ୍ଦ କରିଛି। ପପ୍ଅପ୍ ଅନୁମତି ଦିଅନ୍ତୁ କିମ୍ବା ରିଡାଇରେକ୍ଟ ଅପେକ୍ଷା କରନ୍ତୁ।",
+  },
+  "auth/cancelled-popup-request": {
+    en: "Previous Google sign-in window was cancelled. Please try again.",
+    hi: "पिछला Google साइन-इन अनुरोध रद्द हो गया था। कृपया पुनः प्रयास करें।",
+    or: "ପୂର୍ବ Google ସାଇନ୍-ଇନ୍ ଅନୁରୋଧ ବାତିଲ୍ ହୋଇଥିଲା। ଦୟାକରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
+  },
+  "auth/popup-closed-by-user": {
+    en: "Google sign-in popup was closed before completion.",
+    hi: "पूरा होने से पहले Google साइन-इन विंडो बंद कर दी गई।",
+    or: "ସମ୍ପୂର୍ଣ୍ଣ ହେବା ପୂର୍ବରୁ Google ସାଇନ୍-ଇନ୍ ୱିଣ୍ଡୋ ବନ୍ଦ ହୋଇଗଲା।",
+  },
+};
+
+/**
+ * Maps common Firebase Auth error codes to user-friendly translated messages.
+ */
+export function formatFirebaseAuthError(
+  err: unknown,
+  fallbackMessage: string,
+  lang: Lang = "en"
+): string {
+  const code = extractFirebaseErrorCode(err);
+  const safeLang: Lang = lang === "hi" || lang === "or" ? lang : "en";
+  const normalizedCode =
+    code === "auth/wrong-password" || code === "auth/user-not-found"
+      ? "auth/invalid-credential"
+      : code;
+
+  const translated = AUTH_ERROR_MESSAGES[normalizedCode];
+  if (translated) {
+    return translated[safeLang] ?? translated.en;
+  }
+
+  return err instanceof Error ? err.message : fallbackMessage;
+}

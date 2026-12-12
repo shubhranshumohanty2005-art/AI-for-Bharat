@@ -79,7 +79,7 @@ export function OfficerShell({
           >
             <Link
               href="/officer/dashboard"
-              className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition ${
+              className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition-colors ${
                 activeNav === "overview"
                   ? "bg-brand-saffron text-brand-blue-dark"
                   : "bg-white/10 text-white hover:bg-white/20"
@@ -91,7 +91,7 @@ export function OfficerShell({
 
             <Link
               href="/officer/queue"
-              className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition ${
+              className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition-colors ${
                 activeNav === "queue" || activeNav === "case"
                   ? "bg-brand-saffron text-brand-blue-dark"
                   : "bg-white/10 text-white hover:bg-white/20"
@@ -103,7 +103,7 @@ export function OfficerShell({
 
             <Link
               href="/admin/dashboard"
-              className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition ${
+              className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition-colors ${
                 activeNav === "admin"
                   ? "bg-brand-saffron text-brand-blue-dark"
                   : "bg-white/10 text-white hover:bg-white/20"
@@ -115,7 +115,7 @@ export function OfficerShell({
 
             <Link
               href="/admin/audit"
-              className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition ${
+              className={`inline-flex min-h-touch items-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition-colors ${
                 activeNav === "audit"
                   ? "bg-brand-saffron text-brand-blue-dark"
                   : "bg-white/10 text-white hover:bg-white/20"
@@ -127,7 +127,7 @@ export function OfficerShell({
 
             <Link
               href="/"
-              className="inline-flex min-h-touch items-center gap-2 rounded-control border border-white/25 bg-brand-blue-dark/60 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-brand-blue-dark"
+              className="inline-flex min-h-touch items-center gap-2 rounded-control border border-white/25 bg-brand-blue-dark/60 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-blue-dark"
             >
               <Home className="h-4 w-4" aria-hidden="true" />
               Borrower Home
@@ -138,7 +138,7 @@ export function OfficerShell({
             <button
               type="button"
               onClick={() => void handleSignOutClick()}
-              className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-white/30 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-white/10"
+              className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-white/30 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/10"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               Sign Out

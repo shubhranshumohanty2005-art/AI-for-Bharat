@@ -91,9 +91,12 @@ export async function runProfileBuildEngine(
   input: BuildProfileEngineInput
 ): Promise<BuildProfileEngineOutput> {
   const persona = resolvePersona(input.personaRef);
-  const fastMode =
-    process.env.NODE_ENV === "test" ||
-    process.env.USE_FIREBASE_EMULATOR === "true";
+  const isProduction =
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL === "1" ||
+    process.env.VERCEL === "true" ||
+    Boolean(process.env.VERCEL_ENV);
+  const fastMode = isProduction || process.env.SIMULATE_CONNECTOR_LATENCY !== "true";
   const registry = createConnectorRegistry({
     fastMode,
     failRate: 0,
