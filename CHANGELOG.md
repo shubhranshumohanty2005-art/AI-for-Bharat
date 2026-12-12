@@ -5,6 +5,13 @@ All notable changes to **CreditSetu Lite** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.4] - 2026-12-12
+
+### Fixed
+
+- **Invisible label on hover** for "Open Full Queue" (`/officer/dashboard`) and "Sign Out & Switch to Admin" (`/admin/dashboard`): in dark mode the unqualified `hover:bg-brand-blue-dark` overrode the amber background while text stayed navy (`rgb(7,29,64)` on `rgb(7,29,64)`, 1.00:1). Both now use `dark:hover:bg-brand-saffron-dark` / `dark:focus-visible:` variants (navy on amber-dark, 5.24:1) with no layout shift.
+- **Low-contrast "Illustrative Readiness (Not CIBIL)" badge** in dark mode: the shared `--color-brand-saffron-light` token flips to dark brown in dark mode. The badge pill now uses a scoped fixed cream text + amber-300 shield on a `bg-black/25` pill (≥7.1:1 text / ≥5.48:1 icon at every gradient stop, both themes); the shared token is unchanged.
+
 ## [1.4.3] - 2026-12-12
 
 ### Fixed
