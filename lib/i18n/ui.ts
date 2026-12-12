@@ -12,6 +12,8 @@ import {
 export interface UiLocaleExtras {
   syntheticBadge: string;
   syntheticDisclaimer: string;
+  notCibilScore: string;
+  scoreValuetext: string;
   navTimeline: string;
   navBackToJourney: string;
   navWithdrawConsent: string;
@@ -129,6 +131,8 @@ export interface UiLocaleExtras {
 const UI_EN: UiLocaleExtras = {
   syntheticBadge: "SYNTHETIC DATA",
   syntheticDisclaimer: "Illustrative Cash-Flow Readiness — NOT a real CIBIL score",
+  notCibilScore: "Not a real CIBIL score",
+  scoreValuetext: "{score} out of 100",
   navTimeline: "Status Timeline",
   navBackToJourney: "Back to Guided Journey",
   navWithdrawConsent: "Withdraw Consent",

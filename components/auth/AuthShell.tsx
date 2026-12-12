@@ -133,30 +133,43 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
                 AI Explainer
               </text>
 
-              {/* Score Ring inside Phone */}
-              <circle
-                cx="271"
-                cy="96"
-                r="23"
-                fill="#FFF9F0"
-                stroke="#E2E8F0"
-                strokeWidth="5"
-              />
-              <path
-                d="M271 73 A23 23 0 1 1 251 107"
-                fill="none"
-                stroke="#15803D"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-              <text
-                x="271"
-                y="101"
-                textAnchor="middle"
-                className="fill-[#0B2A5B] text-[13px] font-black"
-              >
-                78/100
-              </text>
+              {/* Score Ring inside Phone — shared semicircle geometry */}
+              <rect x="231" y="72" width="80" height="44" rx="8" fill="#FFF9F0" />
+              <svg x="231" y="72" width="80" height="44" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet">
+                <path
+                  d="M 20 100 A 80 80 0 0 1 180 100"
+                  fill="none"
+                  stroke="#E2E8F0"
+                  strokeWidth="16"
+                  strokeLinecap="round"
+                  pathLength={100}
+                />
+                <path
+                  d="M 20 100 A 80 80 0 0 1 180 100"
+                  fill="none"
+                  stroke="#15803D"
+                  strokeWidth="16"
+                  strokeLinecap="round"
+                  pathLength={100}
+                  strokeDasharray="78 100"
+                />
+                <text
+                  x="100"
+                  y="88"
+                  textAnchor="middle"
+                  className="fill-[#0B2A5B] text-[20px] font-black"
+                >
+                  78
+                </text>
+                <text
+                  x="100"
+                  y="108"
+                  textAnchor="middle"
+                  className="fill-[#475569] text-[10px] font-bold"
+                >
+                  /100
+                </text>
+              </svg>
 
               {/* Bottom Pill */}
               <rect x="234" y="132" width="74" height="20" rx="10" fill="#DCFCE7" />

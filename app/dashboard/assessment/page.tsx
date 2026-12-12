@@ -13,7 +13,8 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
-import { formatSmsSummary, getBandLabel } from "@/lib/i18n/ui";
+import { formatSmsSummary, getBandLabel, getUiExtras } from "@/lib/i18n/ui";
+import { ScoreGauge } from "@/components/ui/ScoreGauge";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
 
 export default function AssessmentPage() {
@@ -21,7 +22,6 @@ export default function AssessmentPage() {
   const copy = getRedesignCopy(lang).dashboard.assessment;
   const [copied, setCopied] = useState(false);
 
-  const clampedScore = profile?.score ?? 0;
   const smsText =
     profile && activeCase
       ? formatSmsSummary(lang, {
@@ -171,26 +171,13 @@ export default function AssessmentPage() {
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               {/* Circular Gauge Card */}
               <section className="flex flex-col items-center justify-center rounded-card border border-brand-blue/15 bg-brand-surface p-6 text-center shadow-sm dark:border-sky-300/20">
-                <div className="relative flex h-40 w-40 items-center justify-center">
-                  <svg viewBox="0 0 120 120" className="h-40 w-40 -rotate-90">
-                    <circle cx="60" cy="60" r="50" fill="none" className="stroke-brand-muted" strokeWidth="12" />
-                    <circle
-                      cx="60"
-                      cy="60"
-                      r="50"
-                      fill="none"
-                      className="stroke-brand-heading"
-                      strokeWidth="12"
-                      strokeLinecap="round"
-                      strokeDasharray={314}
-                      strokeDashoffset={314 - (clampedScore / 100) * 314}
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-3xl font-black text-brand-heading">{profile.score}</span>
-                    <span className="text-xs font-bold text-brand-ink-muted">/ 100</span>
-                  </div>
-                </div>
+                <ScoreGauge
+                  score={profile?.score ?? 0}
+                  label={getUiExtras(lang).notCibilScore}
+                  ariaLabel={getUiExtras(lang).result.readinessTitle}
+                  valuetextTemplate={getUiExtras(lang).scoreValuetext}
+                  size="lg"
+                />
                 {profile.band && (
                   <span className="mt-3 rounded-full bg-brand-saffron px-4 py-1 text-sm font-black text-brand-blue-dark">
                     {profile.band} · {getBandLabel(lang, profile.band)}

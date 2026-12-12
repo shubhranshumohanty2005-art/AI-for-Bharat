@@ -17,7 +17,8 @@ import {
   UserCheck,
 } from "lucide-react";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
-import { getBandLabel, getStatusLabel } from "@/lib/i18n/ui";
+import { getBandLabel, getStatusLabel, getUiExtras } from "@/lib/i18n/ui";
+import { ScoreGauge } from "@/components/ui/ScoreGauge";
 import { usePersonaStats } from "@/lib/hooks/useDashboardData";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
 
@@ -102,10 +103,23 @@ export default function DashboardOverviewPage() {
           <p className="text-xs font-extrabold uppercase tracking-wide text-status-warning">
             {ov.cards.cashflowReadiness}
           </p>
-          <p className="mt-2 text-xl font-black text-brand-heading">{readinessLabel}</p>
-          <p className="mt-1 text-[11px] font-bold text-status-warning">
-            Illustrative · NOT a real CIBIL score
-          </p>
+          {profile?.score !== null && profile?.score !== undefined ? (
+            <ScoreGauge
+              score={profile.score}
+              label={getUiExtras(lang).notCibilScore}
+              ariaLabel={ov.cards.cashflowReadiness}
+              valuetextTemplate={getUiExtras(lang).scoreValuetext}
+              size="sm"
+              className="mt-2"
+            />
+          ) : (
+            <>
+              <p className="mt-2 text-xl font-black text-brand-heading">{readinessLabel}</p>
+              <p className="mt-1 text-[11px] font-bold text-status-warning">
+                Illustrative · NOT a real CIBIL score
+              </p>
+            </>
+          )}
         </div>
 
         <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20">
