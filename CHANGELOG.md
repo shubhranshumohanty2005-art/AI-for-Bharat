@@ -5,6 +5,25 @@ All notable changes to **CreditSetu Lite** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.3] - 2026-12-12
+
+### Fixed
+
+- **Score gauge geometry:** replaced all ad-hoc gauges with a correct shared semicircle (`viewBox="0 0 200 120"`, radius 80, stroke 16, both ends on the y=100 baseline); fixed clipped round caps, the round-cap dot rendered at score 0 (now no progress arc at 0, full coverage at 100), unclear 78/100 fill (now exactly 78% via `pathLength="100"` + `stroke-dasharray="{score} 100"`), and label overlap in Hindi/Odia.
+- **Wrong "CIBIL Score" label:** every gauge label now comes from the trilingual i18n `notCibilScore` key ("Not a real CIBIL score" en/hi/or) and never implies a real CIBIL score.
+- **Accessibility test:** corrected the ResultScreen a11y unit test root cause (`role="progressbar"` → `role="meter"` query for the score gauge).
+- **Skeleton Playwright selectors:** repointed skeleton tests at stable `data-testid` attributes (`skeleton-block`/`skeleton-circle`/`skeleton-chart`) instead of nonexistent `skeleton-form`/`skeleton-grid` classes; fixed the typecheck errors that broke CI on main.
+- **Failing CI on main / Release workflow:** `main` at `a4ed05b` failed typecheck, which also failed Release v1.4.1/v1.4.2. The Release workflow is now idempotent (`permissions: contents: write`, per-tag concurrency, verify-then-publish, `gh release view` → create or upload `--clobber`). See `docs/ci-failure-analysis-2026-12-12.md`.
+
+### Changed
+
+- **Single `ScoreGauge` component** (`role="meter"`, translated `aria-valuetext`, CSS-variable fill tokens for light/dark WCAG AA, matching skeleton with identical dimensions, `prefers-reduced-motion` safe) used on landing, register/login hero, dashboard, credit-profile, assessment, result screen, and officer case view. `SkeletonChart` ring variant reuses the same semicircle geometry.
+- **Dependencies:** `lucide-react` 0.475.0 → 1.89.0 (all 97 imported icons verified present); `actions/dependency-review-action` 4 → 5.
+
+### Note
+
+- v1.4.2 did not include the gauge fix (its tag points at the v1.4.1 commit) and is superseded by v1.4.3.
+
 ## [1.4.0] - 2026-12-12
 
 ### Added
