@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { SkeletonChart } from "@/components/ui/skeleton/SkeletonChart";
 
 export interface ScoreGaugeProps {
   /** Score out of 100. Clamped + rounded; invalid input safely renders 0. */
@@ -67,7 +66,37 @@ export function ScoreGauge({
         style={{ width }}
         data-testid="score-gauge-skeleton"
       >
-        <SkeletonChart variant="ring" size={size} className="score-gauge-skeleton-chart" />
+        {/* Inline ring skeleton — same semicircle geometry as SkeletonChart ring */}
+        <svg
+          viewBox={GAUGE_VIEWBOX}
+          width="100%"
+          preserveAspectRatio="xMidYMid meet"
+          data-testid="skeleton-chart-ring"
+          aria-hidden="true"
+          className="score-gauge-skeleton-svg"
+        >
+          <path
+            d={GAUGE_PATH}
+            fill="none"
+            stroke="var(--gauge-track, var(--skeleton-base))"
+            strokeWidth={GAUGE_STROKE}
+            strokeLinecap="round"
+            pathLength={GAUGE_PATH_LENGTH}
+          />
+          <path
+            className="skeleton-chart-shimmer-path"
+            d={GAUGE_PATH}
+            fill="none"
+            stroke="var(--skeleton-shadow, var(--color-brand-muted))"
+            strokeWidth={GAUGE_STROKE}
+            strokeLinecap="round"
+            pathLength={GAUGE_PATH_LENGTH}
+            strokeDasharray="30 100"
+          />
+          <rect x={88} y={78} width={24} height={12} rx={4} className="skeleton-chart-number" />
+          <rect x={92} y={98} width={16} height={8} rx={3} className="skeleton-chart-number" />
+        </svg>
+        <div className="skeleton-block score-gauge-skeleton-label" aria-hidden="true" />
       </div>
     );
   }

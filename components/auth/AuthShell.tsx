@@ -138,7 +138,7 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
               <rect x="231" y="72" width="80" height="56" rx="8" fill="#FFF9F0" />
               <foreignObject x="233" y="74" width="76" height="54">
                 <div style={{ width: "76px" }}>
-                  <ScoreGauge score={78} label="" size="sm" className="score-gauge-auth" />
+                  <ScoreGauge score={78} size="sm" className="score-gauge-auth" />
                 </div>
               </foreignObject>
 

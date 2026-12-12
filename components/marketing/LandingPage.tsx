@@ -50,7 +50,6 @@ import {
   type BorrowerCategory,
 } from "@/lib/api/borrowerSession";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
-import { getUiExtras } from "@/lib/i18n/ui";
 import { useOptionalAuth } from "@/components/auth/AuthProvider";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { ScoreGauge } from "@/components/ui/ScoreGauge";
@@ -661,9 +660,9 @@ export function LandingPage() {
                     <div className="flex flex-col items-center justify-center rounded-card bg-brand-cream p-4 text-center dark:bg-slate-800">
                         <ScoreGauge
                         score={78}
-                        label={getUiExtras(lang).notCibilScore}
-                        ariaLabel={getUiExtras(lang).result.readinessTitle}
-                        valuetextTemplate={getUiExtras(lang).scoreValuetext}
+                        label={copy.hero.notCibilScore}
+                        ariaLabel={copy.hero.previewScoreTitle}
+                        valuetextTemplate={copy.hero.scoreValuetext}
                         size="md"
                       />
                       </div>
