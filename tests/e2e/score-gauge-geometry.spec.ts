@@ -21,10 +21,23 @@ const VIEWPORTS = [
 const LANGS = ["en", "hi", "or"];
 const SCREENSHOT_DIR = "perf-results/gauge-after";
 
+/**
+ * Chromium's autofill agent injects `style="caret-color: transparent"` onto
+ * form inputs before hydration in CI headless runs, producing a React
+ * hydration-mismatch console error that originates outside the app (no
+ * caret-color exists anywhere in app/components/lib). Filter only that
+ * specific browser-injected mutation; every other console/page error fails.
+ */
+function isBrowserInjectedCaretNoise(text: string): boolean {
+  return /caret-color/.test(text);
+}
+
 function attachConsoleErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("console", (msg: ConsoleMessage) => {
-    if (msg.type() === "error") errors.push(`${msg.location().url}: ${msg.text()}`);
+    if (msg.type() === "error" && !isBrowserInjectedCaretNoise(msg.text())) {
+      errors.push(`${msg.location().url}: ${msg.text()}`);
+    }
   });
   page.on("pageerror", (err) => errors.push(err.message));
   return errors;
@@ -242,8 +255,8 @@ test.describe("ScoreGauge geometry & a11y", () => {
       await setLang(page, lang);
       await page.waitForTimeout(300);
       const label = page.locator('[data-testid="score-gauge-label"]').first();
-      const text = (await label.textContent()) ?? "";
-      expect(text, `${lang} label`).toMatch(labelKeys[lang]!);
+      // hi/or redesign bundles load lazily; poll until the translated label renders
+      await expect(label, `${lang} label`).toContainText(labelKeys[lang]!, { timeout: 10000 });
     }
   });
 });
