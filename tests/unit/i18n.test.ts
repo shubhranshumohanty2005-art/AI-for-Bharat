@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   CASE_STATUSES,
   CONSENT_SCOPES,
@@ -13,8 +13,13 @@ import {
   getReasonLabel,
   getStatusLabel,
   getSyncLabel,
+  preloadAllLocales,
   t,
 } from "@/lib/i18n";
+
+beforeAll(async () => {
+  await preloadAllLocales();
+});
 
 function flattenKeys(obj: unknown, prefix = ""): string[] {
   if (obj === null || typeof obj !== "object" || Array.isArray(obj)) {

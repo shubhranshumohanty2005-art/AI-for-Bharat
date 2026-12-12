@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Role } from "@/lib/contracts";
-import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { getRedesignCopy, preloadRedesignLocales } from "@/lib/i18n/redesign";
+
+beforeAll(async () => {
+  await preloadRedesignLocales();
+});
 
 const mockReplace = vi.fn();
 const mockPush = vi.fn();
