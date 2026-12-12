@@ -5,6 +5,26 @@ All notable changes to **CreditSetu Lite** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-12
+
+### Added
+
+- **Skeleton loading kit:** 8 reusable skeleton components (`Skeleton`, `SkeletonText`, `SkeletonCircle`, `SkeletonCard`, `SkeletonTable`, `SkeletonChart`, `SkeletonList`, `SkeletonGroup`) with `transform`/`opacity`-only shimmer animation, `prefers-reduced-motion` frozen static placeholder, fixed dimensions keeping CLS < 0.05, design-token colours (light/dark support), and trilingual “Loading…” label (English/Hindi/Odia). Shown on first SWR `isLoad` only, with ~10 s timeout fallback to error state with Retry button.
+- **Route-level loading skeletons:** `app/admin/loading.tsx`, `app/dashboard/loading.tsx`, `app/officer/loading.tsx` — all using the new skeleton kit with translated loading text and timeout fallback.
+- **Security: postcss XSS fix:** bumped `postcss` from `^8.5.1` to `^8.5.10`, fixing `GHSA-qx2v-qp2m-jg93` / `CVE-2026-41305` (unexpected `</style>` in CSS stringify output).
+- **Security: uuid buffer-bounds fix:** added `"resolutions": { "uuid": "^11.1.1" }` to `package.json`, fixing `GHSA-w5hq-g745-h8pq` / `CVE-2026-41907` (missing buffer bounds check in `v3`/``v5`/`v6` API methods).
+- **Triage:** comprehensive PR and issue re-audit (34 PRs: 18 merged, 16 closed with reason + dependabot ignore rules; 28 issues: 7 closed, 19 open with decisions); updated `docs/triage-2026-12-12.md`.
+
+### Changed
+
+- **Dependencies:** `postcss` `^8.5.1` → `^8.5.10`, `resolutions` entry added for `uuid` `^11.1.1`.
+- **Skeleton kit:** `components/ui/skeleton/` — 8 new component files + `index.ts` export, CSS rules in `app/globals.css` with `prefers-reduced-motion` media query, only `transform`/`opacity` keyframes, no `backdrop-filter` or heavy blur.
+
+### Fixed
+
+- **PostCSS XSS:** CVE-2026-41305 Mitigated by postcss `^8.5.10` upgrade.
+- **uuid buffer-bounds:** CVE-2026-41907 Mitigated by resolutions override to `^11.1.1`.
+
 ## [Unreleased]
 
 - Scheduled Firestore automated backup/export pipeline.
