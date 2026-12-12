@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Scheduled Firestore automated backup/export pipeline.
 
+## [1.3.1] - 2026-12-12
+
+### Fixed
+
+- **Slow responses and UI lag after the Redis rollout:** authenticated API ~108 ms down to ~9–12 ms in the emulator; production `/api/health` warm median TTFB 633.65 ms -> 131.68 ms (p95 1002.92 ms -> 142.02 ms) after pinning functions to `bom1` (Mumbai) and fixing the Redis cascade.
+- **`/` CLS 0.029 -> 0.002, TBT 40 ms -> 10 ms, main-thread 1,026 ms -> 637 ms** (Lighthouse mobile).
+
+### Changed
+
+- **Cache:** two-tier L1 (bounded in-memory LRU) + L2 (Upstash Redis) with circuit breaker and stale-while-revalidate, in-flight request coalescing, jittered TTLs via `crypto.randomInt`, single Redis round trip (pipeline/Lua), fail-open breaker with 0 ms penalty when open.
+- **Auth/Firestore:** per-request Firestore transactions removed (`ensureUser` + 2x `consumeRateLimitBucket` per request eliminated); single ID-token verification; user/claims cached, rate limits use bounded in-memory sliding window on GETs/fallback.
+- **Regions:** `vercel.json` pins functions to `bom1` (Firestore `asia-south1` / Mumbai); `x-vercel-id` now `bom1::bom1` (was `bom1::iad1`).
+- **Health check:** cheap `GET /api/health` (no more `getAdminAuth().listUsers(1)` per probe); returns `cache { driver, ok, latencyMs, hitRatio, circuit }`.
+- **i18n:** per-language bundles (`en` default sync, `hi`/`or` lazy) instead of monolithic `redesign.ts` on every route.
+- **Firebase client:** lazy `firebase/auth` modules, `getRedirectResult` gated on redirect-storage hint, zero-SDK error module.
+- **SWR:** tuned revalidate/focus behavior; service worker `RUNTIME_CACHE` capped, `/__/auth/*` excluded.
+
+### Performance
+
+| Area | BEFORE (v1.3.0) | AFTER (v1.3.1) |
+|---|---|---|
+| Emulator authenticated API median | ~108 ms | ~9–12 ms |
+| Emulator authenticated API p95 | ~110 ms | ~11–16 ms |
+| `/api/health` prod warm median TTFB | 633.65 ms | 131.68 ms |
+| `/api/health` prod warm p95 TTFB | 1,002.92 ms | 142.02 ms |
+| `/api/health` prod routing | `bom1 -> iad1` | `bom1 -> bom1` |
+| Landing `/` warm TTFB median | 104.77 ms | 96.61 ms |
+| Lighthouse `/` CLS | 0.029 | 0.002 |
+| Lighthouse `/` TBT | 40 ms | 10 ms |
+| Lighthouse `/` main-thread | 1,026 ms | 637 ms |
+| Authenticated `/dashboard` LCP | 3,475 ms (unauth redirect) | 568 ms (auth, QA-4 Playwright) |
+| Theme toggle | — | 13–33 ms |
+| `/login` first-load JS | 184 kB | 136 kB |
+
 ## [1.3.0] - 2026-12-11
 
 ### Added
