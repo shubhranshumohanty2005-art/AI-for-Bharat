@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import {
   cert,
@@ -8,7 +9,7 @@ import {
   type ServiceAccount,
 } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
-import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import type { Firestore } from "firebase-admin/firestore";
 
 const DEFAULT_FIREBASE_PROJECT_ID = "ai-for-bharat-8dee3";
 const DEFAULT_AUTH_EMULATOR_HOST = "127.0.0.1:9099";
@@ -276,10 +277,29 @@ export function getAdminAuth(): Auth {
   return getAuth(getFirebaseAdminApp());
 }
 
+let cachedFirestoreModule: typeof import("firebase-admin/firestore") | undefined;
+let registeredGetFirestore: ((app: App) => Firestore) | undefined;
+
+export function registerAdminFirestoreGetter(getter: (app: App) => Firestore): void {
+  registeredGetFirestore = getter;
+}
+
+function getFirestoreGetter(): (app: App) => Firestore {
+  if (registeredGetFirestore) {
+    return registeredGetFirestore;
+  }
+  if (!cachedFirestoreModule) {
+    const req = createRequire(import.meta.url);
+    cachedFirestoreModule = req("firebase-admin/firestore") as typeof import("firebase-admin/firestore");
+  }
+  return cachedFirestoreModule.getFirestore;
+}
+
 export function getAdminDb(): Firestore {
   const app = getFirebaseAdminApp();
   if (!globalThis.__creditsetuAdminDb) {
-    const db = getFirestore(app);
+    const getFirestoreFn = getFirestoreGetter();
+    const db = getFirestoreFn(app);
     db.settings({ ignoreUndefinedProperties: true });
     globalThis.__creditsetuAdminDb = db;
   }

@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { sha256Hex, writeAuditEvent } from "@/lib/audit/logger";
-import { AppError, assertCaseOwnership } from "@/lib/auth/session";
+import { AppError, assertCaseOwnership, createRouteTimer } from "@/lib/auth/session";
 import { parseJsonBody, runProtectedMutation } from "@/lib/api/middleware";
 import { createReferralAndUpdateCase, getCaseWithDetails } from "@/lib/db/store";
 
 export const runtime = "nodejs";
+export const preferredRegion = "bom1";
 
 const ReferralSchema = z.object({
   caseId: z.string().uuid(),
@@ -12,7 +13,8 @@ const ReferralSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  return runProtectedMutation({
+  const timer = createRouteTimer();
+  const res = await runProtectedMutation({
     req,
     route: "POST:/api/referrals",
     roles: ["user"],
@@ -66,4 +68,5 @@ export async function POST(req: Request) {
       };
     },
   });
+  return timer.apply(res);
 }

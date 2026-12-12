@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { AppError } from "@/lib/auth/session";
+import { AppError, createRouteTimer } from "@/lib/auth/session";
 import { parseJsonBody, runProtectedMutation } from "@/lib/api/middleware";
 import { withdrawConsentTransaction } from "@/lib/db/store";
 
 export const runtime = "nodejs";
+export const preferredRegion = "bom1";
 
 const WithdrawSchema = z.object({
   consentId: z.string().uuid(),
@@ -12,7 +13,8 @@ const WithdrawSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  return runProtectedMutation({
+  const timer = createRouteTimer();
+  const res = await runProtectedMutation({
     req,
     route: "POST:/api/consent/withdraw",
     roles: ["user"],
@@ -51,4 +53,5 @@ export async function POST(req: Request) {
       };
     },
   });
+  return timer.apply(res);
 }

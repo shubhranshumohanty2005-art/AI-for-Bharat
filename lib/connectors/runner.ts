@@ -46,7 +46,9 @@ export async function executeConnectorCall<T>(
     ? 0
     : Math.round(minLatency + rng() * Math.max(0, maxLatency - minLatency));
 
-  await sleep(latencyMs);
+  if (latencyMs > 0) {
+    await sleep(latencyMs);
+  }
 
   const roll = rng();
   if (roll < failRate) {

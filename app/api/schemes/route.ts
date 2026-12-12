@@ -1,8 +1,10 @@
 import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 import { PERSONAS } from "@/data/personas";
+import { createRouteTimer } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
+export const preferredRegion = "bom1";
 
 export interface PublicSchemeItem {
   id: string;
@@ -129,18 +131,22 @@ const getCachedSchemesPayload = unstable_cache(
 );
 
 export async function GET() {
-  let payload: ReturnType<typeof buildSchemesPayload>;
-  try {
-    payload = await getCachedSchemesPayload();
-  } catch {
-    // Fallback when invoked outside Next.js incremental cache runtime (e.g. Vitest)
-    payload = buildSchemesPayload();
-  }
-
-  return NextResponse.json(payload, {
-    status: 200,
-    headers: {
-      "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
-    },
+  const timer = createRouteTimer();
+  const payload = await timer.measure("cache", async () => {
+    try {
+      return await getCachedSchemesPayload();
+    } catch {
+      // Fallback when invoked outside Next.js incremental cache runtime (e.g. Vitest)
+      return buildSchemesPayload();
+    }
   });
+
+  return timer.apply(
+    NextResponse.json(payload, {
+      status: 200,
+      headers: {
+        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+      },
+    })
+  );
 }

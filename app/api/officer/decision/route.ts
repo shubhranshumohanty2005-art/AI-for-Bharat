@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { AppError } from "@/lib/auth/session";
+import { AppError, createRouteTimer } from "@/lib/auth/session";
 import { parseJsonBody, runProtectedMutation } from "@/lib/api/middleware";
 import { recordOfficerDecision } from "@/lib/db/store";
 
 export const runtime = "nodejs";
+export const preferredRegion = "bom1";
 
 const OfficerDecisionSchema = z.object({
   caseId: z.string().uuid(),
@@ -12,7 +13,8 @@ const OfficerDecisionSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  return runProtectedMutation({
+  const timer = createRouteTimer();
+  const res = await runProtectedMutation({
     req,
     route: "POST:/api/officer/decision",
     roles: ["officer"],
@@ -44,4 +46,5 @@ export async function POST(req: Request) {
       };
     },
   });
+  return timer.apply(res);
 }

@@ -1,12 +1,17 @@
 import { z } from "zod";
 import { LANGS, type CaseStatus, type Lang, type SimulateFailureMode } from "@/lib/contracts";
-import { sha256Hex, writeAuditEvent } from "@/lib/audit/logger";
-import { AppError, assertCaseOwnership } from "@/lib/auth/session";
+import {
+  sha256Hex,
+  writeAuditEventsBatch,
+  type WriteAuditEventInput,
+} from "@/lib/audit/logger";
+import { AppError, assertCaseOwnership, createRouteTimer } from "@/lib/auth/session";
 import { runExplainEngine } from "@/lib/api/engines";
 import { parseJsonBody, runProtectedMutation } from "@/lib/api/middleware";
 import { getCaseWithDetails, saveExplanationAndUpdateCase } from "@/lib/db/store";
 
 export const runtime = "nodejs";
+export const preferredRegion = "bom1";
 
 const SimulateModeSchema = z.enum(["none", "groq_fail", "nvidia_fail", "both_fail"]);
 
@@ -18,7 +23,8 @@ const ExplainSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  return runProtectedMutation({
+  const timer = createRouteTimer();
+  const res = await runProtectedMutation({
     req,
     route: "POST:/api/explain",
     roles: ["user"],
@@ -89,9 +95,10 @@ export async function POST(req: Request) {
       });
 
       const modelTier = explanation.tier ?? "template";
+      const auditEvents: WriteAuditEventInput[] = [];
 
       if (explanation.dailyCapReached) {
-        await writeAuditEvent({
+        auditEvents.push({
           actorType: "system",
           actorRef: "sys_***00",
           role: session.role,
@@ -106,7 +113,7 @@ export async function POST(req: Request) {
       }
 
       if (explanation.guardrailBlocked) {
-        await writeAuditEvent({
+        auditEvents.push({
           actorType: "system",
           actorRef: "sys_***00",
           role: session.role,
@@ -120,7 +127,7 @@ export async function POST(req: Request) {
         });
       }
 
-      await writeAuditEvent({
+      auditEvents.push({
         actorType: "user",
         actorRef: session.maskedRef,
         role: session.role,
@@ -138,7 +145,7 @@ export async function POST(req: Request) {
       });
 
       if (escalated) {
-        await writeAuditEvent({
+        auditEvents.push({
           actorType: "system",
           actorRef: "sys_***00",
           role: session.role,
@@ -156,6 +163,8 @@ export async function POST(req: Request) {
         });
       }
 
+      await writeAuditEventsBatch(auditEvents);
+
       return {
         status: 200,
         body: {
@@ -166,4 +175,5 @@ export async function POST(req: Request) {
       };
     },
   });
+  return timer.apply(res);
 }

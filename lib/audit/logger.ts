@@ -1,5 +1,10 @@
 import type { AiTier, AuditAction, AuditActorType, AuditEvent, Role } from "@/lib/contracts";
-import { appendAuditEvent, queryAuditEventsFromStore, type AuditQueryFilters } from "@/lib/db/store";
+import {
+  appendAuditEvent,
+  appendAuditEventsBatch,
+  queryAuditEventsFromStore,
+  type AuditQueryFilters,
+} from "@/lib/db/store";
 export { maskActorRef, maskTextPii, sanitizeMetadata, sha256Hex } from "@/lib/audit/sanitize";
 
 export interface WriteAuditEventInput {
@@ -22,6 +27,15 @@ export interface WriteAuditEventInput {
  */
 export async function writeAuditEvent(input: WriteAuditEventInput): Promise<AuditEvent> {
   return appendAuditEvent(input);
+}
+
+/**
+ * Append-only batch audit writer for routes emitting multiple audit records.
+ */
+export async function writeAuditEventsBatch(
+  inputs: readonly WriteAuditEventInput[]
+): Promise<AuditEvent[]> {
+  return appendAuditEventsBatch(inputs);
 }
 
 /**

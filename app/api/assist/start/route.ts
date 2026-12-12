@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { LANGS } from "@/lib/contracts";
 import { sha256Hex, writeAuditEvent } from "@/lib/audit/logger";
+import { createRouteTimer } from "@/lib/auth/session";
 import { parseJsonBody, runProtectedMutation } from "@/lib/api/middleware";
 import { getHelperById, upsertHelper } from "@/lib/db/store";
 
 export const runtime = "nodejs";
+export const preferredRegion = "bom1";
 
 const AssistStartSchema = z.object({
   helperId: z.string().trim().min(3).max(40),
@@ -14,7 +16,8 @@ const AssistStartSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  return runProtectedMutation({
+  const timer = createRouteTimer();
+  const res = await runProtectedMutation({
     req,
     route: "POST:/api/assist/start",
     roles: ["user"],
@@ -62,4 +65,5 @@ export async function POST(req: Request) {
       };
     },
   });
+  return timer.apply(res);
 }
