@@ -12,6 +12,7 @@ import {
   type BorrowerCategory,
 } from "@/lib/api/borrowerSession";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { GoogleAuthDivider, GoogleButton } from "@/components/auth/GoogleButton";
@@ -63,6 +64,7 @@ export default function RegisterPage() {
     }
   }, [googleRedirectResult, consumeGoogleRedirectResult, router]);
 
+  useLocaleLoaded(lang);
   const copy = getRedesignCopy(lang);
 
   async function handleSubmit(e: React.FormEvent) {

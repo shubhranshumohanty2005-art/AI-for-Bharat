@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -37,6 +38,7 @@ import {
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useSyncStatus } from "@/lib/offline/useSyncStatus";
 import { t } from "@/lib/i18n";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 
 export interface BorrowerSessionView {
   userId: string;
@@ -131,17 +133,12 @@ export interface BorrowerContextValue {
   profile: CashflowProfile | null;
   explanation: Explanation | null;
   schemes: SchemeMatch[];
-  syncStatus: SyncStatus;
-  offlineSimulated: boolean;
-  toggleOfflineSimulation: () => void;
-  retrySync: () => Promise<void>;
   busy: boolean;
   casesLoading: boolean;
   casesError: string | null;
   error: string | null;
   clearError: () => void;
   clearCasesError: () => void;
-  notifications: Array<{ id: string; text: string; time: string }>;
   grantConsent: (scopes: ConsentScope[], query?: string) => Promise<Consent | null>;
   withdrawActiveConsent: () => Promise<void>;
   runAssessment: (query?: string) => Promise<void>;
@@ -168,7 +165,19 @@ export interface BorrowerContextValue {
   logout: () => Promise<void>;
 }
 
+export interface BorrowerSyncContextValue {
+  syncStatus: SyncStatus;
+  pendingCount: number;
+  failedCount: number;
+  online: boolean;
+  offlineSimulated: boolean;
+  toggleOfflineSimulation: () => void;
+  retrySync: () => Promise<void>;
+  notifications: Array<{ id: string; text: string; time: string }>;
+}
+
 const BorrowerContext = createContext<BorrowerContextValue | null>(null);
+const BorrowerSyncContext = createContext<BorrowerSyncContextValue | null>(null);
 
 export function BorrowerProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -185,19 +194,25 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
   const [explanation, setExplanation] = useState<Explanation | null>(null);
   const [schemes, setSchemes] = useState<SchemeMatch[]>([]);
   const [offlineSimulated, setOfflineSimulated] = useState(false);
-  const [pendingReferral, setPendingReferral] = useState<{
-    caseId: string;
-    lenderRef: string;
-  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [casesLoading, setCasesLoading] = useState(false);
   const [casesError, setCasesError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const sync = useSyncStatus();
+  const syncRef = useRef(sync);
+  syncRef.current = sync;
+  const offlineSimulatedRef = useRef(offlineSimulated);
+  offlineSimulatedRef.current = offlineSimulated;
+  const pendingReferralRef = useRef<{ caseId: string; lenderRef: string } | null>(null);
+  const fallbackLoggedInAtRef = useRef<string | null>(null);
+  const hydratedUidRef = useRef<string | null>(null);
 
   const session: BorrowerSessionView | null = useMemo(() => {
     if (!auth.user) return null;
+    if (!fallbackLoggedInAtRef.current) {
+      fallbackLoggedInAtRef.current = new Date().toISOString();
+    }
     const category = normalizeCategory(
       localPrefs.userCategory ?? auth.profile?.userCategory
     );
@@ -228,19 +243,14 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
       speechRate: localPrefs.speechRate,
       notificationsEnabled: localPrefs.notificationsEnabled,
       highContrastText: localPrefs.highContrastText,
-      loggedInAt: auth.profile?.updatedAt ?? new Date().toISOString(),
+      loggedInAt: auth.profile?.updatedAt ?? fallbackLoggedInAtRef.current,
     };
   }, [auth.profile, auth.user, localPrefs]);
 
   const lang: Lang = session?.preferredLang ?? "en";
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        // Ignore SW errors in restricted environments
-      });
-    }
-  }, []);
+  const langRef = useRef<Lang>(lang);
+  langRef.current = lang;
+  useLocaleLoaded(lang);
 
   const hydrateFromCases = useCallback(async () => {
     setCasesLoading(true);
@@ -284,18 +294,19 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err) {
       if (typeof navigator === "undefined" || navigator.onLine) {
+        const activeLang = langRef.current;
         const msg =
           err instanceof UserApiError
-            ? t(lang, err.messageKey)
+            ? t(activeLang, err.messageKey)
             : err instanceof Error
               ? err.message
-              : t(lang, "errors.generic");
+              : t(activeLang, "errors.generic");
         setCasesError(msg);
       }
     } finally {
       setCasesLoading(false);
     }
-  }, [lang]);
+  }, []);
 
   useEffect(() => {
     if (auth.loading) {
@@ -304,6 +315,7 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (!auth.user) {
+      hydratedUidRef.current = null;
       setCases([]);
       setActiveCase(null);
       setActiveConsent(null);
@@ -317,6 +329,7 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
 
     const effectiveRole = auth.role ?? auth.profile?.role ?? "user";
     if (effectiveRole !== "user") {
+      hydratedUidRef.current = null;
       setCases([]);
       setActiveCase(null);
       setActiveConsent(null);
@@ -326,6 +339,11 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
       setReady(true);
       return;
     }
+
+    if (hydratedUidRef.current === auth.user.uid) {
+      return;
+    }
+    hydratedUidRef.current = auth.user.uid;
 
     const prefs = loadLocalPrefs(auth.user.uid);
     setLocalPrefs(prefs);
@@ -360,12 +378,12 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
           setError(
             err instanceof Error
               ? `Could not sync profile settings (${err.message}).`
-              : t(lang, "errors.generic")
+              : t(langRef.current, "errors.generic")
           );
         }
       }
     },
-    [lang]
+    []
   );
 
   const setLang = useCallback(
@@ -542,9 +560,10 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
   const submitReferral = useCallback(
     async (lenderRef: string): Promise<boolean> => {
       if (!session || !activeCase) return false;
-      if (offlineSimulated || !sync.online) {
-        setPendingReferral({ caseId: activeCase.id, lenderRef });
-        await sync.enqueue(
+      const currentSync = syncRef.current;
+      if (offlineSimulatedRef.current || !currentSync.online) {
+        pendingReferralRef.current = { caseId: activeCase.id, lenderRef };
+        await currentSync.enqueue(
           "/api/referrals",
           "POST",
           { caseId: activeCase.id, lenderRef },
@@ -565,11 +584,11 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
         return true;
       } catch (err) {
         if (err instanceof UserApiError && err.status >= 400 && err.status < 500) {
-          setError(t(lang, err.messageKey));
+          setError(t(langRef.current, err.messageKey));
           return false;
         }
-        setPendingReferral({ caseId: activeCase.id, lenderRef });
-        await sync.enqueue(
+        pendingReferralRef.current = { caseId: activeCase.id, lenderRef };
+        await currentSync.enqueue(
           "/api/referrals",
           "POST",
           { caseId: activeCase.id, lenderRef },
@@ -581,25 +600,25 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
         setBusy(false);
       }
     },
-    [activeCase, hydrateFromCases, lang, offlineSimulated, session, sync]
+    [activeCase, hydrateFromCases, session]
   );
 
   const retrySync = useCallback(async () => {
     setOfflineSimulated(false);
-    const res = await sync.retry();
-    if ((res.sent > 0 || pendingReferral) && session) {
-      setPendingReferral(null);
+    const res = await syncRef.current.retry();
+    if ((res.sent > 0 || pendingReferralRef.current) && session) {
+      pendingReferralRef.current = null;
       await hydrateFromCases();
     }
-  }, [hydrateFromCases, pendingReferral, session, sync]);
+  }, [hydrateFromCases, session]);
 
   const toggleOfflineSimulation = useCallback(() => {
-    if (offlineSimulated) {
+    if (offlineSimulatedRef.current) {
       void retrySync();
     } else {
       setOfflineSimulated(true);
     }
-  }, [offlineSimulated, retrySync]);
+  }, [retrySync]);
 
   const startAssisted = useCallback(
     async (helperId: string, centreCode: string) => {
@@ -683,6 +702,7 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    hydratedUidRef.current = null;
     saveAssistedSession(null);
     setAssistedSession(null);
     setCases([]);
@@ -694,6 +714,9 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
     await auth.signOut();
     router.push("/login");
   }, [auth, router]);
+
+  const clearError = useCallback(() => setError(null), []);
+  const clearCasesError = useCallback(() => setCasesError(null), []);
 
   const effectiveSyncStatus: SyncStatus = offlineSimulated
     ? "saved-offline"
@@ -720,45 +743,97 @@ export function BorrowerProvider({ children }: { children: React.ReactNode }) {
     return items;
   }, [activeCase, lang, offlineSimulated, sync.pendingCount]);
 
-  const value: BorrowerContextValue = {
-    ready,
-    session,
-    lang,
-    setLang,
-    assistedSession,
-    cases,
-    activeCase,
-    activeConsent,
-    consentHistory,
-    profile,
-    explanation,
-    schemes,
-    syncStatus: effectiveSyncStatus,
-    offlineSimulated,
-    toggleOfflineSimulation,
-    retrySync,
-    busy,
-    casesLoading,
-    casesError,
-    error,
-    clearError: () => setError(null),
-    clearCasesError: () => setCasesError(null),
-    notifications,
-    grantConsent,
-    withdrawActiveConsent,
-    runAssessment,
-    askAiExplainer,
-    submitReferral,
-    startAssisted,
-    endAssisted,
-    updateSessionSettings,
-    refreshCases,
-    logout,
-  };
+  const value = useMemo<BorrowerContextValue>(
+    () => ({
+      ready,
+      session,
+      lang,
+      setLang,
+      assistedSession,
+      cases,
+      activeCase,
+      activeConsent,
+      consentHistory,
+      profile,
+      explanation,
+      schemes,
+      busy,
+      casesLoading,
+      casesError,
+      error,
+      clearError,
+      clearCasesError,
+      grantConsent,
+      withdrawActiveConsent,
+      runAssessment,
+      askAiExplainer,
+      submitReferral,
+      startAssisted,
+      endAssisted,
+      updateSessionSettings,
+      refreshCases,
+      logout,
+    }),
+    [
+      ready,
+      session,
+      lang,
+      setLang,
+      assistedSession,
+      cases,
+      activeCase,
+      activeConsent,
+      consentHistory,
+      profile,
+      explanation,
+      schemes,
+      busy,
+      casesLoading,
+      casesError,
+      error,
+      clearError,
+      clearCasesError,
+      grantConsent,
+      withdrawActiveConsent,
+      runAssessment,
+      askAiExplainer,
+      submitReferral,
+      startAssisted,
+      endAssisted,
+      updateSessionSettings,
+      refreshCases,
+      logout,
+    ]
+  );
+
+  const syncValue = useMemo<BorrowerSyncContextValue>(
+    () => ({
+      syncStatus: effectiveSyncStatus,
+      pendingCount: sync.pendingCount,
+      failedCount: sync.failedCount,
+      online: sync.online,
+      offlineSimulated,
+      toggleOfflineSimulation,
+      retrySync,
+      notifications,
+    }),
+    [
+      effectiveSyncStatus,
+      sync.pendingCount,
+      sync.failedCount,
+      sync.online,
+      offlineSimulated,
+      toggleOfflineSimulation,
+      retrySync,
+      notifications,
+    ]
+  );
 
   return (
     <BorrowerContext.Provider value={value}>
-      {children}
+      <BorrowerSyncContext.Provider value={syncValue}>
+        {children}
+      </BorrowerSyncContext.Provider>
     </BorrowerContext.Provider>
   );
 }
@@ -767,6 +842,14 @@ export function useBorrower(): BorrowerContextValue {
   const ctx = useContext(BorrowerContext);
   if (!ctx) {
     throw new Error("useBorrower must be used inside BorrowerProvider");
+  }
+  return ctx;
+}
+
+export function useBorrowerSync(): BorrowerSyncContextValue {
+  const ctx = useContext(BorrowerSyncContext);
+  if (!ctx) {
+    throw new Error("useBorrowerSync must be used inside BorrowerProvider");
   }
   return ctx;
 }

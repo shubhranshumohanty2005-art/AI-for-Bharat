@@ -6,11 +6,12 @@ import { CheckCircle2, ClipboardList, Clock, Loader2, Send, ShieldAlert } from "
 import { PARTNER_LENDERS } from "@/lib/api/userClient";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { getStatusLabel } from "@/lib/i18n/ui";
-import { useBorrower } from "@/components/dashboard/BorrowerContext";
+import { useBorrower, useBorrowerSync } from "@/components/dashboard/BorrowerContext";
 
 export default function ApplicationsPage() {
-  const { lang, cases, activeCase, activeConsent, profile, offlineSimulated, busy, submitReferral } =
+  const { lang, cases, activeCase, activeConsent, profile, busy, submitReferral } =
     useBorrower();
+  const { offlineSimulated } = useBorrowerSync();
   const copy = getRedesignCopy(lang).dashboard.applications;
   const [selectedLender, setSelectedLender] = useState(PARTNER_LENDERS[0]?.id ?? "lender-gramin-odisha");
   const [confirmOpen, setConfirmOpen] = useState(false);

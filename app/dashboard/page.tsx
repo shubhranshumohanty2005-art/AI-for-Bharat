@@ -190,7 +190,7 @@ export default function DashboardOverviewPage() {
                     className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
                   >
                     <div
-                      className="w-full rounded-t bg-brand-blue transition group-hover:bg-brand-saffron dark:bg-sky-400"
+                      className="w-full rounded-t bg-brand-blue transition-colors group-hover:bg-brand-saffron dark:bg-sky-400"
                       style={{ height: `${Math.max(10, Math.round((m.inflow / maxVal) * 100))}%` }}
                     />
                     <span className="text-[10px] font-bold text-brand-ink-muted">
@@ -217,7 +217,7 @@ export default function DashboardOverviewPage() {
                     className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
                   >
                     <div
-                      className="w-full rounded-t bg-brand-saffron transition group-hover:bg-brand-blue dark:group-hover:bg-sky-400"
+                      className="w-full rounded-t bg-brand-saffron transition-colors group-hover:bg-brand-blue dark:group-hover:bg-sky-400"
                       style={{ height: `${Math.max(10, Math.round((m.outflow / maxVal) * 100))}%` }}
                     />
                     <span className="text-[10px] font-bold text-brand-ink-muted">

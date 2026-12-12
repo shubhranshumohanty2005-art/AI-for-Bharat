@@ -1,11 +1,67 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { memo, useEffect, useState } from "react";
 import type { AiTier, CaseStatus, Lang } from "@/lib/contracts";
 import {
   calculateSlaStatus,
   DEFAULT_CONFIDENCE_THRESHOLD,
 } from "../_lib/utils";
+
+const TERMINAL_SLA_STATUSES: ReadonlySet<CaseStatus> = new Set([
+  "APPROVED",
+  "REJECTED",
+  "WITHDRAWN",
+]);
+
+type MinuteTickListener = (nowMs: number) => void;
+const minuteTickListeners = new Set<MinuteTickListener>();
+let sharedTickTimer: number | null = null;
+let sharedVisibilityHandler: (() => void) | null = null;
+
+function notifySharedTickListeners() {
+  const now = Date.now();
+  minuteTickListeners.forEach((listener) => listener(now));
+}
+
+function stopSharedTimer() {
+  if (sharedTickTimer !== null && typeof window !== "undefined") {
+    window.clearInterval(sharedTickTimer);
+    sharedTickTimer = null;
+  }
+}
+
+function startSharedTimer() {
+  if (sharedTickTimer !== null || typeof window === "undefined") return;
+  if (typeof document !== "undefined" && document.hidden) return;
+  sharedTickTimer = window.setInterval(notifySharedTickListeners, 30_000);
+}
+
+export function subscribeSharedMinuteTick(listener: MinuteTickListener): () => void {
+  minuteTickListeners.add(listener);
+  if (typeof document !== "undefined" && !sharedVisibilityHandler) {
+    sharedVisibilityHandler = () => {
+      if (document.hidden) {
+        stopSharedTimer();
+      } else if (minuteTickListeners.size > 0) {
+        notifySharedTickListeners();
+        startSharedTimer();
+      }
+    };
+    document.addEventListener("visibilitychange", sharedVisibilityHandler);
+  }
+  startSharedTimer();
+
+  return () => {
+    minuteTickListeners.delete(listener);
+    if (minuteTickListeners.size === 0) {
+      stopSharedTimer();
+      if (typeof document !== "undefined" && sharedVisibilityHandler) {
+        document.removeEventListener("visibilitychange", sharedVisibilityHandler);
+        sharedVisibilityHandler = null;
+      }
+    }
+  };
+}
 
 const STATUS_STYLES: Record<CaseStatus, string> = {
   SUBMITTED: "bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-100 dark:border-slate-600",
@@ -19,7 +75,7 @@ const STATUS_STYLES: Record<CaseStatus, string> = {
   WITHDRAWN: "bg-rose-100 text-rose-900 border-rose-400 dark:bg-rose-950 dark:text-rose-200 dark:border-rose-600",
 };
 
-export function StatusPill({ status }: { status: CaseStatus }) {
+export const StatusPill = memo(function StatusPill({ status }: { status: CaseStatus }) {
   return (
     <span
       className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold tracking-tight ${STATUS_STYLES[status]}`}
@@ -28,7 +84,7 @@ export function StatusPill({ status }: { status: CaseStatus }) {
       {status.replace(/_/g, " ")}
     </span>
   );
-}
+});
 
 const TIER_STYLES: Record<AiTier | "none", string> = {
   groq: "bg-emerald-50 text-emerald-900 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-200 dark:border-emerald-700",
@@ -37,7 +93,7 @@ const TIER_STYLES: Record<AiTier | "none", string> = {
   none: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
 };
 
-export function AiTierBadge({ tier }: { tier?: AiTier | "none" }) {
+export const AiTierBadge = memo(function AiTierBadge({ tier }: { tier?: AiTier | "none" }) {
   const value = tier ?? "none";
   return (
     <span
@@ -47,9 +103,9 @@ export function AiTierBadge({ tier }: { tier?: AiTier | "none" }) {
       AI: {value}
     </span>
   );
-}
+});
 
-export function ConfidenceBadge({
+export const ConfidenceBadge = memo(function ConfidenceBadge({
   confidence,
   threshold = DEFAULT_CONFIDENCE_THRESHOLD,
 }: {
@@ -80,9 +136,9 @@ export function ConfidenceBadge({
       Conf: {pct}%
     </span>
   );
-}
+});
 
-export function LangBadge({ lang }: { lang: Lang }) {
+export const LangBadge = memo(function LangBadge({ lang }: { lang: Lang }) {
   const labels: Record<Lang, string> = {
     en: "EN",
     hi: "HI · हिन्दी",
@@ -96,9 +152,9 @@ export function LangBadge({ lang }: { lang: Lang }) {
       {labels[lang]}
     </span>
   );
-}
+});
 
-export function AssistedBadge({
+export const AssistedBadge = memo(function AssistedBadge({
   assistedMode,
   helperId,
 }: {
@@ -114,9 +170,9 @@ export function AssistedBadge({
       Assisted{helperId ? ` · ${helperId}` : ""}
     </span>
   );
-}
+});
 
-export function LiveSlaBadge({
+export const LiveSlaBadge = memo(function LiveSlaBadge({
   slaDueAt,
   slaBreached,
   status,
@@ -125,14 +181,13 @@ export function LiveSlaBadge({
   slaBreached: boolean;
   status: CaseStatus;
 }) {
+  const isTerminal = slaBreached || TERMINAL_SLA_STATUSES.has(status);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
+    if (isTerminal) return;
+    return subscribeSharedMinuteTick(setNowMs);
+  }, [isTerminal]);
 
   const sla = calculateSlaStatus(slaDueAt, nowMs, slaBreached, status);
 
@@ -151,4 +206,4 @@ export function LiveSlaBadge({
       {sla.label}
     </span>
   );
-}
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import type { CaseSummary } from "@/lib/contracts";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { fetchOfficerQueue, OfficerApiError } from "../_lib/api";
+import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
+import { DashboardFetchError, useOfficerQueue } from "@/lib/hooks/useDashboardData";
 import type { OfficerSession } from "../_lib/auth";
 import {
   ensureMaskedRef,
@@ -68,6 +69,171 @@ const FILTER_OPTIONS: ReadonlyArray<{
   },
 ];
 
+const INITIAL_VISIBLE = 50;
+
+const OfficerQueueTableRow = memo(function OfficerQueueTableRow({ c }: { c: CaseSummary }) {
+  const hasScore =
+    c.profile && c.profile.dataSufficient && c.profile.score !== null;
+
+  return (
+    <tr className="align-middle transition-colors hover:bg-brand-cream/60 [content-visibility:auto] [contain-intrinsic-size:auto_56px]">
+      <td className="whitespace-nowrap px-4 py-3">
+        <div className="font-mono text-xs font-bold text-brand-heading">
+          {c.id}
+        </div>
+        <div className="text-xs font-semibold text-brand-ink-muted">
+          {c.maskedUserRef}
+        </div>
+      </td>
+      <td className="px-4 py-3">
+        <div className="font-semibold text-brand-ink">
+          {c.personaRef.replace(/[_-]+/g, " ")}
+        </div>
+        {c.escalationReason && (
+          <div className="mt-0.5 max-w-xs truncate text-xs text-brand-ink-muted">
+            {c.escalationReason}
+          </div>
+        )}
+      </td>
+      <td className="whitespace-nowrap px-4 py-3">
+        <LangBadge lang={c.lang} />
+      </td>
+      <td className="whitespace-nowrap px-4 py-3">
+        {hasScore ? (
+          <span className="font-bold text-brand-heading">
+            {c.profile!.score}/100 ·{" "}
+            <span className="text-status-warning">
+              {formatBandLabel(c.profile!.band)}
+            </span>
+          </span>
+        ) : (
+          <span className="text-xs font-semibold text-status-warning">
+            Insufficient Data
+          </span>
+        )}
+      </td>
+      <td className="whitespace-nowrap px-4 py-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <ConfidenceBadge confidence={c.confidence} />
+          <AiTierBadge tier={c.aiTier} />
+        </div>
+      </td>
+      <td className="whitespace-nowrap px-4 py-3 text-xs text-brand-ink-muted">
+        {formatShortDateTime(c.createdAt)}
+      </td>
+      <td className="whitespace-nowrap px-4 py-3">
+        <LiveSlaBadge
+          slaDueAt={c.slaDueAt}
+          slaBreached={c.slaBreached}
+          status={c.status}
+        />
+      </td>
+      <td className="whitespace-nowrap px-4 py-3">
+        <StatusPill status={c.status} />
+      </td>
+      <td className="whitespace-nowrap px-4 py-3 text-right">
+        <Link
+          href={`/officer/cases/${encodeURIComponent(c.id)}`}
+          className="inline-flex min-h-touch items-center gap-1.5 rounded-control bg-brand-blue px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-brand-blue-dark"
+        >
+          Review Case
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </td>
+    </tr>
+  );
+});
+
+const OfficerQueueCard = memo(function OfficerQueueCard({ c }: { c: CaseSummary }) {
+  const hasScore =
+    c.profile && c.profile.dataSufficient && c.profile.score !== null;
+
+  return (
+    <article
+      role="listitem"
+      className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm transition-colors hover:border-brand-blue/40 dark:border-sky-300/20 dark:hover:border-sky-300/40 [content-visibility:auto] [contain-intrinsic-size:auto_88px]"
+    >
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        {/* Left metadata */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-lg font-bold text-brand-heading">
+              {c.maskedUserRef}
+            </span>
+            <span className="rounded bg-brand-muted px-2 py-0.5 font-mono text-xs text-brand-ink-muted">
+              {c.id}
+            </span>
+            <span className="rounded bg-brand-cream px-2 py-0.5 text-xs font-semibold text-brand-ink">
+              {c.personaRef.replace(/[_-]+/g, " ")}
+            </span>
+            <StatusPill status={c.status} />
+            <LiveSlaBadge
+              slaDueAt={c.slaDueAt}
+              slaBreached={c.slaBreached}
+              status={c.status}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <LangBadge lang={c.lang} />
+            <AssistedBadge
+              assistedMode={c.assistedMode}
+              helperId={c.helperId}
+            />
+            <ConfidenceBadge confidence={c.confidence} />
+            <AiTierBadge tier={c.aiTier} />
+          </div>
+
+          {c.escalationReason && (
+            <p className="text-sm text-brand-ink-muted">
+              <span className="font-semibold text-brand-ink">
+                Flag reason:
+              </span>{" "}
+              {c.escalationReason}
+            </p>
+          )}
+
+          <p className="flex items-center gap-1.5 text-xs text-brand-ink-muted">
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            Created {formatShortDateTime(c.createdAt)} · SLA Due{" "}
+            {formatShortDateTime(c.slaDueAt)}
+          </p>
+        </div>
+
+        {/* Right score + CTA */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-brand-blue/10 pt-3 dark:border-sky-300/15 lg:border-t-0 lg:pt-0">
+          <div className="rounded-control border border-brand-blue/15 bg-brand-cream px-4 py-2.5 text-left dark:border-sky-300/20 lg:text-right">
+            <div className="text-xs font-semibold uppercase tracking-wide text-brand-ink-muted">
+              Readiness Score
+            </div>
+            {hasScore ? (
+              <div className="text-lg font-bold text-brand-heading">
+                {c.profile!.score}/100{" "}
+                <span className="text-sm font-semibold text-status-warning">
+                  · {formatBandLabel(c.profile!.band)}
+                </span>
+              </div>
+            ) : (
+              <div className="text-base font-bold text-status-warning">
+                Insufficient Data
+              </div>
+            )}
+          </div>
+
+          <Link
+            href={`/officer/cases/${encodeURIComponent(c.id)}`}
+            className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-brand-blue-dark"
+            aria-label={`Review case ${c.id} for ${c.maskedUserRef}`}
+          >
+            Review Case
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
+    </article>
+  );
+});
+
 export default function OfficerQueuePage() {
   const router = useRouter();
   const auth = useAuth();
@@ -98,54 +264,48 @@ export default function OfficerQueuePage() {
   const [sort, setSort] = useState<QueueSort>("priority");
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 200);
+  const deferredSearchQuery = useDeferredValue(debouncedSearchQuery);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
 
-  const [cases, setCases] = useState<CaseSummary[]>([]);
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    cases,
+    counts,
+    isLoading,
+    isValidating,
+    error: swrError,
+    mutate: mutateQueue,
+  } = useOfficerQueue(filter, sort, Boolean(session));
+
+  const loading = (isLoading && cases.length === 0) || isValidating;
+
+  const error = useMemo(() => {
+    if (!swrError) return null;
+    if (
+      swrError instanceof DashboardFetchError &&
+      (swrError.status === 401 || swrError.status === 403)
+    ) {
+      return `Access denied (${swrError.code}). Please sign in with an Officer or Admin account.`;
+    }
+    return swrError.message || "Unable to load officer review queue.";
+  }, [swrError]);
 
   const loadQueue = useCallback(async () => {
     if (!session) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchOfficerQueue(filter, sort);
-      setCases(res.cases);
-      setCounts(res.counts);
-    } catch (err) {
-      if (
-        err instanceof OfficerApiError &&
-        (err.status === 401 || err.status === 403)
-      ) {
-        setError(
-          `Access denied (${err.code}). Please sign in with an Officer or Admin account.`
-        );
-      } else {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Unable to load officer review queue."
-        );
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [filter, sort, session]);
-
-  useEffect(() => {
-    if (session) {
-      void loadQueue();
-    }
-  }, [session, loadQueue]);
+    await mutateQueue();
+  }, [mutateQueue, session]);
 
   async function handleSignOut() {
     await auth.signOut();
-    setCases([]);
-    setCounts({});
+    await mutateQueue(undefined, { revalidate: false });
   }
 
+  useEffect(() => {
+    setVisibleCount(INITIAL_VISIBLE);
+  }, [filter, sort, deferredSearchQuery]);
+
   const visibleCases = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     if (!q) return cases;
     return cases.filter((c) => {
       return (
@@ -155,7 +315,12 @@ export default function OfficerQueuePage() {
         (c.escalationReason ?? "").toLowerCase().includes(q)
       );
     });
-  }, [cases, searchQuery]);
+  }, [cases, deferredSearchQuery]);
+
+  const paginatedCases = useMemo(
+    () => visibleCases.slice(0, visibleCount),
+    [visibleCases, visibleCount]
+  );
 
   if (auth.loading || !auth.user) {
     return (
@@ -278,7 +443,7 @@ export default function OfficerQueuePage() {
                 type="button"
                 onClick={() => setViewMode("cards")}
                 aria-pressed={viewMode === "cards"}
-                className={`inline-flex min-h-touch items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-bold transition ${
+                className={`inline-flex min-h-touch items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-bold transition-colors ${
                   viewMode === "cards"
                     ? "bg-brand-blue text-white"
                     : "text-brand-ink hover:bg-brand-muted"
@@ -291,7 +456,7 @@ export default function OfficerQueuePage() {
                 type="button"
                 onClick={() => setViewMode("table")}
                 aria-pressed={viewMode === "table"}
-                className={`inline-flex min-h-touch items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-bold transition ${
+                className={`inline-flex min-h-touch items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-bold transition-colors ${
                   viewMode === "table"
                     ? "bg-brand-blue text-white"
                     : "text-brand-ink hover:bg-brand-muted"
@@ -306,7 +471,7 @@ export default function OfficerQueuePage() {
               type="button"
               onClick={() => void loadQueue()}
               disabled={loading}
-              className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-semibold text-brand-heading transition hover:bg-brand-muted disabled:opacity-50 dark:border-sky-300/25"
+              className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-semibold text-brand-heading transition-colors hover:bg-brand-muted disabled:opacity-50 dark:border-sky-300/25"
             >
               <RefreshCw
                 className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -334,7 +499,7 @@ export default function OfficerQueuePage() {
                 aria-selected={active}
                 title={opt.description}
                 onClick={() => setFilter(opt.id)}
-                className={`inline-flex min-h-touch items-center gap-2 rounded-control border px-4 py-2 text-sm font-semibold transition ${
+                className={`inline-flex min-h-touch items-center gap-2 rounded-control border px-4 py-2 text-sm font-semibold transition-colors ${
                   active
                     ? "border-brand-blue bg-brand-blue text-white shadow-sm"
                     : opt.id === "sla_overdue" && count > 0
@@ -384,7 +549,7 @@ export default function OfficerQueuePage() {
         )}
 
         {/* Loading skeleton */}
-        {loading && (
+        {isLoading && cases.length === 0 && (
           <div
             aria-busy="true"
             aria-label="Loading queue cases"
@@ -400,7 +565,7 @@ export default function OfficerQueuePage() {
         )}
 
         {/* Empty state */}
-        {!loading && !error && visibleCases.length === 0 && (
+        {!(isLoading && cases.length === 0) && !error && visibleCases.length === 0 && (
           <div className="rounded-card border border-brand-blue/15 bg-brand-surface p-10 text-center shadow-sm dark:border-sky-300/20">
             <Inbox
               className="mx-auto h-10 w-10 text-brand-ink-muted"
@@ -430,7 +595,7 @@ export default function OfficerQueuePage() {
         )}
 
         {/* Table View */}
-        {!loading && !error && visibleCases.length > 0 && viewMode === "table" && (
+        {!(isLoading && cases.length === 0) && !error && visibleCases.length > 0 && viewMode === "table" && (
           <div className="overflow-hidden rounded-card border border-brand-blue/15 bg-brand-surface shadow-sm dark:border-sky-300/20">
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
@@ -448,188 +613,55 @@ export default function OfficerQueuePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-brand-blue/10 dark:divide-sky-300/15">
-                  {visibleCases.map((c) => {
-                    const hasScore =
-                      c.profile &&
-                      c.profile.dataSufficient &&
-                      c.profile.score !== null;
-
-                    return (
-                      <tr
-                        key={c.id}
-                        className="align-middle transition hover:bg-brand-cream/60"
-                      >
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <div className="font-mono text-xs font-bold text-brand-heading">
-                            {c.id}
-                          </div>
-                          <div className="text-xs font-semibold text-brand-ink-muted">
-                            {c.maskedUserRef}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-brand-ink">
-                            {c.personaRef.replace(/[_-]+/g, " ")}
-                          </div>
-                          {c.escalationReason && (
-                            <div className="mt-0.5 max-w-xs truncate text-xs text-brand-ink-muted">
-                              {c.escalationReason}
-                            </div>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <LangBadge lang={c.lang} />
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          {hasScore ? (
-                            <span className="font-bold text-brand-heading">
-                              {c.profile!.score}/100 ·{" "}
-                              <span className="text-status-warning">
-                                {formatBandLabel(c.profile!.band)}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="text-xs font-semibold text-status-warning">
-                              Insufficient Data
-                            </span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <ConfidenceBadge confidence={c.confidence} />
-                            <AiTierBadge tier={c.aiTier} />
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs text-brand-ink-muted">
-                          {formatShortDateTime(c.createdAt)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <LiveSlaBadge
-                            slaDueAt={c.slaDueAt}
-                            slaBreached={c.slaBreached}
-                            status={c.status}
-                          />
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <StatusPill status={c.status} />
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right">
-                          <Link
-                            href={`/officer/cases/${encodeURIComponent(c.id)}`}
-                            className="inline-flex min-h-touch items-center gap-1.5 rounded-control bg-brand-blue px-3.5 py-2 text-xs font-bold text-white transition hover:bg-brand-blue-dark"
-                          >
-                            Review Case
-                            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {paginatedCases.map((c) => (
+                    <OfficerQueueTableRow key={c.id} c={c} />
+                  ))}
                 </tbody>
               </table>
             </div>
+            {visibleCases.length > visibleCount && (
+              <div className="flex items-center justify-between border-t border-brand-blue/15 bg-brand-cream px-4 py-3 text-xs dark:border-sky-300/20">
+                <span className="font-semibold text-brand-ink-muted">
+                  Showing {paginatedCases.length} of {visibleCases.length} cases
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((n) => n + INITIAL_VISIBLE)}
+                  className="min-h-touch rounded-control bg-brand-blue px-3.5 py-1.5 font-bold text-white transition-colors hover:bg-brand-blue-dark"
+                >
+                  Show {Math.min(INITIAL_VISIBLE, visibleCases.length - visibleCount)} more
+                </button>
+              </div>
+            )}
           </div>
         )}
 
         {/* Card View */}
-        {!loading && !error && visibleCases.length > 0 && viewMode === "cards" && (
-          <div
-            className="space-y-3"
-            role="list"
-            aria-label="Escalated review cases"
-          >
-            {visibleCases.map((c) => {
-              const hasScore =
-                c.profile &&
-                c.profile.dataSufficient &&
-                c.profile.score !== null;
-
-              return (
-                <article
-                  key={c.id}
-                  role="listitem"
-                  className="rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm transition hover:border-brand-blue/40 dark:border-sky-300/20 dark:hover:border-sky-300/40"
+        {!(isLoading && cases.length === 0) && !error && visibleCases.length > 0 && viewMode === "cards" && (
+          <div className="space-y-3">
+            <div
+              className="space-y-3"
+              role="list"
+              aria-label="Escalated review cases"
+            >
+              {paginatedCases.map((c) => (
+                <OfficerQueueCard key={c.id} c={c} />
+              ))}
+            </div>
+            {visibleCases.length > visibleCount && (
+              <div className="flex items-center justify-between rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-xs shadow-sm dark:border-sky-300/20">
+                <span className="font-semibold text-brand-ink-muted">
+                  Showing {paginatedCases.length} of {visibleCases.length} cases
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((n) => n + INITIAL_VISIBLE)}
+                  className="min-h-touch rounded-control bg-brand-blue px-4 py-2 font-bold text-white transition-colors hover:bg-brand-blue-dark"
                 >
-                  <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                    {/* Left metadata */}
-                    <div className="space-y-2.5">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="text-lg font-bold text-brand-heading">
-                          {c.maskedUserRef}
-                        </span>
-                        <span className="rounded bg-brand-muted px-2 py-0.5 font-mono text-xs text-brand-ink-muted">
-                          {c.id}
-                        </span>
-                        <span className="rounded bg-brand-cream px-2 py-0.5 text-xs font-semibold text-brand-ink">
-                          {c.personaRef.replace(/[_-]+/g, " ")}
-                        </span>
-                        <StatusPill status={c.status} />
-                        <LiveSlaBadge
-                          slaDueAt={c.slaDueAt}
-                          slaBreached={c.slaBreached}
-                          status={c.status}
-                        />
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <LangBadge lang={c.lang} />
-                        <AssistedBadge
-                          assistedMode={c.assistedMode}
-                          helperId={c.helperId}
-                        />
-                        <ConfidenceBadge confidence={c.confidence} />
-                        <AiTierBadge tier={c.aiTier} />
-                      </div>
-
-                      {c.escalationReason && (
-                        <p className="text-sm text-brand-ink-muted">
-                          <span className="font-semibold text-brand-ink">
-                            Flag reason:
-                          </span>{" "}
-                          {c.escalationReason}
-                        </p>
-                      )}
-
-                      <p className="flex items-center gap-1.5 text-xs text-brand-ink-muted">
-                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        Created {formatShortDateTime(c.createdAt)} · SLA Due{" "}
-                        {formatShortDateTime(c.slaDueAt)}
-                      </p>
-                    </div>
-
-                    {/* Right score + CTA */}
-                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-brand-blue/10 pt-3 dark:border-sky-300/15 lg:border-t-0 lg:pt-0">
-                      <div className="rounded-control border border-brand-blue/15 bg-brand-cream px-4 py-2.5 text-left dark:border-sky-300/20 lg:text-right">
-                        <div className="text-xs font-semibold uppercase tracking-wide text-brand-ink-muted">
-                          Readiness Score
-                        </div>
-                        {hasScore ? (
-                          <div className="text-lg font-bold text-brand-heading">
-                            {c.profile!.score}/100{" "}
-                            <span className="text-sm font-semibold text-status-warning">
-                              · {formatBandLabel(c.profile!.band)}
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="text-base font-bold text-status-warning">
-                            Insufficient Data
-                          </div>
-                        )}
-                      </div>
-
-                      <Link
-                        href={`/officer/cases/${encodeURIComponent(c.id)}`}
-                        className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-5 py-3 text-sm font-bold text-white transition hover:bg-brand-blue-dark"
-                        aria-label={`Review case ${c.id} for ${c.maskedUserRef}`}
-                      >
-                        Review Case
-                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                      </Link>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+                  Show {Math.min(INITIAL_VISIBLE, visibleCases.length - visibleCount)} more
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>

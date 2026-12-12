@@ -1,7 +1,7 @@
 "use client";
 
 import useSWR, { type SWRConfiguration } from "swr";
-import type { ApiError, BureauScenario, CaseSummary } from "@/lib/contracts";
+import type { ApiError, AuditEvent, BureauScenario, CaseSummary } from "@/lib/contracts";
 import type { OfficerQueueFilter, OfficerQueueSort } from "@/lib/db/store";
 import { getCurrentIdToken } from "@/lib/firebase/client";
 
@@ -74,7 +74,90 @@ export interface AdminOverviewData {
   }>;
 }
 
-async function authFetcher<T>(url: string): Promise<T> {
+export interface HealthSnapshot {
+  ok: boolean;
+  env: string;
+  db: { ok: boolean; mode: string };
+  ai: {
+    groqConfigured: boolean;
+    nvidiaConfigured: boolean;
+    circuitState: string;
+    dailyCallsUsed: number;
+    dailyCap: number;
+  };
+}
+
+export interface AdminAuditQuery {
+  actor?: string;
+  action?: string;
+  caseId?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface AdminAuditData {
+  events: AuditEvent[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+const FETCH_TIMEOUT_MS = 25_000;
+
+async function fetchJsonWithAbort<T>(
+  url: string,
+  headers: Record<string, string>,
+  externalSignal?: AbortSignal
+): Promise<T> {
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        ...headers,
+      },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      let code = `HTTP_${res.status}`;
+      let message = `Request failed (${res.status})`;
+      try {
+        const body = (await res.json()) as Partial<ApiError> & { error?: string };
+        code = body.code ?? code;
+        message = body.message_key ?? body.error ?? body.code ?? message;
+      } catch {
+        // Non-JSON error body
+      }
+      throw new DashboardFetchError(message, res.status, code);
+    }
+
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+}
+
+export async function authFetcher<T>(url: string, signal?: unknown): Promise<T> {
   const token = await getCurrentIdToken();
   if (!token) {
     throw new DashboardFetchError(
@@ -84,35 +167,33 @@ async function authFetcher<T>(url: string): Promise<T> {
     );
   }
 
-  const res = await fetch(url, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    cache: "no-store",
-  });
+  const abortSignal =
+    typeof AbortSignal !== "undefined" && signal instanceof AbortSignal
+      ? signal
+      : undefined;
 
-  if (!res.ok) {
-    let code = `HTTP_${res.status}`;
-    let message = `Request failed (${res.status})`;
-    try {
-      const body = (await res.json()) as Partial<ApiError>;
-      code = body.code ?? code;
-      message = body.message_key ?? body.code ?? message;
-    } catch {
-      // Non-JSON error body
-    }
-    throw new DashboardFetchError(message, res.status, code);
-  }
+  return fetchJsonWithAbort<T>(
+    url,
+    { Authorization: `Bearer ${token}` },
+    abortSignal
+  );
+}
 
-  return (await res.json()) as T;
+export async function publicFetcher<T>(url: string, signal?: unknown): Promise<T> {
+  const abortSignal =
+    typeof AbortSignal !== "undefined" && signal instanceof AbortSignal
+      ? signal
+      : undefined;
+
+  return fetchJsonWithAbort<T>(url, {}, abortSignal);
 }
 
 const SHARED_SWR_OPTIONS: SWRConfiguration = {
-  revalidateOnFocus: true,
-  dedupingInterval: 5000,
+  dedupingInterval: 30_000,
+  revalidateOnFocus: false,
+  revalidateIfStale: true,
   keepPreviousData: true,
+  focusThrottleInterval: 60_000,
   errorRetryCount: 2,
   shouldRetryOnError: (err: unknown) => {
     if (
@@ -194,6 +275,69 @@ export function useAdminOverview(enabled = true) {
 
   return {
     overview: swr.data ?? null,
+    data: swr.data,
+    error: swr.error ?? null,
+    isLoading: swr.isLoading,
+    isValidating: swr.isValidating,
+    mutate: swr.mutate,
+  };
+}
+
+export function useDashboardHealth(enabled = true) {
+  const swr = useSWR<HealthSnapshot, DashboardFetchError>(
+    enabled ? "/api/health" : null,
+    publicFetcher,
+    SHARED_SWR_OPTIONS
+  );
+
+  return {
+    health: swr.data ?? null,
+    data: swr.data,
+    error: swr.error ?? null,
+    isLoading: swr.isLoading,
+    isValidating: swr.isValidating,
+    mutate: swr.mutate,
+  };
+}
+
+export function useAdminAuditCount(enabled = true) {
+  const swr = useSWR<AdminAuditData, DashboardFetchError>(
+    enabled ? "/api/admin/audit?page=1&limit=1" : null,
+    authFetcher,
+    SHARED_SWR_OPTIONS
+  );
+
+  return {
+    total: swr.data?.total ?? 0,
+    data: swr.data,
+    error: swr.error ?? null,
+    isLoading: swr.isLoading,
+    isValidating: swr.isValidating,
+    mutate: swr.mutate,
+  };
+}
+
+export function useAdminAudit(params: AdminAuditQuery, enabled = true) {
+  const sp = new URLSearchParams();
+  if (params.actor) sp.set("actor", params.actor);
+  if (params.action) sp.set("action", params.action);
+  if (params.caseId) sp.set("caseId", params.caseId);
+  if (params.from) sp.set("from", params.from);
+  if (params.to) sp.set("to", params.to);
+  sp.set("page", String(params.page ?? 1));
+  sp.set("limit", String(params.limit ?? 25));
+
+  const swr = useSWR<AdminAuditData, DashboardFetchError>(
+    enabled ? `/api/admin/audit?${sp.toString()}` : null,
+    authFetcher,
+    SHARED_SWR_OPTIONS
+  );
+
+  return {
+    events: swr.data?.events ?? [],
+    total: swr.data?.total ?? 0,
+    page: swr.data?.page ?? (params.page ?? 1),
+    limit: swr.data?.limit ?? (params.limit ?? 25),
     data: swr.data,
     error: swr.error ?? null,
     isLoading: swr.isLoading,

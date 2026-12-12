@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -64,7 +64,7 @@ const OfficerCaseRow = memo(function OfficerCaseRow({ c }: { c: CaseSummary }) {
     c.profile && c.profile.dataSufficient && c.profile.score !== null;
 
   return (
-    <tr className="align-middle transition hover:bg-brand-cream/60 dark:hover:bg-slate-800/60">
+    <tr className="align-middle transition-colors hover:bg-brand-cream/60 dark:hover:bg-slate-800/60 [content-visibility:auto] [contain-intrinsic-size:auto_56px]">
       <td className="whitespace-nowrap px-4 py-3">
         <div className="font-mono text-xs font-bold text-brand-blue dark:text-sky-200">
           {c.id}
@@ -144,7 +144,7 @@ const OfficerCaseRow = memo(function OfficerCaseRow({ c }: { c: CaseSummary }) {
       <td className="whitespace-nowrap px-4 py-3 text-right">
         <Link
           href={`/officer/cases/${encodeURIComponent(c.id)}`}
-          className="inline-flex min-h-touch items-center gap-1.5 rounded-control bg-brand-blue px-3.5 py-2 text-xs font-bold text-white transition hover:bg-brand-blue-dark"
+          className="inline-flex min-h-touch items-center gap-1.5 rounded-control bg-brand-blue px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-brand-blue-dark"
           aria-label={`View case ${c.id} for ${c.maskedUserRef}`}
         >
           View Case
@@ -204,7 +204,12 @@ export default function OfficerDashboardPage() {
   const [sort, setSort] = useState<QueueSort>("priority");
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearchQuery = useDebouncedValue(searchQuery, 200);
+  const deferredSearchQuery = useDeferredValue(debouncedSearchQuery);
   const [visibleLimit, setVisibleLimit] = useState(DEFAULT_ROW_WINDOW);
+
+  useEffect(() => {
+    setVisibleLimit(DEFAULT_ROW_WINDOW);
+  }, [activeFilter, sort, deferredSearchQuery]);
 
   const loadDashboard = useCallback(async () => {
     if (!session) return;
@@ -244,7 +249,7 @@ export default function OfficerDashboardPage() {
 
   const filteredCases = useMemo(() => {
     const base = filterAndSortQueue(allCases, activeFilter, sort);
-    const q = debouncedSearchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     if (!q) return base;
     return base.filter((c) => {
       return (
@@ -254,7 +259,7 @@ export default function OfficerDashboardPage() {
         (c.escalationReason ?? "").toLowerCase().includes(q)
       );
     });
-  }, [allCases, activeFilter, sort, debouncedSearchQuery]);
+  }, [allCases, activeFilter, sort, deferredSearchQuery]);
 
   const displayedCases = useMemo(
     () => filteredCases.slice(0, visibleLimit),
@@ -409,7 +414,7 @@ export default function OfficerDashboardPage() {
               type="button"
               onClick={() => void loadDashboard()}
               disabled={loading}
-              className="inline-flex min-h-touch items-center gap-2 rounded-control border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-brand-blue transition hover:bg-brand-muted disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-sky-200 dark:hover:bg-slate-700"
+              className="inline-flex min-h-touch items-center gap-2 rounded-control border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-brand-blue transition-colors hover:bg-brand-muted disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-sky-200 dark:hover:bg-slate-700"
             >
               <RefreshCw
                 className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -420,7 +425,7 @@ export default function OfficerDashboardPage() {
 
             <Link
               href="/officer/queue"
-              className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-blue-dark dark:bg-brand-saffron dark:text-brand-blue-dark"
+              className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-blue-dark dark:bg-brand-saffron dark:text-brand-blue-dark"
             >
               Open Full Queue
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -465,7 +470,7 @@ export default function OfficerDashboardPage() {
                 key={card.id}
                 type="button"
                 onClick={() => setActiveFilter(card.filter)}
-                className={`flex flex-col justify-between rounded-card border p-4 text-left shadow-sm transition hover:border-brand-blue ${
+                className={`flex flex-col justify-between rounded-card border p-4 text-left shadow-sm transition-colors hover:border-brand-blue ${
                   card.accentClass
                 } ${isSelected ? "ring-2 ring-brand-blue ring-offset-1 dark:ring-sky-400" : ""}`}
               >
@@ -551,7 +556,7 @@ export default function OfficerDashboardPage() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveFilter(pill.id)}
-                  className={`inline-flex min-h-touch items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex min-h-touch items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-semibold transition-colors ${
                     active
                       ? "border-brand-blue bg-brand-blue text-white dark:border-brand-saffron dark:bg-brand-saffron dark:text-brand-blue-dark"
                       : pill.id === "sla_overdue" && pillCount > 0

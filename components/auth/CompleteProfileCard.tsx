@@ -9,6 +9,7 @@ import {
   type BorrowerCategory,
 } from "@/lib/api/borrowerSession";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import { useAuth } from "@/components/auth/AuthProvider";
 
 const CATEGORIES: readonly BorrowerCategory[] = [
@@ -49,6 +50,7 @@ export function CompleteProfileCard({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useLocaleLoaded(preferredLang);
   const copy = getRedesignCopy(preferredLang);
 
   async function handleSubmit(e: React.FormEvent) {

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { memo, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -32,12 +33,30 @@ import {
 import { LANGS, type Lang, type SyncStatus } from "@/lib/contracts";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { getSyncLabel, getUiExtras } from "@/lib/i18n/ui";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { CompleteProfileCard } from "@/components/auth/CompleteProfileCard";
-import { useBorrower } from "@/components/dashboard/BorrowerContext";
+import { useBorrower, useBorrowerSync } from "@/components/dashboard/BorrowerContext";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
-function SyncBadge({
+const CompleteProfileCard = dynamic(
+  () =>
+    import("@/components/auth/CompleteProfileCard").then(
+      (mod) => mod.CompleteProfileCard
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-heading">
+        <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm dark:border-sky-300/20">
+          <Loader2 className="h-5 w-5 animate-spin text-brand-heading" aria-hidden="true" />
+          <span className="font-bold">Loading Profile Setup...</span>
+        </div>
+      </div>
+    ),
+  }
+);
+
+const SyncBadge = memo(function SyncBadge({
   lang,
   status,
   onRetry,
@@ -76,23 +95,94 @@ function SyncBadge({
       )}
     </div>
   );
-}
+});
 
-export function DashboardShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const auth = useAuth();
+const DashboardSyncControls = memo(function DashboardSyncControls({
+  lang,
+  goOnlineLabel,
+  testOfflineLabel,
+  notificationsLabel,
+  noNotificationsLabel,
+}: {
+  lang: Lang;
+  goOnlineLabel: string;
+  testOfflineLabel: string;
+  notificationsLabel: string;
+  noNotificationsLabel: string;
+}) {
   const {
-    ready,
-    session,
-    lang,
-    setLang,
-    assistedSession,
-    endAssisted,
     syncStatus,
     offlineSimulated,
     toggleOfflineSimulation,
     retrySync,
     notifications,
+  } = useBorrowerSync();
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  return (
+    <>
+      <SyncBadge lang={lang} status={syncStatus} onRetry={() => void retrySync()} />
+
+      <button
+        type="button"
+        onClick={toggleOfflineSimulation}
+        aria-pressed={offlineSimulated}
+        className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-1.5 text-xs font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
+      >
+        {offlineSimulated ? (
+          <Wifi className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <WifiOff className="h-4 w-4" aria-hidden="true" />
+        )}
+        <span>{offlineSimulated ? goOnlineLabel : testOfflineLabel}</span>
+      </button>
+
+      {/* Notifications */}
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setNotifOpen((o) => !o)}
+          aria-label={notificationsLabel}
+          className="relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-control border border-brand-blue/20 bg-brand-surface text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
+        >
+          <Bell className="h-4 w-4" aria-hidden="true" />
+          {notifications.length > 0 && (
+            <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-brand-saffron" />
+          )}
+        </button>
+        {notifOpen && (
+          <div className="absolute right-0 z-50 mt-2 w-72 rounded-card border border-brand-blue/15 bg-brand-surface p-3 shadow-lg dark:border-sky-300/25">
+            <p className="text-xs font-extrabold uppercase text-brand-heading">
+              {notificationsLabel}
+            </p>
+            <div className="mt-2 space-y-2">
+              {notifications.length === 0 ? (
+                <p className="text-xs text-brand-ink-muted">{noNotificationsLabel}</p>
+              ) : (
+                notifications.map((n) => (
+                  <div key={n.id} className="rounded-lg bg-brand-cream p-2 text-xs">
+                    <p className="font-semibold text-brand-ink">{n.text}</p>
+                    <p className="text-[11px] text-brand-ink-muted">{n.time}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+});
+
+export function DashboardShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const auth = useAuth();
+  const {
+    session,
+    lang,
+    setLang,
+    assistedSession,
+    endAssisted,
     casesError,
     refreshCases,
     error,
@@ -101,24 +191,27 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   } = useBorrower();
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
+  useLocaleLoaded(lang);
   const copy = getRedesignCopy(lang);
   const ui = getUiExtras(lang);
 
-  const navItems = [
-    { href: "/dashboard", label: copy.dashboard.sidebar.overview, icon: LayoutDashboard },
-    { href: "/dashboard/credit-profile", label: copy.dashboard.sidebar.creditProfile, icon: User },
-    { href: "/dashboard/ai-explainer", label: copy.dashboard.sidebar.aiExplainer, icon: Sparkles },
-    { href: "/dashboard/assessment", label: copy.dashboard.sidebar.assessment, icon: TrendingUp },
-    { href: "/dashboard/recommendations", label: copy.dashboard.sidebar.recommendations, icon: Lightbulb },
-    { href: "/dashboard/schemes", label: copy.dashboard.sidebar.schemes, icon: Compass },
-    { href: "/dashboard/applications", label: copy.dashboard.sidebar.applications, icon: ClipboardList },
-    { href: "/dashboard/consent", label: copy.dashboard.sidebar.consent, icon: FileCheck2 },
-    { href: "/dashboard/voice-assistant", label: copy.dashboard.sidebar.voiceAssistant, icon: Mic },
-    { href: "/dashboard/settings", label: copy.dashboard.sidebar.settings, icon: Settings },
-  ];
+  const navItems = useMemo(
+    () => [
+      { href: "/dashboard", label: copy.dashboard.sidebar.overview, icon: LayoutDashboard },
+      { href: "/dashboard/credit-profile", label: copy.dashboard.sidebar.creditProfile, icon: User },
+      { href: "/dashboard/ai-explainer", label: copy.dashboard.sidebar.aiExplainer, icon: Sparkles },
+      { href: "/dashboard/assessment", label: copy.dashboard.sidebar.assessment, icon: TrendingUp },
+      { href: "/dashboard/recommendations", label: copy.dashboard.sidebar.recommendations, icon: Lightbulb },
+      { href: "/dashboard/schemes", label: copy.dashboard.sidebar.schemes, icon: Compass },
+      { href: "/dashboard/applications", label: copy.dashboard.sidebar.applications, icon: ClipboardList },
+      { href: "/dashboard/consent", label: copy.dashboard.sidebar.consent, icon: FileCheck2 },
+      { href: "/dashboard/voice-assistant", label: copy.dashboard.sidebar.voiceAssistant, icon: Mic },
+      { href: "/dashboard/settings", label: copy.dashboard.sidebar.settings, icon: Settings },
+    ],
+    [copy]
+  );
 
-  if (auth.loading || !ready || !auth.user || !session) {
+  if (auth.loading || !auth.user || !session) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-heading">
         <div className="flex items-center gap-3 rounded-card border border-brand-blue/15 bg-brand-surface px-6 py-4 shadow-sm dark:border-sky-300/20">
@@ -218,7 +311,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileNavOpen(false)}
-                className={`flex min-h-touch items-center gap-3 rounded-control px-3.5 py-2.5 text-sm font-bold transition ${
+                className={`flex min-h-touch items-center gap-3 rounded-control px-3.5 py-2.5 text-sm font-bold transition-colors ${
                   active
                     ? "bg-brand-saffron text-brand-blue-dark shadow-sm"
                     : "text-slate-100 hover:bg-white/10"
@@ -252,7 +345,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <div className="lg:pl-72">
-        <header className="sticky top-0 z-30 border-b border-brand-blue/15 bg-brand-surface/95 backdrop-blur dark:border-sky-300/15">
+        <header className="sticky top-0 z-30 border-b border-brand-blue/15 bg-brand-surface dark:border-sky-300/15">
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="flex items-center gap-3">
               <button
@@ -291,7 +384,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={() => setLang(code)}
                     aria-pressed={lang === code}
-                    className={`min-h-[38px] rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                    className={`min-h-[38px] rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${
                       lang === code
                         ? "bg-brand-blue text-white"
                         : "text-brand-heading hover:bg-brand-muted"
@@ -302,61 +395,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 ))}
               </div>
 
-              <SyncBadge lang={lang} status={syncStatus} onRetry={() => void retrySync()} />
-
-              <button
-                type="button"
-                onClick={toggleOfflineSimulation}
-                aria-pressed={offlineSimulated}
-                className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-brand-blue/25 bg-brand-cream px-3 py-1.5 text-xs font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
-              >
-                {offlineSimulated ? (
-                  <Wifi className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <WifiOff className="h-4 w-4" aria-hidden="true" />
-                )}
-                <span>
-                  {offlineSimulated
-                    ? copy.dashboard.topbar.goOnline
-                    : copy.dashboard.topbar.testOffline}
-                </span>
-              </button>
-
-              {/* Notifications */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen((o) => !o)}
-                  aria-label={copy.dashboard.topbar.notifications}
-                  className="relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-control border border-brand-blue/20 bg-brand-surface text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
-                >
-                  <Bell className="h-4 w-4" aria-hidden="true" />
-                  {notifications.length > 0 && (
-                    <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-brand-saffron" />
-                  )}
-                </button>
-                {notifOpen && (
-                  <div className="absolute right-0 z-50 mt-2 w-72 rounded-card border border-brand-blue/15 bg-brand-surface p-3 shadow-lg dark:border-sky-300/25">
-                    <p className="text-xs font-extrabold uppercase text-brand-heading">
-                      {copy.dashboard.topbar.notifications}
-                    </p>
-                    <div className="mt-2 space-y-2">
-                      {notifications.length === 0 ? (
-                        <p className="text-xs text-brand-ink-muted">
-                          {copy.dashboard.topbar.noNotifications}
-                        </p>
-                      ) : (
-                        notifications.map((n) => (
-                          <div key={n.id} className="rounded-lg bg-brand-cream p-2 text-xs">
-                            <p className="font-semibold text-brand-ink">{n.text}</p>
-                            <p className="text-[11px] text-brand-ink-muted">{n.time}</p>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <DashboardSyncControls
+                lang={lang}
+                goOnlineLabel={copy.dashboard.topbar.goOnline}
+                testOfflineLabel={copy.dashboard.topbar.testOffline}
+                notificationsLabel={copy.dashboard.topbar.notifications}
+                noNotificationsLabel={copy.dashboard.topbar.noNotifications}
+              />
             </div>
           </div>
 
@@ -411,7 +456,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
           )}
-          {children}
+          <React.Fragment key="dashboard-children">{children}</React.Fragment>
           <footer className="mt-10 rounded-card border border-brand-blue/15 bg-brand-surface px-4 py-3 text-center text-xs font-semibold text-brand-heading dark:border-sky-300/20">
             <ShieldAlert className="mr-1.5 inline h-4 w-4 text-status-warning" aria-hidden="true" />
             {copy.dashboard.overview.notCibilWarning}

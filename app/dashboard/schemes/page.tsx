@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { memo, useDeferredValue, useMemo, useState } from "react";
 import { CheckCircle2, Compass, ExternalLink, Search, ShieldAlert, X, XCircle } from "lucide-react";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
@@ -74,15 +74,53 @@ const SCHEME_CATALOG: readonly SchemeCatalogItem[] = [
   },
 ];
 
+const SchemeCatalogCard = memo(function SchemeCatalogCard({
+  item,
+  requiredDocsLabel,
+  onSelect,
+}: {
+  item: SchemeCatalogItem;
+  requiredDocsLabel: string;
+  onSelect: (item: SchemeCatalogItem) => void;
+}) {
+  return (
+    <article className="flex flex-col justify-between space-y-3 rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20 [content-visibility:auto] [contain-intrinsic-size:auto_180px]">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-base font-extrabold text-brand-heading">
+            <Compass className="h-5 w-5 shrink-0 text-status-warning" />
+            {item.title}
+          </h3>
+          <span className="rounded bg-brand-cream px-2 py-0.5 text-[11px] font-bold text-brand-heading">
+            {item.occupation}
+          </span>
+        </div>
+        <p className="text-sm text-brand-ink">{item.summary}</p>
+        <p className="text-xs text-brand-ink-muted">
+          <strong>{requiredDocsLabel}:</strong> {item.requiredInfo}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => onSelect(item)}
+        className="min-h-[40px] rounded-control border border-brand-blue/25 bg-brand-cream px-4 py-2 text-xs font-extrabold text-brand-heading transition-colors hover:bg-brand-muted dark:border-sky-300/25"
+      >
+        View Scheme Details
+      </button>
+    </article>
+  );
+});
+
 export default function SchemesPage() {
   const { lang, schemes, casesLoading } = useBorrower();
   const copy = getRedesignCopy(lang).dashboard.schemes;
   const [filter, setFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [selectedScheme, setSelectedScheme] = useState<SchemeCatalogItem | null>(null);
 
   const filteredCatalog = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return SCHEME_CATALOG.filter((s) => {
       if (filter !== "all" && s.category !== filter) return false;
       if (!q) return true;
@@ -93,7 +131,7 @@ export default function SchemesPage() {
         s.summary.toLowerCase().includes(q)
       );
     });
-  }, [filter, search]);
+  }, [filter, deferredSearch]);
 
   return (
     <div className="space-y-6">
@@ -133,7 +171,7 @@ export default function SchemesPage() {
               key={cat.id}
               type="button"
               onClick={() => setFilter(cat.id)}
-              className={`min-h-[40px] rounded-control px-3.5 py-1.5 text-xs font-extrabold transition ${
+              className={`min-h-[40px] rounded-control px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
                 filter === cat.id
                   ? "bg-brand-blue text-white"
                   : "border border-brand-blue/20 bg-brand-cream text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
@@ -201,30 +239,12 @@ export default function SchemesPage() {
           </div>
         ) : (
           filteredCatalog.map((item) => (
-          <article key={item.id} className="flex flex-col justify-between space-y-3 rounded-card border border-brand-blue/15 bg-brand-surface p-5 shadow-sm dark:border-sky-300/20">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="flex items-center gap-2 text-base font-extrabold text-brand-heading">
-                  <Compass className="h-5 w-5 shrink-0 text-status-warning" />
-                  {item.title}
-                </h3>
-                <span className="rounded bg-brand-cream px-2 py-0.5 text-[11px] font-bold text-brand-heading">
-                  {item.occupation}
-                </span>
-              </div>
-              <p className="text-sm text-brand-ink">{item.summary}</p>
-              <p className="text-xs text-brand-ink-muted">
-                <strong>{copy.requiredDocs}:</strong> {item.requiredInfo}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelectedScheme(item)}
-              className="min-h-[40px] rounded-control border border-brand-blue/25 bg-brand-cream px-4 py-2 text-xs font-extrabold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
-            >
-              View Scheme Details
-            </button>
-          </article>
+            <SchemeCatalogCard
+              key={item.id}
+              item={item}
+              requiredDocsLabel={copy.requiredDocs}
+              onSelect={setSelectedScheme}
+            />
           ))
         )}
       </div>

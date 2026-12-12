@@ -216,7 +216,7 @@ export default function AssessmentPage() {
                       </div>
                       <div className="mt-1.5 h-3 w-full overflow-hidden rounded-full bg-brand-muted">
                         <div
-                          className="h-full rounded-full bg-brand-blue transition-all dark:bg-sky-400"
+                          className="h-full rounded-full bg-brand-blue transition-[width] dark:bg-sky-400"
                           style={{ width: `${Math.min(100, Math.max(4, f.rawScore))}%` }}
                         />
                       </div>

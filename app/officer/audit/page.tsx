@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import type { AuditEvent } from "@/lib/contracts";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { fetchAdminAudit, OfficerApiError } from "../_lib/api";
+import { useAdminAudit } from "@/lib/hooks/useDashboardData";
 import type { OfficerSession } from "../_lib/auth";
 import {
   ALL_AUDIT_ACTIONS,
@@ -31,6 +31,64 @@ import { AiTierBadge, ConfidenceBadge } from "../_components/Badges";
 import { OfficerShell } from "../_components/OfficerShell";
 
 const PAGE_LIMIT = 25;
+
+const ACTOR_PREFIX_MAP = {
+  user: "USR",
+  officer: "OFF",
+  admin: "ADM",
+  helper: "HLP",
+  system: "SYS",
+} as const;
+
+const AuditEventRow = memo(function AuditEventRow({ ev }: { ev: AuditEvent }) {
+  const maskedActor = ensureMaskedRef(
+    ev.actorRef,
+    ACTOR_PREFIX_MAP[ev.actorType] ?? "USR"
+  );
+
+  return (
+    <tr className="align-top transition-colors hover:bg-brand-cream/60 [content-visibility:auto] [contain-intrinsic-size:auto_48px]">
+      <td className="whitespace-nowrap px-4 py-3 text-xs text-brand-ink-muted">
+        {formatShortDateTime(ev.ts)}
+      </td>
+      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-brand-heading">
+        {maskedActor}
+        <span className="ml-1.5 font-sans font-normal text-brand-ink-muted">
+          ({ev.actorType})
+        </span>
+      </td>
+      <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase text-brand-ink">
+        {ev.role}
+      </td>
+      <td className="whitespace-nowrap px-4 py-3">
+        <span className="rounded-md border border-brand-blue/20 bg-brand-muted px-2 py-0.5 font-mono text-xs font-semibold text-brand-ink dark:border-sky-300/20">
+          {ev.action}
+        </span>
+      </td>
+      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">
+        {ev.caseId ? (
+          <Link
+            href={`/officer/cases/${encodeURIComponent(ev.caseId)}`}
+            className="font-semibold text-brand-heading underline hover:text-status-warning"
+          >
+            {ev.caseId}
+          </Link>
+        ) : (
+          <span className="text-brand-ink-muted">—</span>
+        )}
+      </td>
+      <td className="whitespace-nowrap px-4 py-3">
+        <AiTierBadge tier={ev.modelTier} />
+      </td>
+      <td className="whitespace-nowrap px-4 py-3">
+        <ConfidenceBadge confidence={ev.confidence} />
+      </td>
+      <td className="min-w-[240px] max-w-md px-4 py-3 text-xs text-brand-ink-muted">
+        {formatMaskedMetadataSummary(ev)}
+      </td>
+    </tr>
+  );
+});
 
 export default function AdminAuditPage() {
   const router = useRouter();
@@ -77,45 +135,35 @@ export default function AdminAuditPage() {
   });
   const [page, setPage] = useState(1);
 
-  const [events, setEvents] = useState<AuditEvent[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const isAdminSession = Boolean(session && session.role === "admin");
+  const auditQuery = useMemo(
+    () => ({
+      actor: appliedFilters.actor,
+      action: appliedFilters.action,
+      caseId: appliedFilters.caseId,
+      from: appliedFilters.from,
+      to: appliedFilters.to,
+      page,
+      limit: PAGE_LIMIT,
+    }),
+    [appliedFilters, page]
+  );
+
+  const {
+    events,
+    total,
+    isLoading,
+    error: swrError,
+    mutate: mutateAudit,
+  } = useAdminAudit(auditQuery, isAdminSession);
+
+  const loading = isLoading && events.length === 0;
+  const error = swrError ? `${swrError.code}: ${swrError.message}` : null;
 
   const loadAudit = useCallback(async () => {
-    if (!session || session.role !== "admin") return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchAdminAudit({
-        actor: appliedFilters.actor,
-        action: appliedFilters.action,
-        caseId: appliedFilters.caseId,
-        from: appliedFilters.from,
-        to: appliedFilters.to,
-        page,
-        limit: PAGE_LIMIT,
-      });
-      setEvents(res.events);
-      setTotal(res.total);
-    } catch (err) {
-      if (err instanceof OfficerApiError) {
-        setError(`${err.code}: ${err.message}`);
-      } else {
-        setError(
-          err instanceof Error ? err.message : "Failed to load audit log."
-        );
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [appliedFilters, page, session]);
-
-  useEffect(() => {
-    if (session && session.role === "admin") {
-      void loadAudit();
-    }
-  }, [session, loadAudit]);
+    if (!isAdminSession) return;
+    await mutateAudit();
+  }, [isAdminSession, mutateAudit]);
 
   function handleApplyFilters(e: React.FormEvent) {
     e.preventDefault();
@@ -163,8 +211,7 @@ export default function AdminAuditPage() {
 
   async function handleSignOut() {
     await auth.signOut();
-    setEvents([]);
-    setTotal(0);
+    await mutateAudit(undefined, { revalidate: false });
   }
 
   if (auth.loading || !auth.user) {
@@ -244,7 +291,7 @@ export default function AdminAuditPage() {
               type="button"
               onClick={handleExportCsv}
               disabled={events.length === 0}
-              className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control bg-brand-saffron px-5 py-3 text-sm font-bold text-brand-blue-dark shadow-sm transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-touch items-center justify-center gap-2 rounded-control bg-brand-saffron px-5 py-3 text-sm font-bold text-brand-blue-dark shadow-sm transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               Export Masked CSV
@@ -457,67 +504,9 @@ export default function AdminAuditPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-brand-blue/10 dark:divide-sky-300/15">
-                      {events.map((ev) => {
-                        const prefixMap = {
-                          user: "USR",
-                          officer: "OFF",
-                          admin: "ADM",
-                          helper: "HLP",
-                          system: "SYS",
-                        } as const;
-                        const maskedActor = ensureMaskedRef(
-                          ev.actorRef,
-                          prefixMap[ev.actorType] ?? "USR"
-                        );
-
-                        return (
-                          <tr
-                            key={ev.id}
-                            className="align-top transition hover:bg-brand-cream/60"
-                          >
-                            <td className="whitespace-nowrap px-4 py-3 text-xs text-brand-ink-muted">
-                              {formatShortDateTime(ev.ts)}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-brand-heading">
-                              {maskedActor}
-                              <span className="ml-1.5 font-sans font-normal text-brand-ink-muted">
-                                ({ev.actorType})
-                              </span>
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase text-brand-ink">
-                              {ev.role}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3">
-                              <span className="rounded-md border border-brand-blue/20 bg-brand-muted px-2 py-0.5 font-mono text-xs font-semibold text-brand-ink dark:border-sky-300/20">
-                                {ev.action}
-                              </span>
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">
-                              {ev.caseId ? (
-                                <Link
-                                  href={`/officer/cases/${encodeURIComponent(
-                                    ev.caseId
-                                  )}`}
-                                  className="font-semibold text-brand-heading underline hover:text-status-warning"
-                                >
-                                  {ev.caseId}
-                                </Link>
-                              ) : (
-                                <span className="text-brand-ink-muted">—</span>
-                              )}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3">
-                              <AiTierBadge tier={ev.modelTier} />
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3">
-                              <ConfidenceBadge confidence={ev.confidence} />
-                            </td>
-                            <td className="min-w-[240px] max-w-md px-4 py-3 text-xs text-brand-ink-muted">
-                              {formatMaskedMetadataSummary(ev)}
-                            </td>
-                          </tr>
-                        );
-                      })}
+                      {events.map((ev) => (
+                        <AuditEventRow key={ev.id} ev={ev} />
+                      ))}
                     </tbody>
                   </table>
                 </div>

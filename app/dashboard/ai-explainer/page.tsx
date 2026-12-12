@@ -307,7 +307,7 @@ export default function AiExplainerPage() {
               type="button"
               onClick={handleMicToggle}
               aria-label={listening ? "Stop voice capture" : "Start voice capture"}
-              className={`flex h-16 w-16 items-center justify-center rounded-full shadow-md transition ${
+              className={`flex h-16 w-16 items-center justify-center rounded-full shadow-md transition-colors ${
                 listening
                   ? "bg-red-700 text-white motion-safe:animate-pulse dark:bg-red-600"
                   : "bg-brand-saffron text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-white"
