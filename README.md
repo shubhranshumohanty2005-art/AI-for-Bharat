@@ -122,6 +122,56 @@ The app works out-of-the-box with the bounded in-memory LRU fallback (`cache.dri
 
 ---
 
+## 2B. Performance & caching
+
+### Architecture (text)
+
+CreditSetu uses a **two-tier cache** on the server:
+
+- **L1:** bounded in-memory LRU (microseconds, single-instance). Hit on the first request of a burst; serves stale-while-revalidate in the background.
+- **L2:** Upstash Redis (shared across serverless instances). One round trip per miss via pipeline/Lua; TTLs are jittered with `crypto.randomInt` to avoid thundering herds.
+
+The cache has a **fail-open circuit breaker** (3 errors -> open for ~30s; single-probe half-open). When Redis is absent, slow, or the breaker is open, the app falls back to L1 and continues serving — requests never block on Redis. `GET /api/health` reports `cache { driver, ok, latencyMs, hitRatio, circuit }`.
+
+Rate limiting uses Redis `INCR` + `PEXPIRE` when Upstash is configured, otherwise a bounded in-memory sliding window (no per-request Firestore transaction).
+
+### Function region
+
+`vercel.json` pins all functions to `["bom1"]` (Mumbai), co-located with Firestore (`asia-south1`). Confirm via `x-vercel-id` on any response: `bom1::bom1::...` means edge pop `bom1` and function region `bom1`. A second segment of `iad1` means the function is running in N. Virginia and will incur extra cross-region RTT to Firestore/Redis.
+
+### Reading `Server-Timing`
+
+Every API response includes a `Server-Timing` header, e.g.:
+
+```
+Server-Timing: auth;dur=0.4, cache;dur=5.1, db;dur=14.7, total;dur=15.0
+```
+
+- `auth` — ID-token verification + session lookup
+- `cache` — L1/L2 Redis lookup or write
+- `db` — Firestore read/write
+- `total` — total handler time
+
+Use these to tell whether slowness is auth, cache, or the database.
+
+### `CACHE_ENABLED=false`
+
+Set `CACHE_ENABLED=false` (Vercel Production env vars) to disable server response/query caching entirely. The app still works; L1/L2 become no-ops. Use this to isolate whether a stale or slow response is coming from the cache layer.
+
+### Slow-response troubleshooting
+
+| Symptom | Check | Fix |
+|---|---|---|
+| `cache.driver: "memory"` when Redis expected | `GET /api/health`; Vercel Production env vars | Add `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, redeploy |
+| `cache.ok: false` / `circuit: "open"` | `GET /api/health` `cache.latencyMs` | Redis slower than ~250 ms; breaker tripped. Confirm Upstash region matches `bom1` (Mumbai) at console.upstash.com |
+| `x-vercel-id` contains `iad1` | Response headers | `vercel.json` regions should be `["bom1"]`; redeploy |
+| `missingEnv` lists `FIREBASE_ADMIN_*` | `GET /api/health` | Add the three Admin vars in Vercel and redeploy (see §9) |
+| High `auth;dur` | `Server-Timing` `auth;dur=...` | ID-token verification is slow; ensure `missingEnv` is empty and Admin SDK is initialized |
+| High `db;dur` | `Server-Timing` `db;dur=...` | Firestore query missing an index or scanning unbounded collections |
+| Cold start on first request | First TTFB much higher than warm | Normal serverless cold start; subsequent requests warm up |
+
+---
+
 ## 3. Cloud Firestore Schema Map (`docs/firestore-schema.md`)
 
 All sensitive domain collections are written **server-side only** via `firebase-admin/firestore` inside Next.js API route handlers; client writes are blocked by `firestore.rules`.
