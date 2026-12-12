@@ -10,12 +10,6 @@ export default defineConfig({
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx", "lib/**/*.test.ts"],
     exclude: ["tests/e2e/**", "node_modules/**"],
     pool: "forks",
-    poolOptions: {
-      forks: {
-        maxForks: 2,
-        minForks: 1,
-      },
-    },
   },
   resolve: {
     alias: {
