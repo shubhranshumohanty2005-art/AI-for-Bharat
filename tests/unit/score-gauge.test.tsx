@@ -86,7 +86,8 @@ describe("ScoreGauge geometry", () => {
 
     // SVG scales responsively
     expect(svg()?.getAttribute("width")).toBe("100%");
-    expect(svg()?.getAttribute("height")).toBe("auto");
+    // height:auto comes from CSS; SVG height attribute must NOT be set to invalid "auto"
+    expect(svg()?.getAttribute("height")).toBeNull();
     expect(svg()?.getAttribute("preserveAspectRatio")).toBe("xMidYMid meet");
   });
 

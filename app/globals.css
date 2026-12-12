@@ -181,6 +181,8 @@ body {
 .score-gauge svg {
   display: block;
   overflow: visible;
+  width: 100%;
+  height: auto;
 }
 
 .score-gauge-progress {
@@ -216,6 +218,8 @@ body {
   min-height: 1.25em;
 }
 
+.score-gauge-auth { width: 100% !important; max-width: 100%; }
+
 .score-gauge-sm { width: 120px; }
 .score-gauge-md { width: 160px; }
 .score-gauge-lg { width: 240px; }
@@ -234,6 +238,8 @@ body {
 .skeleton-chart-number {
   fill: var(--skeleton-shadow, rgb(var(--color-brand-muted)));
 }
+
+.skeleton-chart-ring svg { width: 100%; height: auto; display: block; }
 
 .skeleton-chart-ring .skeleton-chart-label {
   width: 80%;

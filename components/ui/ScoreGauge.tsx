@@ -84,7 +84,6 @@ export function ScoreGauge({
       <svg
         viewBox={GAUGE_VIEWBOX}
         width="100%"
-        height="auto"
         preserveAspectRatio="xMidYMid meet"
         role="meter"
         aria-valuemin={0}

@@ -59,7 +59,6 @@ export function SkeletonChart({ variant = "ring", className = "", size = "md" }:
       <svg
         viewBox={GAUGE_VIEWBOX}
         width="100%"
-        height="auto"
         preserveAspectRatio="xMidYMid meet"
         data-testid="skeleton-chart-ring"
       >

@@ -245,7 +245,7 @@ export default function RegisterPage() {
               value={mobile}
               onChange={(e) => setMobile(e.target.value)}
               placeholder="9876543210"
-              className="min-h-touch flex-1 rounded-control border-2 border-brand-blue/25 bg-brand-surface px-4 py-2 text-base font-semibold text-brand-ink dark:border-sky-300/25"
+              className="min-h-touch min-w-0 flex-1 rounded-control border-2 border-brand-blue/25 bg-brand-surface px-4 py-2 text-base font-semibold text-brand-ink dark:border-sky-300/25"
             />
           </div>
         </div>

@@ -8,6 +8,7 @@ import { savePreferredLang } from "@/lib/api/borrowerSession";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { ScoreGauge } from "@/components/ui/ScoreGauge";
 
 export interface AuthShellProps {
   lang: Lang;
@@ -133,43 +134,13 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
                 AI Explainer
               </text>
 
-              {/* Score Ring inside Phone — shared semicircle geometry */}
-              <rect x="231" y="72" width="80" height="44" rx="8" fill="#FFF9F0" />
-              <svg x="231" y="72" width="80" height="44" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet">
-                <path
-                  d="M 20 100 A 80 80 0 0 1 180 100"
-                  fill="none"
-                  stroke="#E2E8F0"
-                  strokeWidth="16"
-                  strokeLinecap="round"
-                  pathLength={100}
-                />
-                <path
-                  d="M 20 100 A 80 80 0 0 1 180 100"
-                  fill="none"
-                  stroke="#15803D"
-                  strokeWidth="16"
-                  strokeLinecap="round"
-                  pathLength={100}
-                  strokeDasharray="78 100"
-                />
-                <text
-                  x="100"
-                  y="88"
-                  textAnchor="middle"
-                  className="fill-[#0B2A5B] text-[20px] font-black"
-                >
-                  78
-                </text>
-                <text
-                  x="100"
-                  y="108"
-                  textAnchor="middle"
-                  className="fill-[#475569] text-[10px] font-bold"
-                >
-                  /100
-                </text>
-              </svg>
+              {/* Score Ring inside Phone — ScoreGauge */}
+              <rect x="231" y="72" width="80" height="56" rx="8" fill="#FFF9F0" />
+              <foreignObject x="233" y="74" width="76" height="54">
+                <div style={{ width: "76px" }}>
+                  <ScoreGauge score={78} label="" size="sm" className="score-gauge-auth" />
+                </div>
+              </foreignObject>
 
               {/* Bottom Pill */}
               <rect x="234" y="132" width="74" height="20" rx="10" fill="#DCFCE7" />
