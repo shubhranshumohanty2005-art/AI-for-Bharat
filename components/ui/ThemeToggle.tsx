@@ -3,15 +3,47 @@
 import React, { useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import type { Lang } from "@/lib/contracts";
-import { getRedesignCopy } from "@/lib/i18n/redesign";
 import {
   applyResolvedThemeToDocument,
   getNextThemePreference,
   persistThemePreference,
   resolveTheme,
+  triggerInstantThemeSwitch,
   useOptionalTheme,
   type ThemePreference,
 } from "./ThemeProvider";
+
+interface ThemeCopy {
+  label: string;
+  light: string;
+  dark: string;
+  system: string;
+  toggleTooltip: string;
+}
+
+const THEME_COPY: Record<Lang, ThemeCopy> = {
+  en: {
+    label: "Theme",
+    light: "Light",
+    dark: "Dark",
+    system: "System",
+    toggleTooltip: "Switch theme (Light / Dark / System)",
+  },
+  hi: {
+    label: "थीम",
+    light: "लाइट",
+    dark: "डार्क",
+    system: "सिस्टम",
+    toggleTooltip: "थीम बदलें (लाइट / डार्क / सिस्टम)",
+  },
+  or: {
+    label: "ଥିମ୍",
+    light: "ଲାଇଟ୍",
+    dark: "ଡାର୍କ",
+    system: "ସିଷ୍ଟମ୍",
+    toggleTooltip: "ଥିମ୍ ବଦଳାନ୍ତୁ (ଲାଇଟ୍ / ଡାର୍କ / ସିଷ୍ଟମ୍)",
+  },
+};
 
 export interface ThemeToggleProps {
   lang?: Lang;
@@ -30,7 +62,7 @@ export function ThemeToggle({
   const [fallbackPref, setFallbackPref] = useState<ThemePreference>("system");
 
   const preference = ctx ? ctx.preference : fallbackPref;
-  const copy = getRedesignCopy(lang).theme;
+  const copy = THEME_COPY[lang] ?? THEME_COPY.en;
 
   const currentLabel =
     preference === "light"
@@ -45,6 +77,7 @@ export function ThemeToggle({
       return;
     }
     const next = getNextThemePreference(fallbackPref);
+    triggerInstantThemeSwitch();
     setFallbackPref(next);
     persistThemePreference(next);
     applyResolvedThemeToDocument(resolveTheme(next));
@@ -74,7 +107,9 @@ export function ThemeToggle({
           {copy.label}: {currentLabel}
         </span>
       ) : (
-        <span className="whitespace-nowrap">{currentLabel}</span>
+        <span className="min-w-[4.25rem] whitespace-nowrap text-center">
+          {currentLabel}
+        </span>
       )}
     </button>
   );

@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -21,7 +22,7 @@ export const THEME_COLOR_DARK = "#091326";
 /**
  * Compact synchronous script injected in <head> before paint to avoid FOUC.
  */
-export const THEME_INIT_SCRIPT = `(function(){try{var k="${THEME_STORAGE_KEY}",c="${THEME_COOKIE_NAME}",p="";try{p=localStorage.getItem(k)||"";}catch(e){}if(p!=="light"&&p!=="dark"&&p!=="system"){var m=document.cookie.match(new RegExp("(?:^|; )"+c+"=([^;]*)"));p=m?decodeURIComponent(m[1]):"system";}if(p!=="light"&&p!=="dark"&&p!=="system"){p="system";}var r=p==="system"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):p;var d=document.documentElement;d.dataset.theme=r;d.style.colorScheme=r;var meta=document.querySelector('meta[name="theme-color"]');if(meta){meta.setAttribute("content",r==="dark"?"${THEME_COLOR_DARK}":"${THEME_COLOR_LIGHT}");}}catch(e){}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var k="${THEME_STORAGE_KEY}",c="${THEME_COOKIE_NAME}",p="";try{p=localStorage.getItem(k)||"";}catch(e){}if(p!=="light"&&p!=="dark"&&p!=="system"){var m=document.cookie.match(new RegExp("(?:^|; )"+c+"=([^;]*)"));p=m?decodeURIComponent(m[1]):"system";}if(p!=="light"&&p!=="dark"&&p!=="system"){p="system";}var r=p==="system"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):p;var d=document.documentElement;d.dataset.theme=r;d.style.colorScheme=r;var metas=document.querySelectorAll('meta[name="theme-color"]');var col=r==="dark"?"${THEME_COLOR_DARK}":"${THEME_COLOR_LIGHT}";for(var i=0;i<metas.length;i++){metas[i].setAttribute("content",col);}}catch(e){}})();`;
 
 function isValidThemePreference(value: unknown): value is ThemePreference {
   return value === "light" || value === "dark" || value === "system";
@@ -71,6 +72,20 @@ export function resolveTheme(pref: ThemePreference): ResolvedTheme {
   return getSystemResolvedTheme();
 }
 
+export function triggerInstantThemeSwitch(): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.classList.add("theme-switching");
+  const remove = () => {
+    root.classList.remove("theme-switching");
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(remove);
+  } else {
+    setTimeout(remove, 0);
+  }
+}
+
 export function applyResolvedThemeToDocument(resolved: ResolvedTheme): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -79,15 +94,17 @@ export function applyResolvedThemeToDocument(resolved: ResolvedTheme): void {
 
   const themeColor =
     resolved === "dark" ? THEME_COLOR_DARK : THEME_COLOR_LIGHT;
-  let meta = document.querySelector('meta[name="theme-color"]');
-  if (!meta && document.head) {
-    meta = document.createElement("meta");
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  if (metas.length === 0 && document.head) {
+    const meta = document.createElement("meta");
     meta.setAttribute("name", "theme-color");
-    document.head.appendChild(meta);
-  }
-  if (meta) {
     meta.setAttribute("content", themeColor);
+    document.head.appendChild(meta);
+    return;
   }
+  metas.forEach((meta) => {
+    meta.setAttribute("content", themeColor);
+  });
 }
 
 export function persistThemePreference(pref: ThemePreference): void {
@@ -127,6 +144,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>("system");
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>("light");
   const [hydrated, setHydrated] = useState(false);
+  const preferenceRef = useRef<ThemePreference>(preference);
+  preferenceRef.current = preference;
 
   const resolvedTheme: ResolvedTheme =
     preference === "system" ? systemTheme : preference;
@@ -134,21 +153,47 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const stored = readStoredThemePreference();
     const sys = getSystemResolvedTheme();
+    preferenceRef.current = stored;
     setPreferenceState(stored);
     setSystemTheme(sys);
     setHydrated(true);
+
+    // Sync cookie only if an explicit stored preference differs from the cookie
+    if (
+      stored !== "system" &&
+      typeof document !== "undefined" &&
+      readCookieTheme() !== stored
+    ) {
+      document.cookie = `${THEME_COOKIE_NAME}=${encodeURIComponent(
+        stored
+      )}; path=/; max-age=31536000; SameSite=Lax`;
+    }
   }, []);
 
   useEffect(() => {
     if (!hydrated) return;
     applyResolvedThemeToDocument(resolvedTheme);
-    persistThemePreference(preference);
-  }, [hydrated, preference, resolvedTheme]);
+  }, [hydrated, resolvedTheme]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
+    if (typeof window === "undefined") return undefined;
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== THEME_STORAGE_KEY) return;
+      const next = isValidThemePreference(event.newValue)
+        ? event.newValue
+        : "system";
+      preferenceRef.current = next;
+      setPreferenceState(next);
+    };
+    window.addEventListener("storage", handleStorage);
+
+    if (typeof window.matchMedia !== "function") {
+      return () => {
+        window.removeEventListener("storage", handleStorage);
+      };
     }
+
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const handleChange = (event?: MediaQueryListEvent) => {
       const nextSystem: ResolvedTheme =
@@ -160,21 +205,36 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     if (typeof mq.addEventListener === "function") {
       mq.addEventListener("change", handleChange);
-      return () => mq.removeEventListener("change", handleChange);
+      return () => {
+        window.removeEventListener("storage", handleStorage);
+        mq.removeEventListener("change", handleChange);
+      };
     }
     if (typeof mq.addListener === "function") {
       mq.addListener(handleChange);
-      return () => mq.removeListener(handleChange);
+      return () => {
+        window.removeEventListener("storage", handleStorage);
+        mq.removeListener(handleChange);
+      };
     }
-    return undefined;
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
   const setPreference = useCallback((next: ThemePreference) => {
+    triggerInstantThemeSwitch();
+    preferenceRef.current = next;
+    persistThemePreference(next);
     setPreferenceState(next);
   }, []);
 
   const cycleTheme = useCallback(() => {
-    setPreferenceState((prev) => getNextThemePreference(prev));
+    const next = getNextThemePreference(preferenceRef.current);
+    triggerInstantThemeSwitch();
+    preferenceRef.current = next;
+    persistThemePreference(next);
+    setPreferenceState(next);
   }, []);
 
   const value = useMemo<ThemeContextValue>(

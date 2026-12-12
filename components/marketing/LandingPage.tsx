@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -50,7 +50,6 @@ import {
   type BorrowerCategory,
 } from "@/lib/api/borrowerSession";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
-import { speak, stopSpeaking } from "@/lib/voice/speech";
 import { useOptionalAuth } from "@/components/auth/AuthProvider";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
@@ -124,14 +123,40 @@ export function LandingPage() {
   const [activeStepIdx, setActiveStepIdx] = useState<number | null>(0);
   const [activeFeatureIdx, setActiveFeatureIdx] = useState<number | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [, setLocaleTick] = useState(0);
+  const speechModuleRef = useRef<typeof import("@/lib/voice/speech") | null>(
+    null
+  );
 
   useEffect(() => {
     const saved = loadSavedLang();
     setLang(saved);
     return () => {
-      stopSpeaking();
+      speechModuleRef.current?.stopSpeaking();
     };
   }, []);
+
+  useEffect(() => {
+    if (lang === "en") return;
+    let active = true;
+    void import("@/lib/i18n/redesign").then((mod) => {
+      const maybeEnsure = mod as {
+        ensureRedesignLocale?: (l: Lang) => Promise<void>;
+        ensureAllLocales?: (l?: Lang) => Promise<void>;
+      };
+      const loader =
+        maybeEnsure.ensureRedesignLocale ?? maybeEnsure.ensureAllLocales;
+      if (loader) {
+        return loader(lang).then(() => {
+          if (active) setLocaleTick((t) => t + 1);
+        });
+      }
+      return undefined;
+    });
+    return () => {
+      active = false;
+    };
+  }, [lang]);
 
   const copy = getRedesignCopy(lang);
   const authLoading = auth?.loading === true;
@@ -155,21 +180,25 @@ export function LandingPage() {
     setLang(nextLang);
     savePreferredLang(nextLang);
     if (isSpeaking) {
-      stopSpeaking();
+      speechModuleRef.current?.stopSpeaking();
       setIsSpeaking(false);
     }
     setVoiceNote(null);
   };
 
-  const handleVoiceWelcome = () => {
+  const handleVoiceWelcome = async () => {
+    const speechMod =
+      speechModuleRef.current ?? (await import("@/lib/voice/speech"));
+    speechModuleRef.current = speechMod;
+
     if (isSpeaking) {
-      stopSpeaking();
+      speechMod.stopSpeaking();
       setIsSpeaking(false);
       return;
     }
 
     setVoiceNote(null);
-    const started = speak(VOICE_WELCOME_SUMMARIES[lang], {
+    const started = speechMod.speak(VOICE_WELCOME_SUMMARIES[lang], {
       lang,
       rate: 1.0,
       onStart: () => setIsSpeaking(true),
@@ -220,7 +249,7 @@ export function LandingPage() {
   return (
     <div className="min-h-screen bg-brand-cream text-brand-ink dark:bg-slate-950 dark:text-slate-100">
       {/* A. Sticky Navigation Bar */}
-      <header className="sticky top-0 z-50 border-b border-brand-blue/10 bg-brand-surface/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+      <header className="sticky top-0 z-50 border-b border-brand-blue/10 bg-brand-surface/95 dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
           <Link
             href="#home"
@@ -279,14 +308,15 @@ export function LandingPage() {
           <div className="hidden items-center gap-3 lg:flex">
             {renderLanguageSelector("nav-desktop")}
             <ThemeToggle lang={lang} />
+            <div className="flex min-h-[44px] min-w-[280px] items-center justify-end gap-3">
             {authLoading ? (
               <div
                 aria-hidden="true"
                 data-testid="header-auth-skeleton"
                 className="flex items-center gap-2"
               >
-                <span className="h-11 w-32 animate-pulse rounded-control bg-brand-blue/10 dark:bg-slate-700" />
-                <span className="h-11 w-28 animate-pulse rounded-control bg-brand-saffron/30 dark:bg-slate-700" />
+                <span className="h-11 w-[132px] animate-pulse rounded-control bg-brand-blue/10 dark:bg-slate-700" />
+                <span className="h-11 w-[136px] animate-pulse rounded-control bg-brand-saffron/30 dark:bg-slate-700" />
               </div>
             ) : isSignedIn ? (
               <>
@@ -323,6 +353,7 @@ export function LandingPage() {
                 </Link>
               </>
             )}
+            </div>
           </div>
 
           {/* Mobile Menu Toggle */}
@@ -465,15 +496,15 @@ export function LandingPage() {
               </p>
 
               {/* Action Buttons */}
-              <div className="mt-7 flex flex-wrap items-center gap-3">
+              <div className="mt-7 flex min-h-[108px] flex-wrap items-center gap-3">
                 {authLoading ? (
                   <div
                     aria-hidden="true"
                     data-testid="hero-auth-skeleton"
                     className="flex flex-wrap items-center gap-3"
                   >
-                    <span className="h-12 w-40 animate-pulse rounded-control bg-brand-blue/15 dark:bg-slate-700" />
-                    <span className="h-12 w-36 animate-pulse rounded-control bg-brand-blue/10 dark:bg-slate-800" />
+                    <span className="h-12 w-[180px] animate-pulse rounded-control bg-brand-blue/15 dark:bg-slate-700" />
+                    <span className="h-12 w-[152px] animate-pulse rounded-control bg-brand-blue/10 dark:bg-slate-800" />
                   </div>
                 ) : isSignedIn ? (
                   <>
@@ -530,7 +561,7 @@ export function LandingPage() {
 
                 <button
                   type="button"
-                  onClick={handleVoiceWelcome}
+                  onClick={() => void handleVoiceWelcome()}
                   aria-pressed={isSpeaking}
                   className={`inline-flex min-h-touch items-center justify-center gap-2 rounded-control border px-4 py-3 text-sm font-bold transition-colors ${
                     isSpeaking
@@ -556,15 +587,22 @@ export function LandingPage() {
                 </p>
               )}
 
-              {!authLoading && !isSignedIn && (
-                <div className="mt-4">
-                  <Link
-                    href="/register"
-                    className="inline-flex min-h-touch items-center gap-2 text-sm font-extrabold text-brand-blue underline decoration-brand-saffron decoration-2 underline-offset-4 hover:text-brand-blue-light dark:text-sky-200 dark:hover:text-sky-100"
-                  >
-                    <span>{copy.hero.noCibilCta}</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
+              {!isSignedIn && (
+                <div className="mt-4 min-h-[48px] sm:min-h-[44px]">
+                  {!authLoading ? (
+                    <Link
+                      href="/register"
+                      className="inline-flex min-h-touch items-center gap-2 text-sm font-extrabold text-brand-blue underline decoration-brand-saffron decoration-2 underline-offset-4 hover:text-brand-blue-light dark:text-sky-200 dark:hover:text-sky-100"
+                    >
+                      <span>{copy.hero.noCibilCta}</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="block h-[48px] sm:h-[44px]"
+                    />
+                  )}
                 </div>
               )}
 
@@ -590,7 +628,7 @@ export function LandingPage() {
               <div className="relative mx-auto max-w-lg rounded-[24px] border border-brand-blue/15 bg-gradient-to-br from-brand-blue-dark via-brand-blue to-brand-blue-light p-6 text-white shadow-xl dark:border-slate-700 sm:p-8">
                 {/* Decorative floating Rupee & Shield badges */}
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-brand-saffron-light backdrop-blur">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-brand-saffron-light">
                     <ShieldCheck className="h-4 w-4 text-brand-saffron" aria-hidden="true" />
                     <span>{copy.hero.previewLabel}</span>
                   </span>
@@ -680,7 +718,7 @@ export function LandingPage() {
                               style={{ height: `${pct}%` }}
                               className={`w-full rounded-t-md ${
                                 i >= 4
-                                  ? "bg-brand-saffron motion-safe:animate-pulse"
+                                  ? `bg-brand-saffron${isSpeaking ? " motion-safe:animate-pulse" : ""}`
                                   : "bg-brand-blue/80 dark:bg-sky-400/80"
                               }`}
                             />
@@ -705,10 +743,10 @@ export function LandingPage() {
                     </div>
                     {/* Soundwave bars */}
                     <div className="flex items-center gap-1" aria-hidden="true">
-                      <span className="h-3 w-1 rounded-full bg-brand-saffron motion-safe:animate-pulse" />
-                      <span className="h-5 w-1 rounded-full bg-brand-saffron motion-safe:animate-pulse" />
-                      <span className="h-4 w-1 rounded-full bg-brand-saffron motion-safe:animate-pulse" />
-                      <span className="h-6 w-1 rounded-full bg-brand-saffron motion-safe:animate-pulse" />
+                      <span className={`h-3 w-1 rounded-full bg-brand-saffron${isSpeaking ? " motion-safe:animate-pulse" : ""}`} />
+                      <span className={`h-5 w-1 rounded-full bg-brand-saffron${isSpeaking ? " motion-safe:animate-pulse" : ""}`} />
+                      <span className={`h-4 w-1 rounded-full bg-brand-saffron${isSpeaking ? " motion-safe:animate-pulse" : ""}`} />
+                      <span className={`h-6 w-1 rounded-full bg-brand-saffron${isSpeaking ? " motion-safe:animate-pulse" : ""}`} />
                     </div>
                   </div>
                 </div>
@@ -730,7 +768,7 @@ export function LandingPage() {
         </section>
 
         {/* C. Problem Section (#about) */}
-        <section id="about" className="py-14 sm:py-16 lg:py-20">
+        <section id="about" className="cv-auto py-14 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
               <h2 className="text-2xl font-black text-brand-blue dark:text-sky-200 sm:text-3xl">
@@ -768,7 +806,7 @@ export function LandingPage() {
         {/* D. How It Works (#how-it-works) */}
         <section
           id="how-it-works"
-          className="border-y border-brand-blue/10 bg-brand-surface py-14 dark:border-slate-800 dark:bg-slate-900/60 sm:py-16 lg:py-20"
+          className="cv-auto border-y border-brand-blue/10 bg-brand-surface py-14 dark:border-slate-800 dark:bg-slate-900/60 sm:py-16 lg:py-20"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
@@ -827,7 +865,7 @@ export function LandingPage() {
         </section>
 
         {/* E. Key Features (#features) */}
-        <section id="features" className="py-14 sm:py-16 lg:py-20">
+        <section id="features" className="cv-auto py-14 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
               <h2 className="text-2xl font-black text-brand-blue dark:text-sky-200 sm:text-3xl">
@@ -878,7 +916,7 @@ export function LandingPage() {
         </section>
 
         {/* F. Who Can Use CreditSetu? */}
-        <section className="border-y border-brand-blue/10 bg-brand-surface py-14 dark:border-slate-800 dark:bg-slate-900/60 sm:py-16 lg:py-20">
+        <section className="cv-auto border-y border-brand-blue/10 bg-brand-surface py-14 dark:border-slate-800 dark:bg-slate-900/60 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
               <h2 className="text-2xl font-black text-brand-blue dark:text-sky-200 sm:text-3xl">
@@ -897,7 +935,7 @@ export function LandingPage() {
                   <Link
                     key={label}
                     href={`/register?category=${category}`}
-                    className="group flex min-h-touch items-center justify-between gap-3 rounded-card border border-brand-blue/15 bg-brand-cream p-5 transition-all hover:border-brand-saffron-dark hover:bg-brand-saffron-light/40 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-amber-500/50 dark:hover:bg-slate-800"
+                    className="group flex min-h-touch items-center justify-between gap-3 rounded-card border border-brand-blue/15 bg-brand-cream p-5 transition-colors hover:border-brand-saffron-dark hover:bg-brand-saffron-light/40 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-amber-500/50 dark:hover:bg-slate-800"
                   >
                     <div className="flex items-center gap-3.5">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-brand-surface text-brand-blue shadow-sm group-hover:bg-brand-blue group-hover:text-brand-saffron dark:bg-slate-800 dark:text-sky-200">
@@ -919,7 +957,7 @@ export function LandingPage() {
         </section>
 
         {/* G. Privacy & Security Section */}
-        <section id="privacy" className="py-14 sm:py-16 lg:py-20">
+        <section id="privacy" className="cv-auto py-14 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
               <div className="inline-flex items-center gap-2 rounded-full bg-status-success-bg px-3.5 py-1 text-xs font-extrabold uppercase tracking-wide text-status-success dark:bg-emerald-950/60 dark:text-emerald-300">
@@ -965,7 +1003,7 @@ export function LandingPage() {
         <section
           id="portals"
           aria-labelledby="portals-heading"
-          className="border-t border-brand-blue/10 bg-brand-surface py-14 dark:border-slate-800 dark:bg-slate-900/60 sm:py-16"
+          className="cv-auto border-t border-brand-blue/10 bg-brand-surface py-14 dark:border-slate-800 dark:bg-slate-900/60 sm:py-16"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
@@ -1049,7 +1087,7 @@ export function LandingPage() {
         </section>
 
         {/* H. Final CTA Banner */}
-        <section className="px-4 py-12 sm:px-6 lg:px-8">
+        <section className="cv-auto px-4 py-12 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-7xl overflow-hidden rounded-[24px] bg-gradient-to-r from-brand-blue-dark via-brand-blue to-brand-blue-light px-6 py-12 text-center text-white shadow-xl sm:px-12">
             <h2 className="mx-auto max-w-3xl text-2xl font-black sm:text-3xl">
               {copy.finalCta.heading}
@@ -1057,7 +1095,7 @@ export function LandingPage() {
             <p className="mx-auto mt-3 max-w-2xl text-base text-white/85 sm:text-lg">
               {copy.finalCta.subtitle}
             </p>
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-4">
+            <div className="mt-7 flex min-h-[52px] flex-wrap items-center justify-center gap-4">
               {authLoading ? (
                 <div
                   aria-hidden="true"
@@ -1107,7 +1145,7 @@ export function LandingPage() {
       </main>
 
       {/* Footer */}
-      <footer id="contact" className="border-t border-brand-blue/15 bg-brand-blue-dark text-white dark:border-slate-800">
+      <footer id="contact" className="cv-auto border-t border-brand-blue/15 bg-brand-blue-dark text-white dark:border-slate-800">
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
           <div className="grid gap-8 md:grid-cols-12">
             <div className="md:col-span-5">

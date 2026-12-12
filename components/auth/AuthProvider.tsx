@@ -151,6 +151,31 @@ async function fetchProfileWithToken(
 const REDIRECT_STORAGE_KEY = "creditsetu_google_redirect_ctx_v1";
 export const AUTH_SESSION_HINT_KEY = "creditsetu_auth_hint_v1";
 
+const PUBLIC_MARKETING_ROUTES = new Set(["/", "/timeline"]);
+const profileCache = new Map<string, UserProfile>();
+
+function isPublicMarketingPath(pathname: string): boolean {
+  return PUBLIC_MARKETING_ROUTES.has(pathname);
+}
+
+function hasAuthSessionHint(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(AUTH_SESSION_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function hasPendingGoogleRedirect(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return Boolean(window.sessionStorage.getItem(REDIRECT_STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
+
 function setAuthSessionHint(signedIn: boolean): void {
   if (typeof window === "undefined") return;
   try {
@@ -206,43 +231,95 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [googleRedirectResult, setGoogleRedirectResult] =
     useState<GoogleSignInResult | null>(null);
 
+  const mountedRef = useRef<boolean>(true);
   const signingUpRef = useRef<boolean>(false);
   const hydratedUidRef = useRef<string | null>(null);
-  const inFlightHydrateRef = useRef<Promise<void> | null>(null);
+  const inFlightTokenHydrateRef = useRef<{
+    uid: string;
+    promise: Promise<void>;
+  } | null>(null);
+  const inFlightProfileFetchUidRef = useRef<string | null>(null);
+  const authUnsubRef = useRef<(() => void) | null>(null);
+  const authInitStartedRef = useRef<boolean>(false);
+  const userRef = useRef<User | null>(null);
+  userRef.current = user;
   const pendingGoogleLinkRef = useRef<PendingGoogleLink | null>(null);
   pendingGoogleLinkRef.current = pendingGoogleLink;
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const hydrateFromUser = useCallback(
     async (nextUser: User, fetchProfile: boolean): Promise<void> => {
-      const tokenResult = await nextUser.getIdTokenResult();
-      const resolvedRole = normalizeRole(tokenResult.claims?.role);
-      setUser(nextUser);
-      setRole(resolvedRole);
-
-      if (!fetchProfile || signingUpRef.current) {
+      if (inFlightTokenHydrateRef.current?.uid === nextUser.uid) {
+        await inFlightTokenHydrateRef.current.promise;
         return;
       }
 
-      if (inFlightHydrateRef.current && hydratedUidRef.current === nextUser.uid) {
-        await inFlightHydrateRef.current;
-        return;
-      }
+      const tokenPromise = (async () => {
+        const tokenResult = await nextUser.getIdTokenResult();
+        if (!mountedRef.current) return;
 
-      hydratedUidRef.current = nextUser.uid;
-      const promise = (async () => {
-        try {
-          const fetched = await fetchProfileWithToken(tokenResult.token);
-          if (fetched) {
-            setProfile(fetched);
-          }
-        } catch {
-          // Non-fatal if offline or profile endpoint unreachable transiently
-        } finally {
-          inFlightHydrateRef.current = null;
+        const resolvedRole = normalizeRole(tokenResult.claims?.role);
+        setUser(nextUser);
+        setRole(resolvedRole);
+
+        const cachedProfile = profileCache.get(nextUser.uid);
+        if (cachedProfile) {
+          setProfile(cachedProfile);
         }
+
+        // Unblock dashboard & route guards immediately once claims are resolved.
+        setLoading(false);
+
+        if (
+          !fetchProfile ||
+          signingUpRef.current ||
+          inFlightProfileFetchUidRef.current === nextUser.uid
+        ) {
+          return;
+        }
+
+        hydratedUidRef.current = nextUser.uid;
+        inFlightProfileFetchUidRef.current = nextUser.uid;
+
+        void fetchProfileWithToken(tokenResult.token)
+          .then((fetched) => {
+            if (fetched) {
+              profileCache.set(nextUser.uid, fetched);
+              if (
+                mountedRef.current &&
+                hydratedUidRef.current === nextUser.uid
+              ) {
+                setProfile(fetched);
+              }
+            }
+          })
+          .catch(() => {
+            // Non-fatal if offline or profile endpoint unreachable transiently
+          })
+          .finally(() => {
+            if (inFlightProfileFetchUidRef.current === nextUser.uid) {
+              inFlightProfileFetchUidRef.current = null;
+            }
+          });
       })();
-      inFlightHydrateRef.current = promise;
-      await promise;
+
+      inFlightTokenHydrateRef.current = {
+        uid: nextUser.uid,
+        promise: tokenPromise,
+      };
+      try {
+        await tokenPromise;
+      } finally {
+        if (inFlightTokenHydrateRef.current?.promise === tokenPromise) {
+          inFlightTokenHydrateRef.current = null;
+        }
+      }
     },
     []
   );
@@ -265,7 +342,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!options.allowedRoles.includes(initialRole)) {
           await firebaseAuth.signOut(auth);
           hydratedUidRef.current = null;
-          inFlightHydrateRef.current = null;
+          inFlightTokenHydrateRef.current = null;
+          inFlightProfileFetchUidRef.current = null;
+          profileCache.delete(result.user.uid);
           setUser(null);
           setRole(null);
           setProfile(null);
@@ -322,9 +401,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         );
 
         hydratedUidRef.current = result.user.uid;
+        setAuthSessionHint(true);
         setUser(result.user);
         setRole(finalRole);
         if (resolvedProfile) {
+          profileCache.set(result.user.uid, resolvedProfile);
           setProfile(resolvedProfile);
           saveUiPreferences({
             preferredLang: resolvedProfile.preferredLang ?? preferredLang,
@@ -351,52 +432,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  useEffect(() => {
-    let active = true;
-    let unsubAuth: (() => void) | undefined;
-    let unsubToken: (() => void) | undefined;
+  const ensureAuthSubscription = useCallback(async (): Promise<void> => {
+    if (authUnsubRef.current || authInitStartedRef.current) return;
+    authInitStartedRef.current = true;
 
-    void loadFirebaseModules()
-      .then(({ firebaseAuth, client }) => {
-        if (!active) return;
-        if (!client.isFirebaseClientConfigured()) {
-          setLoading(false);
-          return;
-        }
+    try {
+      const { firebaseAuth, client } = await loadFirebaseModules();
+      if (!mountedRef.current) return;
+      if (!client.isFirebaseClientConfigured()) {
+        setLoading(false);
+        return;
+      }
 
-        const auth = client.getFirebaseAuth();
+      const auth = client.getFirebaseAuth();
 
+      if (hasPendingGoogleRedirect()) {
         void (async () => {
+          let storedPreferredLang: Lang | undefined;
+          let storedAllowedRoles: Role[] | undefined;
+          if (typeof window !== "undefined") {
+            try {
+              const rawCtx = window.sessionStorage.getItem(REDIRECT_STORAGE_KEY);
+              window.sessionStorage.removeItem(REDIRECT_STORAGE_KEY);
+              if (rawCtx) {
+                const parsed = JSON.parse(rawCtx) as {
+                  preferredLang?: Lang;
+                  allowedRoles?: Role[];
+                };
+                storedPreferredLang = parsed.preferredLang;
+                storedAllowedRoles = parsed.allowedRoles;
+              }
+            } catch {
+              // Ignore malformed redirect context
+            }
+          }
+
           try {
             const redirectResult = await firebaseAuth.getRedirectResult(auth);
-            if (!active || !redirectResult?.user) return;
-            let storedPreferredLang: Lang | undefined;
-            let storedAllowedRoles: Role[] | undefined;
-            if (typeof window !== "undefined") {
-              try {
-                const rawCtx = window.sessionStorage.getItem(REDIRECT_STORAGE_KEY);
-                window.sessionStorage.removeItem(REDIRECT_STORAGE_KEY);
-                if (rawCtx) {
-                  const parsed = JSON.parse(rawCtx) as {
-                    preferredLang?: Lang;
-                    allowedRoles?: Role[];
-                  };
-                  storedPreferredLang = parsed.preferredLang;
-                  storedAllowedRoles = parsed.allowedRoles;
-                }
-              } catch {
-                // Ignore malformed redirect context
-              }
-            }
+            if (!mountedRef.current || !redirectResult?.user) return;
             const outcome = await finalizeGoogleCredential(redirectResult, {
               preferredLang: storedPreferredLang,
               allowedRoles: storedAllowedRoles,
             });
-            if (active) {
+            if (mountedRef.current) {
               setGoogleRedirectResult(outcome);
             }
           } catch (err) {
-            if (!active) return;
+            if (!mountedRef.current) return;
             const code = client.extractFirebaseErrorCode(err);
             if (code !== "auth/popup-closed-by-user") {
               setError(
@@ -409,41 +491,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
           }
         })();
+      }
 
-        unsubAuth = firebaseAuth.onAuthStateChanged(auth, (nextUser) => {
-          if (!active) return;
-          if (!nextUser) {
-            setAuthSessionHint(false);
-            hydratedUidRef.current = null;
-            inFlightHydrateRef.current = null;
-            setUser(null);
-            setRole(null);
-            setProfile(null);
-            setLoading(false);
-            return;
-          }
-          setAuthSessionHint(true);
-          void hydrateFromUser(nextUser, true).finally(() => {
-            if (active) setLoading(false);
-          });
+      authUnsubRef.current = firebaseAuth.onIdTokenChanged(auth, (nextUser) => {
+        if (!mountedRef.current) return;
+        if (!nextUser) {
+          setAuthSessionHint(false);
+          hydratedUidRef.current = null;
+          inFlightTokenHydrateRef.current = null;
+          inFlightProfileFetchUidRef.current = null;
+          setUser(null);
+          setRole(null);
+          setProfile(null);
+          setLoading(false);
+          return;
+        }
+        setAuthSessionHint(true);
+        const needsProfileFetch = hydratedUidRef.current !== nextUser.uid;
+        void hydrateFromUser(nextUser, needsProfileFetch).catch(() => {
+          if (mountedRef.current) setLoading(false);
         });
-
-        unsubToken = firebaseAuth.onIdTokenChanged(auth, (nextUser) => {
-          if (!active || !nextUser) return;
-          const needsProfileFetch = hydratedUidRef.current !== nextUser.uid;
-          void hydrateFromUser(nextUser, needsProfileFetch);
-        });
-      })
-      .catch(() => {
-        if (active) setLoading(false);
       });
+    } catch {
+      authInitStartedRef.current = false;
+      if (mountedRef.current) setLoading(false);
+    }
+  }, [finalizeGoogleCredential, hydrateFromUser]);
+
+  useEffect(() => {
+    const pathname =
+      typeof window !== "undefined" ? window.location.pathname : "/";
+    if (
+      isPublicMarketingPath(pathname) &&
+      !hasAuthSessionHint() &&
+      !hasPendingGoogleRedirect()
+    ) {
+      setUser(null);
+      setRole(null);
+      setProfile(null);
+      setLoading(false);
+      return;
+    }
+
+    void ensureAuthSubscription();
 
     return () => {
-      active = false;
-      unsubAuth?.();
-      unsubToken?.();
+      authUnsubRef.current?.();
+      authUnsubRef.current = null;
+      authInitStartedRef.current = false;
     };
-  }, [finalizeGoogleCredential, hydrateFromUser]);
+  }, [ensureAuthSubscription]);
 
   const signIn = useCallback(
     async (email: string, password: string): Promise<User> => {
@@ -474,6 +571,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
+        await ensureAuthSubscription();
+        setAuthSessionHint(true);
         await hydrateFromUser(cred.user, true);
         return cred.user;
       } catch (err) {
@@ -486,7 +585,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error(message);
       }
     },
-    [hydrateFromUser]
+    [ensureAuthSubscription, hydrateFromUser]
   );
 
   const signInWithGoogle = useCallback(
@@ -565,6 +664,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
+        await ensureAuthSubscription();
         return await finalizeGoogleCredential(cred, {
           ...options,
           preferredLang: activeLang,
@@ -579,7 +679,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error(message);
       }
     },
-    [finalizeGoogleCredential]
+    [ensureAuthSubscription, finalizeGoogleCredential]
   );
 
   const clearPendingGoogleLink = useCallback(() => {
@@ -648,9 +748,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             : null;
 
       hydratedUidRef.current = cred.user.uid;
+      setAuthSessionHint(true);
       setUser(cred.user);
       setRole(createdProfile?.role ?? "user");
+      if (createdProfile) {
+        profileCache.set(cred.user.uid, createdProfile);
+      }
       setProfile(createdProfile);
+      await ensureAuthSubscription();
 
       saveUiPreferences({
         preferredLang: input.preferredLang,
@@ -669,7 +774,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       signingUpRef.current = false;
     }
-  }, []);
+  }, [ensureAuthSubscription]);
 
   const signOut = useCallback(async (): Promise<void> => {
     setError(null);
@@ -678,7 +783,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await firebaseAuth.signOut(client.getFirebaseAuth());
     }
     hydratedUidRef.current = null;
-    inFlightHydrateRef.current = null;
+    inFlightTokenHydrateRef.current = null;
+    inFlightProfileFetchUidRef.current = null;
+    profileCache.clear();
     setAuthSessionHint(false);
     setUser(null);
     setRole(null);
@@ -710,13 +817,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const getIdToken = useCallback(
     async (forceRefresh: boolean = false): Promise<string | null> => {
-      if (user) {
-        return user.getIdToken(forceRefresh);
+      const currentUser = userRef.current;
+      if (currentUser) {
+        return currentUser.getIdToken(forceRefresh);
       }
       const { client } = await loadFirebaseModules();
       return client.getCurrentIdToken(forceRefresh);
     },
-    [user]
+    []
   );
 
   const refreshProfile = useCallback(async (): Promise<UserProfile | null> => {
@@ -724,6 +832,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!idToken) return null;
     const fetched = await fetchProfileWithToken(idToken);
     if (fetched) {
+      const cacheKey = userRef.current?.uid ?? fetched.id;
+      if (cacheKey) {
+        profileCache.set(cacheKey, fetched);
+      }
       setProfile(fetched);
       setRole(fetched.role);
     }
