@@ -2,6 +2,7 @@
 
 import React, { memo, useDeferredValue, useMemo, useState } from "react";
 import { CheckCircle2, Compass, ExternalLink, Search, ShieldAlert, X, XCircle } from "lucide-react";
+import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
 
@@ -118,6 +119,10 @@ export default function SchemesPage() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [selectedScheme, setSelectedScheme] = useState<SchemeCatalogItem | null>(null);
+  const schemeDialogRef = useFocusTrap<HTMLDivElement>({
+    active: Boolean(selectedScheme),
+    onEscape: () => setSelectedScheme(null),
+  });
 
   const filteredCatalog = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
@@ -251,11 +256,17 @@ export default function SchemesPage() {
 
       {/* Scheme Details Modal */}
       {selectedScheme && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
+        <div
+          ref={schemeDialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="scheme-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
+        >
           <div className="w-full max-w-lg space-y-3 rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-2xl dark:border-sky-300/25">
             <div className="flex items-start justify-between gap-3 border-b border-brand-blue/10 pb-3 dark:border-sky-300/15">
               <div>
-                <h2 className="text-lg font-black text-brand-heading">{selectedScheme.title}</h2>
+                <h2 id="scheme-dialog-title" className="text-lg font-black text-brand-heading">{selectedScheme.title}</h2>
                 <p className="text-xs font-semibold text-status-warning">
                   {selectedScheme.occupation} · {selectedScheme.purpose}
                 </p>

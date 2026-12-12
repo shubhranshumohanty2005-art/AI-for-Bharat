@@ -63,6 +63,15 @@ vi.mock("firebase/firestore", () => ({
   getFirestore: () => ({}),
   connectFirestoreEmulator: () => {},
 }));
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
+    React.createElement("a", { href, ...props }, children),
+}));
 import { PERSONAS } from "@/data/personas";
 import "@/lib/firebase/client";
 import { buildTemplateExplanation } from "@/lib/ai/templates";
@@ -84,6 +93,12 @@ import { CheckItScreen } from "@/components/user/CheckItScreen";
 import { ResultScreen } from "@/components/user/ResultScreen";
 import { TimelineView } from "@/components/user/TimelineView";
 import { UserJourneyApp } from "@/components/user/UserJourneyApp";
+import { WithdrawConsentModal } from "@/components/user/WithdrawConsentModal";
+import { LandingAssistantModal } from "@/components/marketing/LandingAssistantModal";
+import {
+  getFocusableElements,
+  useFocusTrap,
+} from "@/lib/a11y/useFocusTrap";
 
 const h = React.createElement;
 
@@ -605,5 +620,218 @@ describe("Accessibility, touch targets, and core screen invariants", () => {
     await flushDynamic();
     expect(el.textContent).toContain("Consent withdrawn");
     expect(ReasonCode.INSUFFICIENT_DATA).toBe("INSUFFICIENT_DATA");
+  });
+});
+
+
+function pressKey(
+  key: string,
+  init: KeyboardEventInit = {}
+): void {
+  act(() => {
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      })
+    );
+  });
+}
+
+function FocusTrapHarness({ open }: { open: boolean }) {
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    active: open,
+    onEscape: () => {},
+    initialFocus: "[data-autofocus]",
+  });
+
+  return h(
+    "div",
+    null,
+    h("button", { id: "outside-trigger", type: "button" }, "Open dialog"),
+    open
+      ? h(
+          "div",
+          {
+            ref: dialogRef,
+            role: "dialog",
+            "aria-modal": "true",
+            "aria-labelledby": "harness-dialog-title",
+          },
+          h(
+            "h2",
+            { id: "harness-dialog-title" },
+            "Focus trap harness"
+          ),
+          h("button", { id: "dialog-first", type: "button" }, "First action"),
+          h(
+            "button",
+            { id: "dialog-last", type: "button", "data-autofocus": true },
+            "Last action"
+          )
+        )
+      : null
+  );
+}
+
+describe("Keyboard focus traps and ARIA modal semantics", () => {
+  it("cycles Tab and Shift+Tab inside the active dialog and restores focus on close", () => {
+    const el = render(h(FocusTrapHarness, { open: false }));
+    const trigger = el.querySelector("#outside-trigger") as HTMLElement;
+    act(() => trigger.focus());
+    expect(document.activeElement).toBe(trigger);
+
+    act(() => {
+      root?.render(h(FocusTrapHarness, { open: true }));
+    });
+    expect(document.activeElement?.id).toBe("dialog-last");
+
+    pressKey("Tab");
+    expect(document.activeElement?.id).toBe("dialog-first");
+
+    pressKey("Tab", { shiftKey: true });
+    expect(document.activeElement?.id).toBe("dialog-last");
+
+    act(() => {
+      root?.render(h(FocusTrapHarness, { open: false }));
+    });
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("filters non-focusable elements from the trap boundary", () => {
+    const el = render(
+      h(
+        "div",
+        { id: "focusable-boundary" },
+        h("button", { id: "enabled-button", type: "button" }, "Enabled"),
+        h("button", { id: "disabled-button", type: "button", disabled: true }, "Disabled"),
+        h("input", { id: "hidden-input", type: "hidden" }),
+        h("div", { id: "aria-hidden-item", tabIndex: 0, "aria-hidden": "true" }, "Hidden"),
+        h("a", { id: "tabindex-minus-one", href: "#", tabIndex: -1 }, "Skipped link"),
+        h("a", { id: "enabled-link", href: "#" }, "Enabled link")
+      )
+    );
+
+    const focusable = getFocusableElements(el.firstElementChild as HTMLElement);
+    const ids = focusable.map((item) => item.id);
+    expect(ids).toEqual(["enabled-button", "enabled-link"]);
+  });
+
+  it("renders the withdrawal dialog with labelled modal semantics, trapped focus, Escape close, and 48px targets", () => {
+    let cancelCount = 0;
+    const el = render(
+      h(WithdrawConsentModal, {
+        lang: "en",
+        open: true,
+        onConfirm: () => {},
+        onCancel: () => {
+          cancelCount += 1;
+        },
+      })
+    );
+
+    const dialog = el.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog).not.toBeNull();
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(dialog.getAttribute("aria-labelledby")).toBe("withdraw-modal-title");
+    expect(dialog.getAttribute("aria-describedby")).toBe("withdraw-modal-description");
+    expect(el.querySelector("#withdraw-modal-title")?.textContent).toContain(
+      "Withdraw consent"
+    );
+
+    const focusable = getFocusableElements(dialog);
+    expect(focusable).toHaveLength(2);
+    expect(document.activeElement?.hasAttribute("data-autofocus")).toBe(true);
+
+    const firstWithdrawControl = focusable[0]!;
+    const lastWithdrawControl = focusable[focusable.length - 1]!;
+
+    lastWithdrawControl.focus();
+    pressKey("Tab");
+    expect(document.activeElement).toBe(firstWithdrawControl);
+
+    firstWithdrawControl.focus();
+    pressKey("Tab", { shiftKey: true });
+    expect(document.activeElement).toBe(lastWithdrawControl);
+
+    for (const button of Array.from(dialog.querySelectorAll("button"))) {
+      expect(button.className).toContain("min-h-touch");
+      expect(button.className).toContain("min-w-touch");
+    }
+
+    pressKey("Escape");
+    expect(cancelCount).toBe(1);
+  });
+
+  it("renders the landing assistant as a labelled modal, closes on Escape, and cycles keyboard focus", () => {
+    let closeCount = 0;
+    const el = render(
+      h(LandingAssistantModal, {
+        lang: "en",
+        isSignedIn: false,
+        ctaHref: "/register",
+        ctaLabel: "Continue",
+        onClose: () => {
+          closeCount += 1;
+        },
+      })
+    );
+
+    const dialog = el.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog).not.toBeNull();
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(dialog.getAttribute("aria-labelledby")).toBe("landing-assistant-title");
+    expect(el.querySelector("#landing-assistant-title")?.textContent).toContain(
+      "Interactive AI Explainer Preview"
+    );
+
+    const focusable = getFocusableElements(dialog);
+    expect(focusable.length).toBeGreaterThanOrEqual(4);
+    for (const control of focusable) {
+      expect(control.className).toContain("min-h-touch");
+    }
+
+    const firstAssistantControl = focusable[0]!;
+    const lastAssistantControl = focusable[focusable.length - 1]!;
+
+    lastAssistantControl.focus();
+    pressKey("Tab");
+    expect(document.activeElement).toBe(firstAssistantControl);
+
+    firstAssistantControl.focus();
+    pressKey("Tab", { shiftKey: true });
+    expect(document.activeElement).toBe(lastAssistantControl);
+
+    pressKey("Escape");
+    expect(closeCount).toBe(1);
+  });
+
+  it("keeps every dialog across borrower, officer, and admin route files on modal semantics and the shared focus trap", () => {
+    const roots = [
+      path.resolve(process.cwd(), "app"),
+      path.resolve(process.cwd(), "components"),
+    ];
+
+    function collectTsxFiles(dir: string): string[] {
+      return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) return collectTsxFiles(full);
+        return entry.isFile() && full.endsWith(".tsx") ? [full] : [];
+      });
+    }
+
+    const dialogFiles = roots
+      .flatMap(collectTsxFiles)
+      .filter((file) => fs.readFileSync(file, "utf8").includes('role="dialog"'));
+
+    expect(dialogFiles.length).toBeGreaterThanOrEqual(6);
+    for (const file of dialogFiles) {
+      const source = fs.readFileSync(file, "utf8");
+      expect(source, file).toContain('aria-modal="true"');
+      expect(source, file).toMatch(/aria-(labelledby|label)=/);
+      expect(source, file).toContain("useFocusTrap");
+    }
   });
 });
