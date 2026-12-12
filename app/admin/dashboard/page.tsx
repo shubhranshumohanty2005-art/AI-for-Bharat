@@ -321,7 +321,8 @@ export default function AdminDashboardPage() {
           <button
             type="button"
             onClick={() => void handleSignOut()}
-            className="mt-4 inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-blue-dark dark:bg-brand-saffron dark:text-brand-blue-dark"
+            data-testid="sign-out-admin-btn"
+            className="mt-4 inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-blue-dark dark:bg-brand-saffron dark:text-brand-blue-dark dark:hover:bg-brand-saffron-dark dark:focus-visible:bg-brand-saffron-dark"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
             Sign Out &amp; Switch to Admin
