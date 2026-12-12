@@ -262,3 +262,16 @@ body {
     animation: none !important;
   }
 }
+
+/* Illustrative Readiness badge (LandingPage previewLabel pill only).
+   The shared --color-brand-saffron-light token flips to a dark brown in
+   dark mode (66 43 12), which is unreadable on this pill's dark gradient.
+   Scoped to this pill: fixed cream text + amber-300 shield in both themes
+   (>= 4.5:1 at every sampled pill background point; see text-contrast test). */
+.preview-label-pill {
+  color: rgb(254 243 199);
+}
+
+.preview-label-shield {
+  color: #fcd34d;
+}
