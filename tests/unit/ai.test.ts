@@ -1,3 +1,4 @@
+import * as url from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AiExplanationSchema,
@@ -337,8 +338,16 @@ describe("CreditSetu AI Layer", () => {
     it("handles request timeouts cleanly and falls back to next tier", async () => {
       vi.useFakeTimers();
 
-      vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-        if (String(url).includes("groq.com")) {
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        let parsed: url.URL;
+        try {
+          parsed = new url.URL(String(input));
+        } catch {
+          return new Promise<Response>(() => {
+            // never resolves
+          });
+        }
+        if (parsed.hostname === "groq.com" || parsed.hostname.endsWith(".groq.com")) {
           return new Promise<Response>(() => {
             // never resolves
           });

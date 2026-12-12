@@ -207,8 +207,13 @@ describe("Security & Failure Drills F1–F10 Integration Suite", () => {
 
     resetAiRouterStateForTests();
     globalThis.fetch = vi.fn(async (input) => {
-      const url = String(input);
-      if (url.includes("groq.com")) {
+      let parsed: URL;
+      try {
+        parsed = new URL(String(input));
+      } catch {
+        return new Response("upstream error", { status: 503 });
+      }
+      if (parsed.hostname === "groq.com" || parsed.hostname.endsWith(".groq.com")) {
         return new Response("upstream error", { status: 503 });
       }
       return new Response(
