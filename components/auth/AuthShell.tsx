@@ -54,7 +54,7 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-white/20"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Back to Home</span>
+              <span>{copy.auth.backToHome}</span>
             </Link>
           </div>
 
@@ -71,7 +71,7 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
               viewBox="0 0 360 190"
               className="mx-auto h-auto w-full max-w-sm"
               role="img"
-              aria-label="Illustration of a borrower interacting with an AI voice financial assistant"
+              aria-label={copy.auth.illustrationAlt}
             >
               {/* Soft background glow */}
               <circle cx="95" cy="95" r="68" fill="rgba(255,255,255,0.08)" />
@@ -102,7 +102,7 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
                 textAnchor="middle"
                 className="fill-[#0B2A5B] text-[11px] font-bold"
               >
-                &quot;No CIBIL score?&quot;
+                &quot;{copy.auth.svgNoCibil}&quot;
               </text>
 
               {/* Voice Soundwave Bridge */}
@@ -130,7 +130,7 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
                 textAnchor="middle"
                 className="fill-[#FCD34D] text-[10px] font-bold"
               >
-                AI Explainer
+                {copy.auth.svgAiExplainer}
               </text>
 
               {/* Score Ring inside Phone */}
@@ -166,7 +166,7 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
                 textAnchor="middle"
                 className="fill-[#15803D] text-[9px] font-bold"
               >
-                ₹ Cash-Flow Ready
+                {copy.auth.svgCashFlowReady}
               </text>
             </svg>
           </div>
@@ -203,7 +203,7 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
               <div
                 className="inline-flex items-center rounded-control border border-brand-blue/15 bg-brand-surface p-1 shadow-sm dark:border-sky-300/20"
                 role="group"
-                aria-label="Language selector"
+                aria-label={copy.auth.languageSelectorLabel}
               >
                 {LANG_OPTIONS.map((opt) => {
                   const active = lang === opt.code;

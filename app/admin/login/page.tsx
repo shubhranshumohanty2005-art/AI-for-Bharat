@@ -4,6 +4,10 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, CheckCircle2, LogOut } from "lucide-react";
+import type { Lang } from "@/lib/contracts";
+import { loadSavedLang } from "@/lib/api/borrowerSession";
+import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import {
   OfficerLoginCard,
   resolveSafeStaffRedirect,
@@ -23,14 +27,19 @@ function AdminLoginPageInner() {
     null
   );
   const [authReady, setAuthReady] = useState(false);
+  const [lang, setLang] = useState<Lang>("en");
 
   useEffect(() => {
+    setLang(loadSavedLang());
     const unsubscribe = onOfficerAuthStateChanged((session) => {
       setExistingSession(session);
       setAuthReady(true);
     });
     return () => unsubscribe();
   }, []);
+
+  useLocaleLoaded(lang);
+  const copy = getRedesignCopy(lang);
 
   function handleSignedIn(session: OfficerSession) {
     setExistingSession(session);
@@ -46,7 +55,7 @@ function AdminLoginPageInner() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink dark:bg-slate-950 dark:text-slate-100">
         <p className="text-lg font-medium text-brand-blue dark:text-sky-200">
-          Loading Admin Portal Login...
+          {copy.portals.loadingAdmin}
         </p>
       </div>
     );
@@ -67,8 +76,12 @@ function AdminLoginPageInner() {
                 aria-hidden="true"
               />
               <span>
-                Active session: <strong>{existingSession.maskedRef}</strong> (
-                {existingSession.role})
+                {copy.portals.activeSessionPrefix}{" "}
+                <strong>{existingSession.maskedRef}</strong> (
+                {existingSession.role === "admin"
+                  ? copy.portals.roleAdmin
+                  : copy.portals.roleOfficer}
+                )
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -76,7 +89,9 @@ function AdminLoginPageInner() {
                 href={targetHref}
                 className="inline-flex min-h-touch items-center gap-1.5 rounded-control bg-brand-blue px-3.5 py-1.5 text-sm font-bold text-white hover:bg-brand-blue-dark dark:bg-brand-saffron dark:text-brand-blue-dark"
               >
-                Continue to {existingSession.role === "admin" ? "Admin" : "Officer"} Dashboard
+                {existingSession.role === "admin"
+                  ? copy.portals.continueToAdminDashboard
+                  : copy.portals.continueToOfficerDashboard}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <button
@@ -85,7 +100,7 @@ function AdminLoginPageInner() {
                 className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-brand-blue/30 bg-white px-3 py-1.5 text-sm font-semibold text-brand-blue hover:bg-brand-muted dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
-                Sign Out
+                {copy.portals.signOut}
               </button>
             </div>
           </div>
@@ -95,19 +110,20 @@ function AdminLoginPageInner() {
       <OfficerLoginCard
         portalRole="admin"
         onSignedIn={handleSignedIn}
-        subtitle="Sign in with a Compliance Admin account to view system health, user/officer rosters, SLA metrics, and masked audit logs."
+        subtitle={copy.portals.adminLoginSubtitle}
       />
     </div>
   );
 }
 
 export default function AdminLoginPage() {
+  const loadingAdmin = getRedesignCopy(loadSavedLang()).portals.loadingAdmin;
   return (
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink dark:bg-slate-950 dark:text-slate-100">
           <p className="text-lg font-medium text-brand-blue dark:text-sky-200">
-            Loading Admin Portal Login...
+            {loadingAdmin}
           </p>
         </div>
       }

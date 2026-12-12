@@ -9,10 +9,13 @@ import {
   Lock,
   ShieldCheck,
 } from "lucide-react";
+import type { Lang } from "@/lib/contracts";
+import { loadSavedLang } from "@/lib/api/borrowerSession";
 import { useOptionalAuth } from "@/components/auth/AuthProvider";
 import { GoogleAuthDivider, GoogleButton } from "@/components/auth/GoogleButton";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import {
   consumePendingOfficerAuthError,
   loginOfficerWithCredentials,
@@ -66,13 +69,18 @@ export function OfficerLoginCard({
   subtitle,
 }: OfficerLoginCardProps) {
   const authCtx = useOptionalAuth();
-  const copy = getRedesignCopy("en");
+  const [lang, setLang] = useState<Lang>("en");
+  useEffect(() => {
+    setLang(loadSavedLang());
+  }, []);
+  useLocaleLoaded(lang);
+  const copy = getRedesignCopy(lang);
   const isAdminPortal = portalRole === "admin";
   const resolvedSubtitle =
     subtitle ??
     (isAdminPortal
-      ? copy.portals.adminDesc
-      : "Separate Officer & Compliance Admin login. Sign in to review escalated thin-file referrals, manage SLA queues, and inspect masked audit logs.");
+      ? copy.portals.adminLoginSubtitle
+      : copy.portals.officerLoginSubtitle);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -108,9 +116,7 @@ export function OfficerLoginCard({
         const session = await resolveOfficerSession(outcome.user, false);
         if (!session) {
           await authCtx.signOut();
-          setError(
-            "Access denied: this account does not have an officer or admin role claim."
-          );
+          setError(copy.portals.accessDeniedRole);
           return;
         }
         onSignedIn(session);
@@ -121,7 +127,7 @@ export function OfficerLoginCard({
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Google sign-in failed.");
+      setError(err instanceof Error ? err.message : copy.auth.googleSignInFailed);
     } finally {
       setGoogleLoading(false);
     }
@@ -139,7 +145,7 @@ export function OfficerLoginCard({
       });
       onSignedIn(session);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed.");
+      setError(err instanceof Error ? err.message : copy.auth.signInFailed);
     } finally {
       setLoading(false);
     }
@@ -152,13 +158,16 @@ export function OfficerLoginCard({
     try {
       await sendOfficerPasswordReset(email);
       setResetSuccess(
-        `Password reset email sent to ${email.trim().toLowerCase()}.`
+        copy.auth.resetSentTemplate.replace(
+          "{{email}}",
+          email.trim().toLowerCase()
+        )
       );
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to send password reset email."
+          : copy.auth.resetFailed
       );
     } finally {
       setResetLoading(false);
@@ -176,9 +185,9 @@ export function OfficerLoginCard({
             className="inline-flex min-h-touch items-center gap-2 rounded-control border border-brand-blue/25 bg-brand-surface px-4 py-2 text-sm font-bold text-brand-blue hover:bg-brand-muted dark:border-slate-700 dark:bg-slate-900 dark:text-sky-200 dark:hover:bg-slate-800"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to Borrower Home
+            {copy.portals.backToBorrowerHome}
           </Link>
-          <ThemeToggle lang="en" />
+          <ThemeToggle lang={lang} />
         </div>
         <header className="mb-8 text-center">
           <div
@@ -195,7 +204,7 @@ export function OfficerLoginCard({
             )}
           </div>
           <p className="text-sm font-semibold uppercase tracking-wider text-brand-blue dark:text-sky-200">
-            CreditSetu Lite · Separate Staff &amp; Compliance Portal
+            {copy.portals.staffBadge}
           </p>
           <h1 className="mt-1 text-3xl font-bold text-brand-blue dark:text-sky-200">
             {isAdminPortal ? copy.portals.adminTitle : copy.portals.officerTitle}
@@ -204,19 +213,7 @@ export function OfficerLoginCard({
             {resolvedSubtitle}
           </p>
           <p className="mt-2 text-xs font-medium text-brand-ink-muted dark:text-slate-400">
-            Separate from the Borrower Home (
-            <code className="rounded bg-slate-100 px-1 py-0.5 dark:bg-slate-800 dark:text-slate-200">
-              /
-            </code>
-            ) experience. Officers route to{" "}
-            <code className="rounded bg-slate-100 px-1 py-0.5 dark:bg-slate-800 dark:text-slate-200">
-              /officer/dashboard
-            </code>{" "}
-            and Admins route to{" "}
-            <code className="rounded bg-slate-100 px-1 py-0.5 dark:bg-slate-800 dark:text-slate-200">
-              /admin/dashboard
-            </code>
-            .
+            {copy.portals.staffRoutingNote}
           </p>
         </header>
 
@@ -233,7 +230,7 @@ export function OfficerLoginCard({
               id="login-heading"
               className="text-xl font-bold text-brand-blue dark:text-sky-200"
             >
-              Sign in with Work Credentials
+              {copy.portals.workCredentialsHeading}
             </h2>
             <span
               className={`rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wide ${
@@ -242,7 +239,7 @@ export function OfficerLoginCard({
                   : "bg-brand-saffron-light text-brand-blue-dark dark:bg-amber-500/20 dark:text-amber-200"
               }`}
             >
-              {isAdminPortal ? "Admin Portal" : "Officer Portal"}
+              {isAdminPortal ? copy.portals.adminPortalBadge : copy.portals.officerPortalBadge}
             </span>
           </div>
 
@@ -270,7 +267,7 @@ export function OfficerLoginCard({
                 htmlFor="officer-email"
                 className="block text-sm font-semibold text-brand-ink dark:text-slate-200"
               >
-                Work Email
+                {copy.portals.workEmailLabel}
               </label>
               <input
                 id="officer-email"
@@ -283,8 +280,8 @@ export function OfficerLoginCard({
                 className="mt-1.5 block min-h-touch w-full rounded-control border border-slate-300 bg-white px-4 py-2.5 text-base text-brand-ink focus:border-brand-blue dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400"
                 placeholder={
                   isAdminPortal
-                    ? "admin@your-organization.org"
-                    : "officer@your-organization.org"
+                    ? copy.portals.workEmailPlaceholderAdmin
+                    : copy.portals.workEmailPlaceholderOfficer
                 }
               />
             </div>
@@ -295,7 +292,7 @@ export function OfficerLoginCard({
                   htmlFor="officer-password"
                   className="block text-sm font-semibold text-brand-ink dark:text-slate-200"
                 >
-                  Password
+                  {copy.auth.passwordLabel}
                 </label>
                 <button
                   type="button"
@@ -303,7 +300,7 @@ export function OfficerLoginCard({
                   onClick={() => void handleForgotPassword()}
                   className="text-xs font-bold text-brand-blue underline hover:text-brand-blue-dark disabled:opacity-60 dark:text-sky-200 dark:hover:text-sky-100"
                 >
-                  {resetLoading ? "Sending reset..." : "Forgot Password?"}
+                  {resetLoading ? copy.auth.sendingReset : copy.auth.forgotPassword}
                 </button>
               </div>
               <input
@@ -316,7 +313,7 @@ export function OfficerLoginCard({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-1.5 block min-h-touch w-full rounded-control border border-slate-300 bg-white px-4 py-2.5 text-base text-brand-ink focus:border-brand-blue dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400"
-                placeholder="Enter password"
+                placeholder={copy.auth.passwordPlaceholder}
               />
             </div>
 
@@ -335,16 +332,16 @@ export function OfficerLoginCard({
                 <Lock className="h-5 w-5" aria-hidden="true" />
               )}
               {loading
-                ? "Signing in..."
+                ? copy.auth.signingInBtn
                 : isAdminPortal
                   ? copy.portals.adminCta
                   : copy.portals.officerCta}
             </button>
           </form>
 
-          <GoogleAuthDivider lang="en" />
+          <GoogleAuthDivider lang={lang} />
           <GoogleButton
-            lang="en"
+            lang={lang}
             variant="continue"
             loading={googleLoading}
             disabled={isBusy}
@@ -354,8 +351,8 @@ export function OfficerLoginCard({
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-slate-200 bg-brand-cream px-3.5 py-2.5 text-xs dark:border-slate-700 dark:bg-slate-800">
             <span className="font-semibold text-brand-ink-muted dark:text-slate-300">
               {isAdminPortal
-                ? "Need the Credit Officer review portal?"
-                : "Are you a Compliance Admin?"}
+                ? copy.portals.needOfficerPortal
+                : copy.portals.needAdminPortal}
             </span>
             <Link
               href={isAdminPortal ? "/officer/login" : "/officer/login?role=admin"}
@@ -366,19 +363,7 @@ export function OfficerLoginCard({
           </div>
 
           <p className="mt-5 text-sm text-brand-ink-muted dark:text-slate-300">
-            Authenticated via Firebase Auth custom claims (
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800 dark:text-slate-200">
-              officer
-            </code>{" "}
-            /{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800 dark:text-slate-200">
-              admin
-            </code>
-            ) with{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800 dark:text-slate-200">
-              Authorization: Bearer &lt;token&gt;
-            </code>
-            . Staff accounts are provisioned by an administrator; self-service staff signup is disabled.
+            {copy.portals.firebaseNote}
           </p>
         </section>
       </div>

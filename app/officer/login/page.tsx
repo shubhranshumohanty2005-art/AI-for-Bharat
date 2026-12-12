@@ -4,6 +4,10 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, CheckCircle2, LogOut } from "lucide-react";
+import type { Lang } from "@/lib/contracts";
+import { loadSavedLang } from "@/lib/api/borrowerSession";
+import { getRedesignCopy } from "@/lib/i18n/redesign";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import {
   OfficerLoginCard,
   resolveSafeStaffRedirect,
@@ -27,14 +31,19 @@ function OfficerLoginPageInner() {
     null
   );
   const [authReady, setAuthReady] = useState(false);
+  const [lang, setLang] = useState<Lang>("en");
 
   useEffect(() => {
+    setLang(loadSavedLang());
     const unsubscribe = onOfficerAuthStateChanged((session) => {
       setExistingSession(session);
       setAuthReady(true);
     });
     return () => unsubscribe();
   }, []);
+
+  useLocaleLoaded(lang);
+  const copy = getRedesignCopy(lang);
 
   function handleSignedIn(session: OfficerSession) {
     setExistingSession(session);
@@ -50,7 +59,7 @@ function OfficerLoginPageInner() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink dark:bg-slate-950 dark:text-slate-100">
         <p className="text-lg font-medium text-brand-blue dark:text-sky-200">
-          Loading {portalRole === "admin" ? "Admin" : "Officer"} Login...
+          {portalRole === "admin" ? copy.portals.loadingAdmin : copy.portals.loadingOfficer}
         </p>
       </div>
     );
@@ -68,8 +77,12 @@ function OfficerLoginPageInner() {
             <div className="flex items-center gap-2 text-sm font-semibold">
               <CheckCircle2 className="h-4 w-4 text-status-success dark:text-emerald-400" aria-hidden="true" />
               <span>
-                Active session: <strong>{existingSession.maskedRef}</strong> (
-                {existingSession.role})
+                {copy.portals.activeSessionPrefix}{" "}
+                <strong>{existingSession.maskedRef}</strong> (
+                {existingSession.role === "admin"
+                  ? copy.portals.roleAdmin
+                  : copy.portals.roleOfficer}
+                )
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -77,7 +90,9 @@ function OfficerLoginPageInner() {
                 href={targetHref}
                 className="inline-flex min-h-touch items-center gap-1.5 rounded-control bg-brand-blue px-3.5 py-1.5 text-sm font-bold text-white hover:bg-brand-blue-dark dark:bg-brand-saffron dark:text-brand-blue-dark"
               >
-                Continue to {existingSession.role === "admin" ? "Admin" : "Officer"} Dashboard
+                {existingSession.role === "admin"
+                  ? copy.portals.continueToAdminDashboard
+                  : copy.portals.continueToOfficerDashboard}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <button
@@ -86,7 +101,7 @@ function OfficerLoginPageInner() {
                 className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-brand-blue/30 bg-white px-3 py-1.5 text-sm font-semibold text-brand-blue hover:bg-brand-muted dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
-                Sign Out
+                {copy.portals.signOut}
               </button>
             </div>
           </div>
@@ -98,8 +113,8 @@ function OfficerLoginPageInner() {
         onSignedIn={handleSignedIn}
         subtitle={
           portalRole === "admin"
-            ? "Compliance Admin sign-in. Inspect system health, user/officer rosters, SLA queues, and masked append-only audit logs."
-            : "Separate Officer & Compliance Admin login. Officers are routed to the Officer Overview (/officer/dashboard) and Compliance Admins to the Admin Dashboard (/admin/dashboard)."
+            ? copy.portals.adminLoginSubtitle
+            : copy.portals.officerLoginSubtitle
         }
       />
     </div>
@@ -107,12 +122,13 @@ function OfficerLoginPageInner() {
 }
 
 export default function OfficerLoginPage() {
+  const loadingStaff = getRedesignCopy(loadSavedLang()).portals.loadingStaff;
   return (
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-brand-cream text-brand-ink dark:bg-slate-950 dark:text-slate-100">
           <p className="text-lg font-medium text-brand-blue dark:text-sky-200">
-            Loading Staff Portal Login...
+            {loadingStaff}
           </p>
         </div>
       }

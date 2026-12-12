@@ -35,6 +35,30 @@ export interface RedesignCopy {
     adminTitle: string;
     adminDesc: string;
     adminCta: string;
+    officerLoginSubtitle: string;
+    adminLoginSubtitle: string;
+    staffBadge: string;
+    workCredentialsHeading: string;
+    adminPortalBadge: string;
+    officerPortalBadge: string;
+    workEmailLabel: string;
+    workEmailPlaceholderAdmin: string;
+    workEmailPlaceholderOfficer: string;
+    backToBorrowerHome: string;
+    needOfficerPortal: string;
+    needAdminPortal: string;
+    staffRoutingNote: string;
+    firebaseNote: string;
+    loadingOfficer: string;
+    loadingAdmin: string;
+    loadingStaff: string;
+    activeSessionPrefix: string;
+    roleAdmin: string;
+    roleOfficer: string;
+    continueToAdminDashboard: string;
+    continueToOfficerDashboard: string;
+    signOut: string;
+    accessDeniedRole: string;
   };
   offlineSw: {
     newVersionAvailable: string;
@@ -136,6 +160,43 @@ export interface RedesignCopy {
     completeProfileCategoryError: string;
     completeProfileSaveBtn: string;
     completeProfileSaving: string;
+    backToHome: string;
+    emailLabel: string;
+    emailPlaceholder: string;
+    passwordLabel: string;
+    passwordPlaceholder: string;
+    passwordWithMinLabel: string;
+    forgotPassword: string;
+    sendingReset: string;
+    signInBtn: string;
+    signingInBtn: string;
+    hideBtn: string;
+    helperIdLabel: string;
+    helperIdPlaceholder: string;
+    centreCodeLabel: string;
+    centreCodePlaceholder: string;
+    assistedConsentText: string;
+    validationEmail: string;
+    validationPasswordMin: string;
+    validationAssisted: string;
+    validationEmailForReset: string;
+    resetSentTemplate: string;
+    signInFailed: string;
+    resetFailed: string;
+    assistedValidationFailed: string;
+    googleSignInFailed: string;
+    validationFullName: string;
+    validationMobile: string;
+    registrationFailed: string;
+    googleSignUpFailed: string;
+    googleAccountLabel: string;
+    validationSignInAgain: string;
+    saveProfileFailed: string;
+    languageSelectorLabel: string;
+    illustrationAlt: string;
+    svgNoCibil: string;
+    svgAiExplainer: string;
+    svgCashFlowReady: string;
   };
   dashboard: {
     sidebar: {
@@ -327,6 +388,35 @@ export const EN: RedesignCopy = {
     adminTitle: "Admin Portal — Sign In",
     adminDesc: "Monitor system health, officer SLA metrics, user rosters, and append-only masked audit logs.",
     adminCta: "Admin Sign In",
+    officerLoginSubtitle:
+      "Separate Officer & Compliance Admin login. Officers are routed to the Officer Overview (/officer/dashboard) and Compliance Admins to the Admin Dashboard (/admin/dashboard).",
+    adminLoginSubtitle:
+      "Compliance Admin sign-in. Inspect system health, user/officer rosters, SLA queues, and masked append-only audit logs.",
+    staffBadge: "CreditSetu Lite · Separate Staff & Compliance Portal",
+    workCredentialsHeading: "Sign in with Work Credentials",
+    adminPortalBadge: "Admin Portal",
+    officerPortalBadge: "Officer Portal",
+    workEmailLabel: "Work Email",
+    workEmailPlaceholderAdmin: "admin@your-organization.org",
+    workEmailPlaceholderOfficer: "officer@your-organization.org",
+    backToBorrowerHome: "Back to Borrower Home",
+    needOfficerPortal: "Need the Credit Officer review portal?",
+    needAdminPortal: "Are you a Compliance Admin?",
+    staffRoutingNote:
+      "Separate from the Borrower Home (/) experience. Officers route to /officer/dashboard and Admins route to /admin/dashboard.",
+    firebaseNote:
+      "Authenticated via Firebase Auth custom claims (officer / admin) with Authorization: Bearer <token>. Staff accounts are provisioned by an administrator; self-service staff signup is disabled.",
+    loadingOfficer: "Loading Officer Login...",
+    loadingAdmin: "Loading Admin Login...",
+    loadingStaff: "Loading Staff Portal Login...",
+    activeSessionPrefix: "Active session:",
+    roleAdmin: "Admin",
+    roleOfficer: "Officer",
+    continueToAdminDashboard: "Continue to Admin Dashboard",
+    continueToOfficerDashboard: "Continue to Officer Dashboard",
+    signOut: "Sign Out",
+    accessDeniedRole:
+      "Access denied: this account does not have an officer or admin role claim.",
   },
   offlineSw: {
     newVersionAvailable: "A new version of CreditSetu Lite is available.",
@@ -492,6 +582,48 @@ export const EN: RedesignCopy = {
     completeProfileCategoryError: "Please select your user category.",
     completeProfileSaveBtn: "Save & Continue to Dashboard",
     completeProfileSaving: "Saving profile...",
+    backToHome: "Back to Home",
+    emailLabel: "Email Address",
+    emailPlaceholder: "name@example.com",
+    passwordLabel: "Password",
+    passwordPlaceholder: "Enter your password",
+    passwordWithMinLabel: "Password (min 6 characters)",
+    forgotPassword: "Forgot Password?",
+    sendingReset: "Sending reset...",
+    signInBtn: "Sign In",
+    signingInBtn: "Signing in...",
+    hideBtn: "Hide",
+    helperIdLabel: "Helper ID",
+    helperIdPlaceholder: "Helper ID (CSC-OD-104)",
+    centreCodeLabel: "Centre Code",
+    centreCodePlaceholder: "Centre Code (CUTTACK-09)",
+    assistedConsentText:
+      "User consents to Assisted Mode. Helper gets zero wider data access than the user.",
+    validationEmail: "Please enter a valid email address.",
+    validationPasswordMin: "Password must be at least 6 characters.",
+    validationAssisted:
+      "Please enter Helper ID, Centre Code, and confirm user consent for Assisted Mode.",
+    validationEmailForReset:
+      "Please enter your email address above first to reset your password.",
+    resetSentTemplate:
+      "Password reset email sent to {{email}}. Please check your inbox.",
+    signInFailed: "Sign-in failed.",
+    resetFailed: "Unable to send password reset email.",
+    assistedValidationFailed: "Assisted mode validation failed.",
+    googleSignInFailed: "Google sign-in failed.",
+    validationFullName: "Please enter your full name (at least 2 characters).",
+    validationMobile: "Please enter a valid 10-digit mobile number.",
+    registrationFailed: "Registration failed.",
+    googleSignUpFailed: "Google sign-up failed.",
+    googleAccountLabel: "Google account:",
+    validationSignInAgain: "Please sign in again before saving your profile.",
+    saveProfileFailed: "Failed to save profile.",
+    languageSelectorLabel: "Language selector",
+    illustrationAlt:
+      "Illustration of a borrower interacting with an AI voice financial assistant",
+    svgNoCibil: "No CIBIL score?",
+    svgAiExplainer: "AI Explainer",
+    svgCashFlowReady: "₹ Cash-Flow Ready",
   },
   dashboard: {
     sidebar: {

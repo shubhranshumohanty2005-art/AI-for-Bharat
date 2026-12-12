@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Scheduled Firestore automated backup/export pipeline.
+- Completed Hindi and Odia coverage for login, register, officer login, and role-mismatch cards.
 
 ## [1.3.1] - 2026-12-12
 

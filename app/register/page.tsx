@@ -75,19 +75,19 @@ export default function RegisterPage() {
     const digits = mobile.replace(/\D/g, "");
 
     if (trimmedName.length < 2) {
-      setError("Please enter your full name (at least 2 characters).");
+      setError(copy.auth.validationFullName);
       return;
     }
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
-      setError("Please enter a valid email address.");
+      setError(copy.auth.validationEmail);
       return;
     }
     if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+      setError(copy.auth.validationPasswordMin);
       return;
     }
     if (digits.length !== 10) {
-      setError("Please enter a valid 10-digit mobile number.");
+      setError(copy.auth.validationMobile);
       return;
     }
 
@@ -110,7 +110,7 @@ export default function RegisterPage() {
       });
       router.push("/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Registration failed.");
+      setError(err instanceof Error ? err.message : copy.auth.registrationFailed);
     } finally {
       setLoading(false);
     }
@@ -137,7 +137,7 @@ export default function RegisterPage() {
         router.push("/dashboard");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Google sign-up failed.");
+      setError(err instanceof Error ? err.message : copy.auth.googleSignUpFailed);
     } finally {
       setGoogleLoading(false);
     }
@@ -186,7 +186,7 @@ export default function RegisterPage() {
 
         <div>
           <label htmlFor="reg-email" className="block text-sm font-bold text-brand-heading">
-            Email Address
+            {copy.auth.emailLabel}
           </label>
           <div className="relative mt-1">
             <Mail
@@ -200,7 +200,7 @@ export default function RegisterPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@example.com"
+              placeholder={copy.auth.emailPlaceholder}
               className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-brand-surface py-2 pl-10 pr-4 text-base font-semibold text-brand-ink dark:border-sky-300/25"
             />
           </div>
@@ -208,7 +208,7 @@ export default function RegisterPage() {
 
         <div>
           <label htmlFor="reg-password" className="block text-sm font-bold text-brand-heading">
-            Password (min 6 characters)
+            {copy.auth.passwordWithMinLabel}
           </label>
           <div className="relative mt-1">
             <Lock
@@ -223,7 +223,7 @@ export default function RegisterPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Create a password"
+              placeholder={copy.auth.passwordPlaceholder}
               className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-brand-surface py-2 pl-10 pr-4 text-base font-semibold text-brand-ink dark:border-sky-300/25"
             />
           </div>
