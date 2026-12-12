@@ -52,6 +52,7 @@ import {
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { useOptionalAuth } from "@/components/auth/AuthProvider";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { ScoreGauge } from "@/components/ui/ScoreGauge";
 
 const LandingAssistantModal = dynamic(
   () =>
@@ -657,47 +658,14 @@ export function LandingPage() {
                   {/* Score Gauge + Bar Trend */}
                   <div className="mt-4 grid items-center gap-4 sm:grid-cols-2">
                     <div className="flex flex-col items-center justify-center rounded-card bg-brand-cream p-4 text-center dark:bg-slate-800">
-                      <svg
-                        viewBox="0 0 120 80"
-                        className="h-24 w-32"
-                        role="img"
-                        aria-label="Illustrative score 78 out of 100"
-                      >
-                        <path
-                          d="M 16 68 A 44 44 0 0 1 104 68"
-                          fill="none"
-                          className="stroke-slate-200 dark:stroke-slate-700"
-                          strokeWidth="10"
-                          strokeLinecap="round"
-                        />
-                        <path
-                          d="M 16 68 A 44 44 0 0 1 94 34"
-                          fill="none"
-                          stroke="#F59E0B"
-                          strokeWidth="10"
-                          strokeLinecap="round"
-                        />
-                        <text
-                          x="60"
-                          y="56"
-                          textAnchor="middle"
-                          className="fill-[#0B2A5B] dark:fill-sky-200 text-[22px] font-black"
-                        >
-                          78
-                        </text>
-                        <text
-                          x="60"
-                          y="72"
-                          textAnchor="middle"
-                          className="fill-[#475569] dark:fill-slate-300 text-[10px] font-bold"
-                        >
-                          / 100
-                        </text>
-                      </svg>
-                      <span className="mt-1 text-[11px] font-bold text-brand-ink-muted dark:text-slate-300">
-                        Not a real CIBIL score
-                      </span>
-                    </div>
+                        <ScoreGauge
+                        score={78}
+                        label={copy.hero.notCibilScore}
+                        ariaLabel={copy.hero.previewScoreTitle}
+                        valuetextTemplate={copy.hero.scoreValuetext}
+                        size="md"
+                      />
+                      </div>
 
                     {/* Financial Growth Bars */}
                     <div className="rounded-card border border-brand-blue/10 bg-brand-surface p-3.5 dark:border-slate-700 dark:bg-slate-800/70">

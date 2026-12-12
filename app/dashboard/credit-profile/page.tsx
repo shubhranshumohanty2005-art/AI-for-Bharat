@@ -14,8 +14,9 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
-import { getReasonLabel } from "@/lib/i18n/ui";
+import { getReasonLabel, getUiExtras } from "@/lib/i18n/ui";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
+import { ScoreGauge } from "@/components/ui/ScoreGauge";
 
 const TRACKER_ACTIONS = [
   { id: "trk-bills", label: "Pay electricity & mobile bills on time for 3 consecutive months" },
@@ -87,6 +88,17 @@ export default function CreditProfilePage() {
 
       <section className="rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20">
         <h1 className="text-2xl font-black text-brand-heading">{copy.heading}</h1>
+        {profile?.score != null && (
+          <div className="mt-5 flex justify-center">
+            <ScoreGauge
+              score={profile.score}
+              label={getUiExtras(lang).notCibilScore}
+              ariaLabel={getUiExtras(lang).result.readinessTitle}
+              valuetextTemplate={getUiExtras(lang).scoreValuetext}
+              size="md"
+            />
+          </div>
+        )}
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="rounded-control border border-brand-blue/15 bg-brand-cream p-4 dark:border-sky-300/20">
             <p className="text-xs font-bold uppercase text-brand-ink-muted">

@@ -8,6 +8,7 @@ import { savePreferredLang } from "@/lib/api/borrowerSession";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { ScoreGauge } from "@/components/ui/ScoreGauge";
 
 export interface AuthShellProps {
   lang: Lang;
@@ -133,30 +134,13 @@ export function AuthShell({ lang, onLangChange, children }: AuthShellProps) {
                 AI Explainer
               </text>
 
-              {/* Score Ring inside Phone */}
-              <circle
-                cx="271"
-                cy="96"
-                r="23"
-                fill="#FFF9F0"
-                stroke="#E2E8F0"
-                strokeWidth="5"
-              />
-              <path
-                d="M271 73 A23 23 0 1 1 251 107"
-                fill="none"
-                stroke="#15803D"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-              <text
-                x="271"
-                y="101"
-                textAnchor="middle"
-                className="fill-[#0B2A5B] text-[13px] font-black"
-              >
-                78/100
-              </text>
+              {/* Score Ring inside Phone — ScoreGauge */}
+              <rect x="231" y="72" width="80" height="56" rx="8" fill="#FFF9F0" />
+              <foreignObject x="233" y="74" width="76" height="54">
+                <div style={{ width: "76px" }}>
+                  <ScoreGauge score={78} size="sm" className="score-gauge-auth" />
+                </div>
+              </foreignObject>
 
               {/* Bottom Pill */}
               <rect x="234" y="132" width="74" height="20" rx="10" fill="#DCFCE7" />

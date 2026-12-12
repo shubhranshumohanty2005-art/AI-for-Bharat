@@ -54,6 +54,8 @@ export const OR: RedesignCopy = {
     previewLabel: "ସୂଚନାମୂଳକ ପ୍ରସ୍ତୁତି (CIBIL ନୁହେଁ)",
     previewScoreTitle: "କ୍ୟାସ୍-ଫ୍ଲୋ ପ୍ରସ୍ତୁତି",
     previewScoreNote: "ସିନ୍ଥେଟିକ୍ ତଥ୍ୟ · ଅଧିକାରୀଙ୍କ ସମୀକ୍ଷା",
+    notCibilScore: "ଅସଲି CIBIL ସ୍କୋର ନୁହେଁ",
+    scoreValuetext: "୧୦୦ ରୁ {score}",
     previewGrowth: "6–12 ମାସର କ୍ୟାସ୍-ଫ୍ଲୋ ଧାରା",
     previewAi: "AI ବ୍ୟାଖ୍ୟାକାରୀ (ଓଡ଼ିଆ · हिन्दी · English)",
   },
