@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -21,6 +21,7 @@ import {
 import { LANGS, type Lang, type SyncStatus } from "@/lib/contracts";
 import type { AssistedSessionState } from "@/lib/api/userClient";
 import { getSyncLabel, getUiExtras, t } from "@/lib/i18n/ui";
+import { useLocaleLoaded } from "@/lib/i18n/useLocale";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export interface AppShellProps {
@@ -116,17 +117,8 @@ export function AppShell({
   activeRoute = "home",
   children,
 }: AppShellProps) {
+  useLocaleLoaded(lang);
   const ui = getUiExtras(lang);
-
-  useEffect(() => {
-    if (
-      typeof window !== "undefined" &&
-      "serviceWorker" in navigator &&
-      process.env.NODE_ENV !== "test"
-    ) {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-    }
-  }, []);
 
   return (
     <div className="min-h-screen bg-brand-cream text-brand-ink">

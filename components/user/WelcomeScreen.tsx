@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import dynamic from "next/dynamic";
 import {
   AlertTriangle,
   ArrowRight,
@@ -14,20 +15,29 @@ import {
   User,
   UserCheck,
 } from "lucide-react";
-import {
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-} from "firebase/auth";
 import { PERSONA_SUMMARIES } from "@/data/personaSummaries";
 import { LANGS, type Lang, type SimulateFailureMode } from "@/lib/contracts";
 import { type AssistedSessionState } from "@/lib/api/userClient";
-import {
-  formatFirebaseAuthError,
-  getFirebaseAuth,
-} from "@/lib/firebase/client";
+import { formatFirebaseAuthError } from "@/lib/firebase/errors";
 import { getUiExtras, t } from "@/lib/i18n/ui";
-import { AssistedModePanel } from "@/components/user/AssistedModePanel";
 import { useOptionalAuth } from "@/components/auth/AuthProvider";
+
+const AssistedModePanel = dynamic(
+  () =>
+    import("@/components/user/AssistedModePanel").then(
+      (mod) => mod.AssistedModePanel
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        role="status"
+        aria-live="polite"
+        className="h-36 rounded-card border border-brand-blue/15 bg-brand-surface p-5 motion-safe:animate-pulse dark:border-sky-300/20"
+      />
+    ),
+  }
+);
 
 export interface WelcomeScreenProps {
   lang: Lang;
@@ -79,6 +89,11 @@ export function WelcomeScreen({
       return user.uid;
     }
     try {
+      const [{ signInWithEmailAndPassword }, { getFirebaseAuth }] =
+        await Promise.all([
+          import("firebase/auth"),
+          import("@/lib/firebase/client"),
+        ]);
       const cred = await signInWithEmailAndPassword(
         getFirebaseAuth(),
         targetEmail.trim(),
@@ -129,6 +144,11 @@ export function WelcomeScreen({
       if (authCtx) {
         await authCtx.sendPasswordReset(trimmedEmail);
       } else {
+        const [{ sendPasswordResetEmail }, { getFirebaseAuth }] =
+          await Promise.all([
+            import("firebase/auth"),
+            import("@/lib/firebase/client"),
+          ]);
         await sendPasswordResetEmail(getFirebaseAuth(), trimmedEmail);
       }
       setResetMessage(`Password reset email sent to ${trimmedEmail}.`);

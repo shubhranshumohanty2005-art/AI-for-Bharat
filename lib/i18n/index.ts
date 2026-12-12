@@ -1,15 +1,79 @@
 import type { CaseStatus, Lang, ReasonCode, ScoreBand, SyncStatus } from "@/lib/contracts";
 import en from "./en.json";
-import hi from "./hi.json";
-import or from "./or.json";
+import {
+  getLocaleVersion,
+  notifyLocaleLoaded,
+  subscribeLocaleLoaded,
+} from "./events";
 
 export type Dictionary = typeof en;
 
 export const dictionaries: Record<Lang, Dictionary> = {
   en,
-  hi,
-  or,
+  hi: en,
+  or: en,
 };
+
+const loadedI18nLocales = new Set<Lang>(["en"]);
+const inflightI18nLoads = new Map<Lang, Promise<void>>();
+
+export {
+  getLocaleVersion,
+  subscribeLocaleLoaded,
+  subscribeLocaleLoaded as subscribeI18n,
+};
+
+/**
+ * Lazily loads the JSON dictionary for `hi` or `or` on demand.
+ */
+export async function ensureI18nLocale(lang: Lang): Promise<void> {
+  const safeLang = resolveLang(lang);
+  if (safeLang === "en" || loadedI18nLocales.has(safeLang)) {
+    return;
+  }
+
+  const existing = inflightI18nLoads.get(safeLang);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = (async () => {
+    try {
+      const mod =
+        safeLang === "hi"
+          ? await import("./hi.json")
+          : await import("./or.json");
+      dictionaries[safeLang] = (mod.default ?? mod) as Dictionary;
+      loadedI18nLocales.add(safeLang);
+      notifyLocaleLoaded();
+    } finally {
+      inflightI18nLoads.delete(safeLang);
+    }
+  })();
+
+  inflightI18nLoads.set(safeLang, promise);
+  return promise;
+}
+
+/**
+ * Preloads all i18n JSON dictionaries (useful for tests or eager warm-up).
+ */
+export async function preloadAllLocales(): Promise<void> {
+  await Promise.all([ensureI18nLocale("hi"), ensureI18nLocale("or")]);
+}
+
+/**
+ * Ensures core i18n JSON, UI extras, and redesign copy for `lang` are all loaded.
+ */
+export async function ensureAllLocales(lang: Lang): Promise<void> {
+  const safeLang = resolveLang(lang);
+  if (safeLang === "en") return;
+  await Promise.all([
+    ensureI18nLocale(safeLang),
+    import("./ui").then((m) => m.ensureUiLocale(safeLang)),
+    import("./redesign").then((m) => m.ensureRedesignLocale(safeLang)),
+  ]);
+}
 
 export type TranslationVars = Record<string, string | number | boolean | null | undefined>;
 
@@ -53,10 +117,18 @@ function interpolate(template: string, vars?: TranslationVars): string {
 
 /**
  * Look up a dot-separated translation key for the given language with optional {{var}} interpolation.
- * Falls back to English and then the key itself if missing.
+ * Falls back to English and then the key itself if missing, and triggers lazy locale load in browsers.
  */
 export function t(lang: Lang, key: string, vars?: TranslationVars): string {
   const safeLang = resolveLang(lang);
+  if (
+    safeLang !== "en" &&
+    !loadedI18nLocales.has(safeLang) &&
+    typeof window !== "undefined"
+  ) {
+    void ensureI18nLocale(safeLang);
+  }
+
   const raw =
     lookupNested(dictionaries[safeLang], key) ??
     lookupNested(dictionaries.en, key);

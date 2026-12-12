@@ -11,7 +11,7 @@ import type {
   SchemeMatch,
   SimulateFailureMode,
 } from "@/lib/contracts";
-import { getCurrentIdToken } from "@/lib/firebase/client";
+import { isFirebaseClientConfigured } from "@/lib/firebase/errors";
 
 function makeIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -89,6 +89,10 @@ const ASSISTED_STORAGE_KEY = "creditsetu_assisted_session_v1";
  * object when no user is signed in.
  */
 export async function getAuthHeaders(): Promise<Record<string, string>> {
+  if (typeof window === "undefined" || !isFirebaseClientConfigured()) {
+    return {};
+  }
+  const { getCurrentIdToken } = await import("@/lib/firebase/client");
   const token = await getCurrentIdToken();
   if (!token) {
     return {};
