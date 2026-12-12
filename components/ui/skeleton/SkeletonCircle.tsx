@@ -19,6 +19,7 @@ export function SkeletonCircle({ size = 48, className = "" }: SkeletonCircleProp
       height={size}
       radius="full"
       className={`skeleton-circle ${className}`}
+      testId="skeleton-circle"
     />
   );
 }
