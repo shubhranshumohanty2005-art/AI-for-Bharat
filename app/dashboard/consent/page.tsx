@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { CheckSquare, FileCheck2, Loader2, Square, Trash2 } from "lucide-react";
 import { CONSENT_SCOPES, type ConsentScope } from "@/lib/contracts";
+import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { t } from "@/lib/i18n";
 import { useBorrower } from "@/components/dashboard/BorrowerContext";
@@ -26,6 +27,11 @@ export default function ConsentCenterPage() {
     assisted_help: Boolean(assistedSession?.active),
   });
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const withdrawDialogRef = useFocusTrap<HTMLDivElement>({
+    active: confirmWithdraw,
+    onEscape: () => setConfirmWithdraw(false),
+    initialFocus: "[data-autofocus]",
+  });
 
   function toggleScope(scope: ConsentScope) {
     setScopes((prev) => ({ ...prev, [scope]: !prev[scope] }));
@@ -163,15 +169,22 @@ export default function ConsentCenterPage() {
       )}
 
       {confirmWithdraw && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
+        <div
+          ref={withdrawDialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="withdraw-confirm-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
+        >
           <div className="w-full max-w-md rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-xl dark:border-sky-300/25">
-            <h2 className="text-lg font-black text-status-danger">{t(lang, "withdraw.title")}</h2>
+            <h2 id="withdraw-confirm-title" className="text-lg font-black text-status-danger">{t(lang, "withdraw.title")}</h2>
             <p className="mt-2 text-sm text-brand-ink">{t(lang, "withdraw.description")}</p>
             <p className="mt-1 text-xs font-bold text-status-danger">{t(lang, "withdraw.warning")}</p>
             <div className="mt-5 flex justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setConfirmWithdraw(false)}
+                data-autofocus
                 className="min-h-touch rounded-control border border-brand-blue/25 px-4 py-2 text-sm font-bold text-brand-ink dark:border-sky-300/25"
               >
                 {t(lang, "withdraw.cancelBtn")}

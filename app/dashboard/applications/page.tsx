@@ -6,6 +6,7 @@ import { CheckCircle2, ClipboardList, Clock, Loader2, Send, ShieldAlert } from "
 import { PARTNER_LENDERS } from "@/lib/api/userClient";
 import { getRedesignCopy } from "@/lib/i18n/redesign";
 import { getStatusLabel } from "@/lib/i18n/ui";
+import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
 import { useBorrower, useBorrowerSync } from "@/components/dashboard/BorrowerContext";
 
 export default function ApplicationsPage() {
@@ -16,6 +17,11 @@ export default function ApplicationsPage() {
   const [selectedLender, setSelectedLender] = useState(PARTNER_LENDERS[0]?.id ?? "lender-gramin-odisha");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submittedNotice, setSubmittedNotice] = useState<string | null>(null);
+  const confirmDialogRef = useFocusTrap<HTMLDivElement>({
+    active: confirmOpen && Boolean(profile),
+    onEscape: () => setConfirmOpen(false),
+    initialFocus: "[data-autofocus]",
+  });
 
   async function handleConfirmSubmit() {
     setConfirmOpen(false);
@@ -145,9 +151,15 @@ export default function ApplicationsPage() {
 
       {/* 7.1 Prepare Referral Summary Confirmation Modal */}
       {confirmOpen && profile && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
+        <div
+          ref={confirmDialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-referral-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
+        >
           <div className="w-full max-w-md space-y-3 rounded-card border border-brand-blue/15 bg-brand-surface p-6 shadow-2xl dark:border-sky-300/25">
-            <h2 className="text-lg font-black text-brand-heading">Confirm Referral Submission</h2>
+            <h2 id="confirm-referral-title" className="text-lg font-black text-brand-heading">Confirm Referral Submission</h2>
             <div className="rounded-control bg-brand-cream p-3 text-xs space-y-1.5">
               <p><strong>Lender Desk:</strong> {lenderName}</p>
               <p><strong>Consent Status:</strong> {activeConsent?.status ?? "ACTIVE"} ({activeConsent?.scopes.join(", ")})</p>
@@ -164,6 +176,7 @@ export default function ApplicationsPage() {
               <button
                 type="button"
                 onClick={() => setConfirmOpen(false)}
+                data-autofocus
                 className="min-h-touch rounded-control border border-brand-blue/25 px-4 py-2 text-xs font-bold text-brand-ink dark:border-sky-300/25"
               >
                 Cancel

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React from "react";
 import { AlertTriangle, CheckCircle2, RotateCcw, X, XCircle } from "lucide-react";
 import type { Lang } from "@/lib/contracts";
+import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
 import { getUiExtras, t } from "@/lib/i18n/ui";
 
 export function WithdrawConsentModal({
@@ -16,23 +17,22 @@ export function WithdrawConsentModal({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onCancel]);
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    active: open,
+    onEscape: onCancel,
+    initialFocus: "[data-autofocus]",
+  });
 
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="withdraw-modal-title"
+      aria-describedby="withdraw-modal-description"
     >
       <div className="w-full max-w-md rounded-card border-2 border-status-danger bg-brand-surface p-6 shadow-xl">
         <div className="flex items-start gap-3">
@@ -46,7 +46,10 @@ export function WithdrawConsentModal({
             >
               {t(lang, "withdraw.title")}
             </h2>
-            <p className="mt-2 text-base text-brand-ink-muted">
+            <p
+              id="withdraw-modal-description"
+              className="mt-2 text-base text-brand-ink-muted"
+            >
               {t(lang, "withdraw.description")} {t(lang, "withdraw.warning")}
             </p>
           </div>
@@ -64,6 +67,7 @@ export function WithdrawConsentModal({
           <button
             type="button"
             onClick={onCancel}
+            data-autofocus
             className="inline-flex min-h-touch min-w-touch flex-1 items-center justify-center gap-2 rounded-control border-2 border-brand-blue/30 bg-brand-surface px-4 py-3 text-base font-bold text-brand-heading hover:bg-brand-muted dark:border-sky-300/25"
           >
             <X className="h-5 w-5 shrink-0" aria-hidden="true" />

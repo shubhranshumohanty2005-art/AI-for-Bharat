@@ -24,6 +24,7 @@ import type {
   ConnectorResult,
   Consent,
 } from "@/lib/contracts";
+import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
 import { useAuth } from "@/components/auth/AuthProvider";
 import {
   fetchCaseDetail,
@@ -131,6 +132,13 @@ export default function OfficerCaseDetailPage() {
   const [submitting, setSubmitting] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
+  const confirmDialogRef = useFocusTrap<HTMLDivElement>({
+    active: Boolean(pendingDecision && caseData),
+    onEscape: () => {
+      if (!submitting) setPendingDecision(null);
+    },
+    initialFocus: "[data-autofocus]",
+  });
 
   const loadDetail = useCallback(async () => {
     if (!session || !caseId) return;
@@ -156,17 +164,6 @@ export default function OfficerCaseDetailPage() {
       void loadDetail();
     }
   }, [session, caseId, loadDetail]);
-
-  useEffect(() => {
-    if (!pendingDecision) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !submitting) {
-        setPendingDecision(null);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pendingDecision, submitting]);
 
   async function handleSignOut() {
     await auth.signOut();
@@ -1110,6 +1107,7 @@ export default function OfficerCaseDetailPage() {
       {/* Confirmation Dialog */}
       {pendingDecision && caseData && (
         <div
+          ref={confirmDialogRef}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           role="dialog"
           aria-modal="true"
@@ -1154,6 +1152,7 @@ export default function OfficerCaseDetailPage() {
               <button
                 type="button"
                 onClick={() => setPendingDecision(null)}
+                data-autofocus
                 className="min-h-touch rounded-control border border-brand-blue/25 bg-brand-surface px-5 py-2.5 text-sm font-semibold text-brand-ink hover:bg-brand-muted dark:border-sky-300/25"
               >
                 Cancel
