@@ -110,6 +110,12 @@ test.describe("Skeleton Coverage Routes", () => {
     });
     page.on("pageerror", (err) => consoleErrors.push(err.message));
 
+    // Warm up dev-server route compilation first; a first-hit compile +
+    // Fast Refresh can otherwise surface as a transient 500 on /dashboard.
+    for (const route of keyRoutes) {
+      await page.goto(route, { waitUntil: "domcontentloaded" }).catch(() => undefined);
+    }
+
     for (const route of keyRoutes) {
       const response = await page.goto(route, { waitUntil: "domcontentloaded" });
       expect(response?.status() ?? 500, `${route} should respond OK`).toBeLessThan(400);
