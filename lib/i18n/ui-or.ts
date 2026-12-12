@@ -3,6 +3,8 @@ import type { UiLocaleExtras } from "./ui";
 export const UI_OR: UiLocaleExtras = {
   syntheticBadge: "କୃତ୍ରିମ ତଥ୍ୟ",
   syntheticDisclaimer: "ଦୃଷ୍ଟାନ୍ତମୂଳକ ନଗଦ-ପ୍ରବାହ ପ୍ରସ୍ତୁତି — ଅସଲି CIBIL ସ୍କୋର ନୁହେଁ",
+  notCibilScore: "ଅସଲି CIBIL ସ୍କୋର ନୁହେଁ",
+  scoreValuetext: "୧୦୦ ରୁ {score}",
   navTimeline: "ସ୍ଥିତି ସମୟରେଖା",
   navBackToJourney: "ଯାତ୍ରାକୁ ଫେରନ୍ତୁ",
   navWithdrawConsent: "ସମ୍ମତି ପ୍ରତ୍ୟାହାର",

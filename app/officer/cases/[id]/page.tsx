@@ -51,6 +51,8 @@ import {
   StatusPill,
 } from "../../_components/Badges";
 import { OfficerShell } from "../../_components/OfficerShell";
+import { ScoreGauge } from "@/components/ui/ScoreGauge";
+import { getUiExtras } from "@/lib/i18n/ui";
 
 type OfficerDecisionChoice = "APPROVED" | "REJECTED" | "INFO_REQUESTED";
 
@@ -495,12 +497,14 @@ export default function OfficerCaseDetailPage() {
                 caseData.profile.dataSufficient &&
                 caseData.profile.score !== null ? (
                   <>
-                    <div className="mt-1 text-3xl font-extrabold text-brand-heading">
-                      {caseData.profile.score}
-                      <span className="text-base font-semibold text-brand-ink-muted">
-                        /100
-                      </span>
-                    </div>
+                    <ScoreGauge
+                      score={caseData.profile.score}
+                      label={getUiExtras(caseData.lang ?? "en").notCibilScore}
+                      ariaLabel="Deterministic Cash-Flow Score"
+                      valuetextTemplate={getUiExtras(caseData.lang ?? "en").scoreValuetext}
+                      size="sm"
+                      className="mt-1"
+                    />
                     <div className="mt-0.5 text-sm font-bold text-status-warning">
                       Band: {formatBandLabel(caseData.profile.band)}
                     </div>

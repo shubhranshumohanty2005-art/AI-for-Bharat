@@ -52,6 +52,8 @@ export interface RedesignCopy {
     previewLabel: string;
     previewScoreTitle: string;
     previewScoreNote: string;
+    notCibilScore: string;
+    scoreValuetext: string;
     previewGrowth: string;
     previewAi: string;
   };
@@ -345,6 +347,8 @@ export const EN: RedesignCopy = {
     previewLabel: "Illustrative Readiness (Not CIBIL)",
     previewScoreTitle: "Cash-Flow Readiness",
     previewScoreNote: "Synthetic data · Human-reviewed referrals",
+    notCibilScore: "Not a real CIBIL score",
+    scoreValuetext: "{score} out of 100",
     previewGrowth: "6–12m Cash-Flow Trend",
     previewAi: "AI Explainer (Odia · Hindi · English)",
   },

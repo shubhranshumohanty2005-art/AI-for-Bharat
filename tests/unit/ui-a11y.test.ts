@@ -400,7 +400,7 @@ describe("Accessibility, touch targets, and core screen invariants", () => {
 
     const text = el.textContent ?? "";
     expect(
-      el.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")
+      el.querySelector('[role="meter"]')?.getAttribute("aria-valuenow")
     ).toBe(String(profile.score));
     expect(text).toContain(profile.band!);
     expect(text).toContain("SYNTHETIC DATA");

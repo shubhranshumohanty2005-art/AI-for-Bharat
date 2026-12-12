@@ -425,7 +425,8 @@ export default function OfficerDashboardPage() {
 
             <Link
               href="/officer/queue"
-              className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-blue-dark dark:bg-brand-saffron dark:text-brand-blue-dark"
+              data-testid="open-full-queue-btn"
+              className="inline-flex min-h-touch items-center gap-2 rounded-control bg-brand-blue px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-blue-dark dark:bg-brand-saffron dark:text-brand-blue-dark dark:hover:bg-brand-saffron-dark dark:focus-visible:bg-brand-saffron-dark"
             >
               Open Full Queue
               <ChevronRight className="h-4 w-4" aria-hidden="true" />

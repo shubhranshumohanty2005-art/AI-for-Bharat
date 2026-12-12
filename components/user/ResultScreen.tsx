@@ -23,6 +23,7 @@ import type {
   ScoreBand,
 } from "@/lib/contracts";
 import { PARTNER_LENDERS } from "@/lib/api/userClient";
+import { ScoreGauge } from "@/components/ui/ScoreGauge";
 import {
   formatSmsSummary,
   getBandLabel,
@@ -49,73 +50,6 @@ const BAND_STYLE: Record<ScoreBand, string> = {
   READY: "border-status-success bg-status-success-bg text-status-success",
   STRONG: "border-brand-blue bg-brand-blue text-white",
 };
-
-function ReadinessGauge({
-  score,
-  band,
-  lang,
-}: {
-  score: number | null;
-  band: ScoreBand | null;
-  lang: Lang;
-}) {
-  const ui = getUiExtras(lang);
-  const clamped = score === null ? 0 : Math.max(0, Math.min(100, score));
-  const radius = 54;
-  const circumference = Math.PI * radius;
-  const offset = circumference - (clamped / 100) * circumference;
-
-  return (
-    <div className="flex flex-col items-center gap-3">
-      <div
-        role="progressbar"
-        aria-label={ui.result.readinessTitle}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={score ?? 0}
-        className="relative flex flex-col items-center"
-      >
-        <svg viewBox="0 0 140 82" className="h-32 w-56" aria-hidden="true">
-          <path
-            d="M 16 70 A 54 54 0 0 1 124 70"
-            fill="none"
-            className="stroke-brand-muted"
-            strokeWidth="14"
-            strokeLinecap="round"
-          />
-          <path
-            d="M 16 70 A 54 54 0 0 1 124 70"
-            fill="none"
-            className="stroke-brand-heading"
-            strokeWidth="14"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={offset}
-          />
-        </svg>
-        <div className="-mt-12 text-center">
-          <span className="block text-3xl font-extrabold text-brand-heading">
-            {score !== null ? score : "--"}
-          </span>
-          <span className="block text-xs font-bold text-brand-ink-muted">
-            {score !== null ? ui.result.outOf100 : ui.result.scoreUnavailable}
-          </span>
-        </div>
-      </div>
-
-      {band && (
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-control border-2 px-3.5 py-1 text-sm font-extrabold ${BAND_STYLE[band]}`}
-        >
-          <TrendingUp className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            {band} · {getBandLabel(lang, band)}
-          </span>
-        </span>
-      )}
-    </div>
-  );
-}
 
 export function ResultScreen({
   lang,
@@ -184,12 +118,23 @@ export function ResultScreen({
           {ui.syntheticDisclaimer} · {t(lang, "disclaimer.notLegalScore")}
         </p>
 
-        <div className="mt-5">
-          <ReadinessGauge
+        <div className="mt-5 flex flex-col items-center gap-3">
+          <ScoreGauge
             score={profile.score}
-            band={profile.band}
-            lang={lang}
+            label={ui.notCibilScore}
+            size="md"
           />
+
+          {profile.band && (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-control border-2 px-3 py-1.5 text-xs font-bold ${BAND_STYLE[profile.band]}`}
+            >
+              <TrendingUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                {profile.band} · {getBandLabel(lang, profile.band)}
+              </span>
+            </span>
+          )}
         </div>
 
         {/* Partial Consent Notice */}

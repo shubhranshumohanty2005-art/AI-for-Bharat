@@ -54,6 +54,8 @@ export const HI: RedesignCopy = {
     previewLabel: "सांकेतिक तैयारी (CIBIL नहीं)",
     previewScoreTitle: "कैश-फ़्लो तैयारी",
     previewScoreNote: "सिंथेटिक डेटा · अधिकारी द्वारा जाँचा गया",
+    notCibilScore: "असली CIBIL स्कोर नहीं",
+    scoreValuetext: "100 में से {score}",
     previewGrowth: "6–12 महीने का कैश-फ़्लो रुझान",
     previewAi: "AI व्याख्याकार (ଓଡ଼ିଆ · हिन्दी · English)",
   },

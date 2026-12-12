@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   APP_ENV: ci
   USE_FIREBASE_EMULATOR: "true"
@@ -47,15 +51,19 @@ jobs:
       - name: Build source archive
         run: git archive --format=zip --prefix=creditsetu-${{ github.ref_name }}/ -o creditsetu-${{ github.ref_name }}-source.zip HEAD
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          generate_release_notes: true
-          draft: false
-          prerelease: false
-          files: |
-            run.bat
-            .env.example
-            firestore.rules
-            firestore.indexes.json
-            creditsetu-${{ github.ref_name }}-source.zip
+      - name: Publish GitHub Release (idempotent)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          FILES="run.bat .env.example firestore.rules firestore.indexes.json creditsetu-${TAG}-source.zip"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; uploading/replacing assets"
+            # shellcheck disable=SC2086
+            gh release upload "$TAG" $FILES --clobber
+          else
+            echo "Creating release $TAG"
+            # shellcheck disable=SC2086
+            gh release create "$TAG" --generate-notes $FILES
+          fi
