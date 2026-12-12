@@ -47,9 +47,9 @@ test.describe("Skeleton Loading - Basic Visibility", () => {
       });
 
       // Real content should eventually appear (skeleton should disappear)
-      await expect(skeletonSelector, {
+      await expect(page.locator(skeletonSelector)).toBeHidden({
         timeout: 15000,
-      }).toBeHidden({ timeout: 15000 });
+      });
     });
   });
 });
@@ -83,11 +83,19 @@ test.describe("Skeleton Animation Rules", () => {
 
     // Enable prefers-reduced-motion via page evaluation
     await page.addInitScript(() => {
-      // @ts-ignore
-      const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-      mediaQuery.matches = true;
-      mediaQuery.onchange = () => {};
-      mediaQuery.dispatchEvent(new MediaQueryListEvent("change", { target: mediaQuery }));
+      window.matchMedia = (query: string): MediaQueryList => {
+        const matches = query.includes("prefers-reduced-motion: reduce");
+        return {
+          matches,
+          media: query,
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          dispatchEvent: () => false,
+        } as MediaQueryList;
+      };
     });
 
     await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -112,7 +120,7 @@ test.describe("Skeleton Coverage Routes", () => {
 
       // Each route should show skeleton on initial load
       const hasSkeleton = await page.locator(".skeleton-block").first().isVisible();
-      expect(hasSkeleton).toBe(true, `${route} should show skeleton on first load`);
+      expect(hasSkeleton, `${route} should show skeleton on first load`).toBe(true);
 
       // Content should eventually load
       await expect(page.locator(".skeleton-block")).toBeHidden({
