@@ -22,6 +22,8 @@ interface SkeletonProps {
   pulse?: boolean;
   className?: string;
   style?: React.CSSProperties;
+  /** Stable test identifier. */
+  testId?: string;
 }
 
 const RADIUS_CLASSES: Record<SkeletonProps["radius"], string> = {
@@ -39,10 +41,12 @@ export function Skeleton({
   pulse = false,
   className = "",
   style,
+  testId = "skeleton-block",
 }: SkeletonProps) {
   return (
     <div
       aria-hidden="true"
+      data-testid={testId}
       className={[
         "skeleton-block",
         pulse ? "animate-pulse" : "animate-shimmer",

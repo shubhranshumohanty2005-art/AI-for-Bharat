@@ -18,6 +18,7 @@ export function SkeletonChart({ variant = "ring", className = "" }: SkeletonChar
     return (
       <div
         aria-hidden="true"
+        data-testid="skeleton-chart"
         className={`rounded-control border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20 space-y-2 ${className}`}
         style={{ height: "280px" }}
       >
@@ -39,6 +40,7 @@ export function SkeletonChart({ variant = "ring", className = "" }: SkeletonChar
   return (
     <div
       aria-hidden="true"
+      data-testid="skeleton-chart"
       className={`rounded-control border border-brand-blue/15 bg-brand-surface p-6 shadow-sm dark:border-sky-300/20 flex flex-col items-center gap-4 ${className}`}
       style={{ height: "260px" }}
     >
