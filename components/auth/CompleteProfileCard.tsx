@@ -58,7 +58,7 @@ export function CompleteProfileCard({
     setError(null);
     const digits = mobile.replace(/\D/g, "");
     if (digits.length !== 10) {
-      setError("Please enter a valid 10-digit mobile number.");
+      setError(copy.auth.validationMobile);
       return;
     }
     if (!category) {
@@ -70,7 +70,7 @@ export function CompleteProfileCard({
     try {
       const token = await getIdToken();
       if (!token) {
-        throw new Error("Please sign in again before saving your profile.");
+        throw new Error(copy.auth.validationSignInAgain);
       }
       const personaRef = categoryToPersonaRef(category);
       const res = await fetch("/api/auth/profile", {
@@ -100,7 +100,7 @@ export function CompleteProfileCard({
       onLangChange(preferredLang);
       await refreshProfile();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save profile.");
+      setError(err instanceof Error ? err.message : copy.auth.saveProfileFailed);
     } finally {
       setSaving(false);
     }
@@ -129,7 +129,7 @@ export function CompleteProfileCard({
           <div className="mt-4 flex items-center gap-2 rounded-control border border-brand-blue/15 bg-brand-cream px-3.5 py-2 text-xs font-semibold text-brand-heading dark:border-sky-300/20">
             <ShieldCheck className="h-4 w-4 shrink-0 text-status-success" aria-hidden="true" />
             <span>
-              Google account: <strong>{profile?.email ?? user?.email}</strong>
+              {copy.auth.googleAccountLabel} <strong>{profile?.email ?? user?.email}</strong>
             </span>
           </div>
         )}

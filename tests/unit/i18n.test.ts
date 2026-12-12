@@ -16,9 +16,18 @@ import {
   preloadAllLocales,
   t,
 } from "@/lib/i18n";
+import {
+  getRedesignCopy,
+  preloadRedesignLocales,
+} from "@/lib/i18n/redesign";
+import { getUiExtras, preloadUiLocales } from "@/lib/i18n/ui";
 
 beforeAll(async () => {
-  await preloadAllLocales();
+  await Promise.all([
+    preloadAllLocales(),
+    preloadRedesignLocales(),
+    preloadUiLocales(),
+  ]);
 });
 
 function flattenKeys(obj: unknown, prefix = ""): string[] {
@@ -35,6 +44,25 @@ function flattenKeys(obj: unknown, prefix = ""): string[] {
     }
   }
   return keys.sort();
+}
+
+function flattenEntries(
+  obj: unknown,
+  prefix = ""
+): Array<[string, unknown]> {
+  if (obj === null || typeof obj !== "object" || Array.isArray(obj)) {
+    return prefix ? [[prefix, obj]] : [];
+  }
+  const entries: Array<[string, unknown]> = [];
+  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    const next = prefix ? `${prefix}.${k}` : k;
+    if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+      entries.push(...flattenEntries(v, next));
+    } else {
+      entries.push([next, v]);
+    }
+  }
+  return entries;
 }
 
 describe("i18n dictionaries and helpers", () => {
@@ -160,6 +188,48 @@ describe("i18n dictionaries and helpers", () => {
         status: "INFO_REQUESTED",
       });
       expect(longSms.length).toBeLessThanOrEqual(300);
+    }
+  });
+});
+
+describe("redesign and UI locale completeness", () => {
+  it("keeps redesign copy key trees aligned across en, hi, and or", () => {
+    const enKeys = flattenKeys(getRedesignCopy("en"));
+    expect(enKeys.length).toBeGreaterThan(100);
+    expect(flattenKeys(getRedesignCopy("hi"))).toEqual(enKeys);
+    expect(flattenKeys(getRedesignCopy("or"))).toEqual(enKeys);
+  });
+
+  it("keeps UI extra key trees aligned across en, hi, and or", () => {
+    const enKeys = flattenKeys(getUiExtras("en"));
+    expect(enKeys.length).toBeGreaterThan(50);
+    expect(flattenKeys(getUiExtras("hi"))).toEqual(enKeys);
+    expect(flattenKeys(getUiExtras("or"))).toEqual(enKeys);
+  });
+
+  it("translates every auth and staff-portal redesign string for hi and or", () => {
+    const allowSame = new Set([
+      "auth.countryCode",
+      "auth.emailPlaceholder",
+      "auth.mobilePlaceholder",
+      "portals.workEmailPlaceholderAdmin",
+      "portals.workEmailPlaceholderOfficer",
+    ]);
+    const enEntries = flattenEntries(getRedesignCopy("en")).filter(
+      ([key, value]) =>
+        typeof value === "string" &&
+        (key.startsWith("auth.") || key.startsWith("portals."))
+    );
+
+    for (const lang of ["hi", "or"] as const) {
+      const localized = new Map(flattenEntries(getRedesignCopy(lang)));
+      const untranslated = enEntries
+        .filter(([key, value]) => {
+          if (allowSame.has(key)) return false;
+          return localized.get(key) === value;
+        })
+        .map(([key]) => key);
+      expect(untranslated, `Untranslated ${lang} auth/portal keys`).toEqual([]);
     }
   });
 });

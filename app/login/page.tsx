@@ -110,9 +110,7 @@ function LoginFormInner() {
     const h = helperId.trim();
     const c = centreCode.trim();
     if (h.length < 3 || c.length < 2 || !helperConsent) {
-      throw new Error(
-        "Please enter Helper ID, Centre Code, and confirm user consent for Assisted Mode."
-      );
+      throw new Error(copy.auth.validationAssisted);
     }
     return { helperId: h, centreCode: c };
   }
@@ -146,11 +144,11 @@ function LoginFormInner() {
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
-      setError("Please enter a valid email address.");
+      setError(copy.auth.validationEmail);
       return;
     }
     if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+      setError(copy.auth.validationPasswordMin);
       return;
     }
 
@@ -162,7 +160,7 @@ function LoginFormInner() {
       await applyAssistedAfterSignIn(assistedConfig);
       router.push(safeNext);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed.");
+      setError(err instanceof Error ? err.message : copy.auth.signInFailed);
     } finally {
       setLoading(false);
     }
@@ -173,18 +171,16 @@ function LoginFormInner() {
     setResetSuccess(null);
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
-      setError("Please enter your email address above first to reset your password.");
+      setError(copy.auth.validationEmailForReset);
       return;
     }
     setResetLoading(true);
     try {
       await sendPasswordReset(trimmedEmail);
-      setResetSuccess(
-        `Password reset email sent to ${trimmedEmail}. Please check your inbox.`
-      );
+      setResetSuccess(copy.auth.resetSentTemplate.replace("{{email}}", trimmedEmail));
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to send password reset email."
+        err instanceof Error ? err.message : copy.auth.resetFailed
       );
     } finally {
       setResetLoading(false);
@@ -198,7 +194,7 @@ function LoginFormInner() {
     try {
       assistedConfig = validateAssistedIfEnabled();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Assisted mode validation failed.");
+      setError(err instanceof Error ? err.message : copy.auth.assistedValidationFailed);
       return;
     }
 
@@ -219,7 +215,7 @@ function LoginFormInner() {
         router.push(safeNext);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Google sign-in failed.");
+      setError(err instanceof Error ? err.message : copy.auth.googleSignInFailed);
     } finally {
       setGoogleLoading(false);
     }
@@ -269,7 +265,7 @@ function LoginFormInner() {
         <form onSubmit={handleEmailSignIn} className="space-y-4">
           <div>
             <label htmlFor="login-email" className="block text-sm font-bold text-brand-heading">
-              Email Address
+              {copy.auth.emailLabel}
             </label>
             <div className="relative mt-1">
               <Mail
@@ -283,7 +279,7 @@ function LoginFormInner() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
+                placeholder={copy.auth.emailPlaceholder}
                 className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-brand-surface py-2 pl-10 pr-4 text-base font-semibold text-brand-ink dark:border-sky-300/25"
               />
             </div>
@@ -292,7 +288,7 @@ function LoginFormInner() {
           <div>
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="login-password" className="block text-sm font-bold text-brand-heading">
-                Password
+                {copy.auth.passwordLabel}
               </label>
               <button
                 type="button"
@@ -300,7 +296,7 @@ function LoginFormInner() {
                 onClick={() => void handleForgotPassword()}
                 className="text-xs font-extrabold text-brand-heading underline hover:opacity-80 disabled:opacity-60"
               >
-                {resetLoading ? "Sending reset..." : "Forgot Password?"}
+                {resetLoading ? copy.auth.sendingReset : copy.auth.forgotPassword}
               </button>
             </div>
             <div className="relative mt-1">
@@ -316,7 +312,7 @@ function LoginFormInner() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
+                placeholder={copy.auth.passwordPlaceholder}
                 className="min-h-touch w-full rounded-control border-2 border-brand-blue/25 bg-brand-surface py-2 pl-10 pr-4 text-base font-semibold text-brand-ink dark:border-sky-300/25"
               />
             </div>
@@ -328,7 +324,7 @@ function LoginFormInner() {
             className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-control bg-brand-saffron px-5 py-3 text-base font-extrabold text-brand-blue-dark hover:bg-brand-saffron-dark hover:text-white disabled:opacity-60"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-            <span>Sign In</span>
+            <span>{loading ? copy.auth.signingInBtn : copy.auth.signInBtn}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </form>
@@ -347,7 +343,7 @@ function LoginFormInner() {
             aria-expanded={showAssisted}
             className="text-xs font-extrabold text-brand-heading underline"
           >
-            {showAssisted ? "Hide" : copy.auth.assistedBtn}
+            {showAssisted ? copy.auth.hideBtn : copy.auth.assistedBtn}
           </button>
         </div>
         {showAssisted && (
@@ -355,18 +351,18 @@ function LoginFormInner() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <input
                 type="text"
-                aria-label="Helper ID"
+                aria-label={copy.auth.helperIdLabel}
                 value={helperId}
                 onChange={(e) => setHelperId(e.target.value)}
-                placeholder="Helper ID (CSC-OD-104)"
+                placeholder={copy.auth.helperIdPlaceholder}
                 className="min-h-touch rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm font-semibold text-brand-ink dark:border-sky-300/25"
               />
               <input
                 type="text"
-                aria-label="Centre Code"
+                aria-label={copy.auth.centreCodeLabel}
                 value={centreCode}
                 onChange={(e) => setCentreCode(e.target.value)}
-                placeholder="Centre Code (CUTTACK-09)"
+                placeholder={copy.auth.centreCodePlaceholder}
                 className="min-h-touch rounded-control border border-brand-blue/25 bg-brand-surface px-3 py-2 text-sm font-semibold text-brand-ink dark:border-sky-300/25"
               />
             </div>
@@ -378,7 +374,7 @@ function LoginFormInner() {
                 className="mt-0.5 h-5 w-5 accent-brand-blue"
               />
               <span>
-                User consents to Assisted Mode. Helper gets zero wider data access than the user.
+                {copy.auth.assistedConsentText}
               </span>
             </label>
           </div>
