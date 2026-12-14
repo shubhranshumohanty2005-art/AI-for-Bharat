@@ -41,7 +41,7 @@
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
     "@next/bundle-analyzer": "^16.5.1",
-    "@playwright/test": "^1.50.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
